@@ -67,11 +67,13 @@ import {
   javaStringHashCode,
   type AppConfig,
 } from '@nebula/shared';
+import { AchievementManager } from '../achievement/achievement-manager';
 import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
 import { FormationManager } from '../formation/formation-manager';
 import { Inventory } from '../inventory/inventory';
 import { Mailbox } from '../mail/mailbox';
+import { QuestManager } from '../quest/quest-manager';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from './player-manager';
 import { PlayerProgress } from './player-progress';
@@ -162,8 +164,8 @@ export class Player {
   energyBuyCount = 0;
   claimedDictionaryEntries = new Set<number>();
 
-  // Persisted here until QuestManager lands in Phase 4
-  levelRewards = new Bitset();
+  // Legacy player doc field retained for migration into QuestManager.levelRewards
+  private legacyLevelRewards = new Bitset();
   claimedLevelRewards = new Bitset();
 
   signInIndex = 0;
@@ -182,6 +184,16 @@ export class Player {
   readonly progress: PlayerProgress;
   readonly datingManager: DatingManager;
   readonly mailbox: Mailbox;
+  readonly achievementManager: AchievementManager;
+  readonly questManager: QuestManager;
+
+  get levelRewards(): Bitset {
+    return this.questManager.levelRewards;
+  }
+
+  set levelRewards(value: Bitset) {
+    this.questManager.levelRewards = value;
+  }
 
   // Runtime state
   session: PlayerSessionLike | null = null;
@@ -250,6 +262,31 @@ export class Player {
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       addItems: (items, changes) => this.inventory.addItems(items, changes),
     });
+    this.achievementManager = new AchievementManager({
+      uid: this.uid,
+      hasSession: () => this.hasSession(),
+      getAchievementDef: (id) => deps.gameData.achievementDataTable.get(id),
+      getAchievementsByCondition: (cond) => deps.gameData.achievementsByCondition.get(cond),
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      addItems: (items) => this.inventory.addItems(items),
+      trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
+    });
+    this.questManager = new QuestManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      dailyResetHour: deps.config.serverOptions.dailyResetHour,
+      hasSession: () => this.hasSession(),
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      addItem: (itemId, count, changes) => this.inventory.addItem(itemId, count, changes),
+      addItems: (items, changes) => this.inventory.addItems(items, changes),
+      trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+      getTowerNpcLevel: (npcId) => this.progress.getTowerNpcLevel(npcId),
+    });
   }
 
   static createNew(
@@ -279,6 +316,8 @@ export class Player {
     p.formations.save();
     p.progress.save();
     p.mailbox.save();
+    p.achievementManager.save();
+    p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
     return p;
@@ -315,7 +354,8 @@ export class Player {
       typeof doc.energyLastUpdate === 'number' ? doc.energyLastUpdate : getCurrentServerTime();
     p.energyBuyCount = typeof doc.energyBuyCount === 'number' ? doc.energyBuyCount : 0;
     p.claimedDictionaryEntries = toIntSet(doc.claimedDictionaryEntries);
-    p.levelRewards = toBitset(doc.levelRewards);
+    p.legacyLevelRewards = toBitset(doc.levelRewards);
+    p.questManager.levelRewards = p.legacyLevelRewards;
     p.claimedLevelRewards = toBitset(doc.claimedLevelRewards);
 
     p.signInIndex = typeof doc.signInIndex === 'number' ? doc.signInIndex : 0;
@@ -453,6 +493,8 @@ export class Player {
   // Trigger
 
   trigger(condition: number, progress: number, param1 = 0, param2 = 0): void {
+    this.questManager.trigger(condition, progress, param1, param2);
+    this.achievementManager.trigger(condition, progress, param1, param2);
     this.onTriggerHook?.(condition, progress, param1, param2);
   }
 
@@ -460,17 +502,21 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc] = await Promise.all([
+    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc] = await Promise.all([
       this.deps.gameStore.findOne('inventory', { _id: this.uid }),
       this.deps.gameStore.findOne('formations', { _id: this.uid }),
       this.deps.gameStore.findOne('progress', { _id: this.uid }),
       this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
+      this.deps.gameStore.findOne('achievements', { _id: this.uid }),
+      this.deps.gameStore.findOne('quests', { _id: this.uid }),
     ]);
 
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
     this.progress.loadFromDocument(progDoc);
     this.mailbox.loadFromDocument(mailDoc);
+    this.achievementManager.loadFromDocument(achDoc);
+    this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
 
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
@@ -737,6 +783,7 @@ export class Player {
     );
 
     if (oldLevel !== this.level) {
+      this.questManager.saveLevelRewards();
       this.addNextPackage(
         NetMsgId.world_class_reward_state_notify,
         WorldClassRewardStateSchema,
@@ -756,39 +803,7 @@ export class Player {
   }
 
   receiveWorldClassReward(id = 0): PlayerChangeInfo | null {
-    const rewards = new ItemParamMap();
-    const claimIds: number[] = [];
-
-    if (id > 0) {
-      if (this.levelRewards.isSet(id)) {
-        const def = this.deps.gameData.worldClassDataTable.get(id);
-        if (def) {
-          claimIds.push(def.Id);
-          if (def.rewards.size > 0) rewards.add(def.rewards);
-        }
-      }
-    } else {
-      for (const def of this.deps.gameData.worldClassDataTable) {
-        if (this.levelRewards.isSet(def.Id)) {
-          claimIds.push(def.Id);
-          if (def.rewards.size > 0) rewards.add(def.rewards);
-        }
-      }
-    }
-
-    if (claimIds.length === 0) return null;
-
-    for (const cid of claimIds) {
-      this.levelRewards.unsetBit(cid);
-      this.claimedLevelRewards.setBit(cid);
-    }
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        levelRewards: this.levelRewards,
-        claimedLevelRewards: this.claimedLevelRewards,
-      })
-    );
-    return rewards.size > 0 ? this.inventory.addItems(rewards) : new PlayerChangeInfo();
+    return this.questManager.receiveWorldClassReward(id);
   }
 
   advanceWorldClass(): PlayerChangeInfo | null {
@@ -998,6 +1013,7 @@ export class Player {
       this.inventory.resetShopPurchases();
       this.inventory.resetMonthlyMallPackagePurchases();
     }
+    this.questManager.resetDailyQuests(resetWeekly);
     this.onResetDailiesHook?.(resetWeekly, resetMonthly);
   }
 
@@ -1258,8 +1274,8 @@ export class Player {
       ServerTs: BigInt(getCurrentServerTime()),
       SigninIndex: this.signInIndex,
       TowerTicket: this.progress.towerTickets,
-      DailyShopRewardStatus: false,
-      DailyMallRewardStatus: false,
+      DailyShopRewardStatus: this.questManager.hasDailyShopReward(),
+      DailyMallRewardStatus: this.questManager.hasDailyMallReward(),
       MusicInfo: BigInt(this.music),
       Achievements: new Uint8Array(64),
       Dorm: {},
@@ -1300,7 +1316,7 @@ export class Player {
         Mail: { New: this.mailbox.hasNewMail() },
         BattlePass: {},
         WorldClassReward: { Flag: this.levelRewards.toBigEndianByteArray() },
-        Achievement: { New: false },
+        Achievement: { New: this.achievementManager.hasNewAchievements() },
         FriendEnergy: { State: false },
         MallPackage: {},
         TravelerDuelQuest: create(QuestStateSchema, { Type: QuestType.TravelerDuel }),
@@ -1329,6 +1345,7 @@ export class Player {
     });
 
     this.progress.encodePlayerInfo(proto);
+    this.questManager.encodePlayerInfo(proto);
     return proto;
   }
 }

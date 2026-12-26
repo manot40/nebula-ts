@@ -1,15 +1,4 @@
-/** Tier 1 AchievementCondition codes ported verbatim from emu.nebula.game.achievement.AchievementCondition. */
-export enum AchievementCondition {
-  CharacterAdvanceTotal = 7,
-  CharactersWithSpecificLevelAndQuantity = 16,
-  CharactersWithSpecificNumberLevelAndAttributes = 17,
-  CharactersWithSpecificQuantityAndRarity = 20,
-  ChatTotal = 23,
-  DiscAcquireSpecificQuantityAndRarity = 29,
-  DiscPromoteTotal = 34,
-  ItemsProductTotal = 50,
-  WorldClassSpecific = 71,
-}
+export { AchievementCondition } from '../achievement/achievement-condition';
 
 /** Base class for per-player subsystem managers (mirrors emu.nebula.game.player.PlayerManager). */
 export abstract class PlayerManager<TPlayer extends { readonly uid: number } = { readonly uid: number }> {

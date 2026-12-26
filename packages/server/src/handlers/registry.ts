@@ -4,6 +4,7 @@ import type { AppConfig, Logger } from '@nebula/shared';
 import type { BanModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
+import { registerAchievementHandlers } from './achievement';
 import { registerCharacterHandlers } from './character';
 import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
@@ -12,6 +13,7 @@ import { registerInventoryHandlers } from './inventory';
 import { registerMailHandlers } from './mail';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
+import { registerQuestHandlers } from './quest';
 import { registerTutorialHandlers } from './tutorial';
 import type { NetHandler } from './types';
 
@@ -53,6 +55,8 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   });
   registerInventoryHandlers(handlers);
   registerMailHandlers(handlers);
+  registerAchievementHandlers(handlers);
+  registerQuestHandlers(handlers);
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });

@@ -74,6 +74,15 @@ export class PlayerProgress {
   // Preserved verbatim for Tier 3 round-trip compatibility
   private extraFields: GameDoc = {};
 
+  getTowerNpcLevel(npcId: number): number | undefined {
+    const npcs = this.extraFields.towerNpcs;
+    if (!npcs || typeof npcs !== 'object' || Array.isArray(npcs)) return undefined;
+    const entry = (npcs as GameDoc)[String(npcId)];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
+    const level = (entry as GameDoc).level;
+    return typeof level === 'number' ? level : undefined;
+  }
+
   constructor(private readonly host: PlayerProgressHost) {
     this.uid = host.uid;
   }
