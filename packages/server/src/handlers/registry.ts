@@ -66,6 +66,7 @@ export interface HandlerRegistryDependencies {
 
 function createDummyHandler(failedAckId: number): NetHandler {
   return {
+    isDummy: true,
     handle(): Uint8Array {
       return encodeMsg(failedAckId);
     },

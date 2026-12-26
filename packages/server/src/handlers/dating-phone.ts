@@ -46,7 +46,7 @@ export function registerDatingPhoneHandlers(
         CharDatingLandmarkSelectRespSchema,
         create(CharDatingLandmarkSelectRespSchema, {
           Info: ch.getAffinityProto(),
-          BranchAOptionIds: [...game.branchOptionsA],
+          BranchAOptionIds: [...game.branchOptionsB],
           Change: create(ChangeInfoSchema, {}),
         })
       );
@@ -80,6 +80,7 @@ export function registerDatingPhoneHandlers(
       const req = decodeMessage(CharDatingBranchBSelectReqSchema, message);
       const game = getPlayer(session).datingManager.game;
       if (!game) return session!.encodeMsg(NetMsgId.char_dating_branch_b_select_failed_ack);
+      // shortcut: dating branch A/B selection still uses simplified option matching without full DatingBranch script tree; see Section 4 Dating partial
       game.selectDatingBranchB(req.OptionId);
 
       const limited = game.landmark.getLimitedEvent(game.character.charId, req.OptionId);
@@ -194,6 +195,7 @@ export function registerDatingPhoneHandlers(
       const req = decodeMessage(PhoneSetDatingTopReqSchema, message);
       const ch = player.characters.getCharacterById(req.CharId);
       if (!ch) return session!.encodeMsg(NetMsgId.phone_set_dating_top_failed_ack);
+      // shortcut: server does not enforce PhoneChatTopLimit cap (client checks it before sending); add cap check if needed
       ch.contact.setDatingTop(req.IsTop);
       const topDatingCharIds: number[] = [];
       for (const c of player.characters.getCharacterCollection()) {

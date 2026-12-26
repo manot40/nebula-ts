@@ -227,6 +227,12 @@ describe('DormParityTest', () => {
 
     const list = (await visitor.sendEmpty(NetMsgId.dorm_friend_list_req)).parse(DormFriendListRespSchema);
     expect(list.Friends.map((f) => [f.uid, f.LikeNum, f.DormName])).toEqual([[BigInt(uid), 1, 'Cozy']]);
+
+    const reloggedVisitor = await visitor.relog();
+    expect(reloggedVisitor.dormManager.likedFriendUids.has(uid)).toBe(true);
+    reloggedVisitor.dormManager.lastResetDay = 0;
+    reloggedVisitor.dormManager.resetDailies();
+    expect(reloggedVisitor.dormManager.likedFriendUids.has(uid)).toBe(false);
   });
 
   test('friend visit is rejected for non-friends and stays read-only on friend rooms', async () => {

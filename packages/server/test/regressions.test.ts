@@ -163,3 +163,34 @@ test('login picks up a new trace hunt season without waiting for the daily reset
   expect(player.traceHuntManager.controlId).toBe(current);
   expect((await runtime.gameStore.findOne('trace_hunts', { _id: player.uid }))?.controlId).toBe(current);
 });
+
+test('player trigger fires quest, battle pass, achievement, then activity only when loaded', async () => {
+  const { runtime, player } = await PacketTestHarness.createClient();
+  const order: string[] = [];
+  spyOn(player.questManager, 'trigger').mockImplementation(() => void order.push('quest'));
+  spyOn(player.battlePassManager.battlePass, 'trigger').mockImplementation(
+    () => void order.push('battlepass')
+  );
+  spyOn(player.achievementManager, 'trigger').mockImplementation(() => void order.push('achievement'));
+  spyOn(player.activityManager, 'trigger').mockImplementation(() => void order.push('activity'));
+  player.trigger(1, 1);
+  expect(order).toEqual(['quest', 'battlepass', 'achievement', 'activity']);
+
+  const friend = await PacketTestHarness.createClient(runtime);
+  await friend.player.flushWrites();
+  friend.session.clearPlayer();
+  runtime.playerModule.removeFromCache(friend.player);
+  const offline = (await runtime.playerModule.getPlayer(friend.player.uid))!;
+  expect(offline.loaded).toBe(false);
+  const offlineOrder: string[] = [];
+  spyOn(offline.questManager, 'trigger').mockImplementation(() => void offlineOrder.push('quest'));
+  spyOn(offline.battlePassManager.battlePass, 'trigger').mockImplementation(
+    () => void offlineOrder.push('battlepass')
+  );
+  spyOn(offline.achievementManager, 'trigger').mockImplementation(
+    () => void offlineOrder.push('achievement')
+  );
+  spyOn(offline.activityManager, 'trigger').mockImplementation(() => void offlineOrder.push('activity'));
+  offline.trigger(1, 1);
+  expect(offlineOrder).toEqual(['quest', 'battlepass', 'achievement']);
+});

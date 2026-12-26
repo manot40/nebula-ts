@@ -61,6 +61,7 @@ export interface DormHost {
   replaceOne(collection: string, id: number, doc: GameDoc): Promise<void>;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
   trigger(cond: number, progress: number, param1?: number, param2?: number): void;
+  hasQuestsLoaded(): boolean;
   hasItem(id: number, count: number): boolean;
   getItemCount(id: number): number;
   addItem(id: number, count: number, change?: PlayerChangeInfo): PlayerChangeInfo;
@@ -875,6 +876,9 @@ export class DormManager {
   // Quests
 
   initQuests(): boolean {
+    if (!this.host.hasQuestsLoaded()) {
+      return false;
+    }
     let changed = false;
     if (this.questGroup <= 0 && this.questGroupState === 0) {
       const firstGroupId = this.getFirstQuestGroupId();
@@ -1041,11 +1045,13 @@ export class DormManager {
 
   addLikedFriend(uid: number): void {
     this.likedFriendUids.add(uid);
+    // Deliberate QoL: Persist daily likes across relog
     this.queueSave = true;
   }
 
   addLike(): void {
     this.likeNum++;
+    // Deliberate QoL: Persist likeNum per like
     this.queueSave = true;
   }
 
@@ -1054,6 +1060,7 @@ export class DormManager {
       this.dailyVisitorUids.add(visitorUid);
       this.visitTotalNum++;
       this.dayVisitNum = this.dailyVisitorUids.size;
+      // Deliberate QoL: Persist visit stats per visit
       this.queueSave = true;
     }
   }
