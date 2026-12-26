@@ -11,7 +11,6 @@ import {
   SoldierBattleReportSchema,
   SoldierStateSchema,
   NewbieInfoSchema,
-  ItemTplSchema,
   type SoldierBattleReport,
   type SoldierState,
 } from '@nebula/proto/gen/Public_pb';
@@ -39,7 +38,8 @@ import {
 import { Bitset, ItemParamMap, getCurrentServerTime } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { SoldierGame } from './soldier-game';
-import { docArray, docEntries, isDoc, mapToDoc, num, numArray, numEntries } from '../doc';
+import { docArray, docEntries, isDoc, mapToDoc, num, numArray, numEntries, toBitset } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 const MAX_RECENT_REPORTS = 10;
 const MAX_FAVORITE_REPORTS = 10;
@@ -129,11 +129,6 @@ export class SeasonState {
       favoriteReports: this.favoriteReports.map(reportToDoc),
     };
   }
-}
-
-function toBitset(raw: unknown): Bitset {
-  if (!Array.isArray(raw)) return new Bitset();
-  return new Bitset(raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n)));
 }
 
 function parseReports(raw: unknown): BattleReportData[] {
@@ -327,7 +322,7 @@ export class SoldierManager {
     return create(SoldierSeasonRewardReceiveRespSchema, {
       CurRewardLv: state.curRewardLv,
       Change: change.toProto(),
-      Rewards: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      Rewards: toItemTpls(rewards),
     });
   }
 

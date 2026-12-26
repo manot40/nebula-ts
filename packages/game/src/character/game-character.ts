@@ -45,10 +45,11 @@ import {
   newUid,
 } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
 import type { Inventory } from '../inventory/inventory';
 import { CharacterContact, type ContactCharacterHost } from './character-contact';
 import { CharacterGem, CharacterGemPreset, CharacterGemSlot } from './character-gem';
+import { docArray, isDoc, mapToDoc, num, numArray, numEntries, toBitset, toIntSet } from '../doc';
 
 export interface BuildScoreRef {
   readonly score: number;
@@ -60,31 +61,13 @@ export interface CharacterParentHost {
   readonly level: number;
   readonly gameData: GameData;
   readonly inventory: Inventory;
-  queueWrite(fn: () => Promise<void>): void;
+  queueWrite(fn: () => Promise<void>, key?: string): void;
   replaceOne(collection: string, id: GameDocId, doc: GameDoc): Promise<void>;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
   trigger(condition: number, progress: number, param1?: number, param2?: number): void;
   triggerCharacterAchievements(character: GameCharacter): void;
   setUpdateCharHandbook(value: boolean): void;
   getBuilds(): Iterable<BuildScoreRef>;
-}
-
-function toIntSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) {
-      if (typeof v === 'number') out.add(v);
-    }
-  }
-  return out;
-}
-
-function toBitset(raw: unknown): Bitset {
-  if (!Array.isArray(raw)) return new Bitset();
-  const words = raw.map((entry) =>
-    typeof entry === 'bigint' ? entry : typeof entry === 'number' ? BigInt(entry) : 0n
-  );
-  return new Bitset(words);
 }
 
 /** Ported from emu.nebula.game.character.GameCharacter. */
@@ -515,25 +498,25 @@ export class GameCharacter {
 
     switch (def.CompleteCond) {
       case 9:
-        max = params.length >= 2 ? params[1]! : 1;
+        max = params[1] ?? 1;
         for (let i = 0; i < Math.min(4, this.skills.length); i++) {
           cur += Math.max(0, (this.skills[i] ?? 1) - 1);
         }
         break;
       case 13:
-        max = params.length >= 2 ? params[1]! : 1;
+        max = params[1] ?? 1;
         cur = this.advanceLevel;
         break;
       case 73:
-        max = params.length >= 1 ? params[0]! : 1;
+        max = params[0] ?? 1;
         cur = this.datingCount;
         break;
       case 78:
-        max = params.length >= 2 ? params[1]! : 1;
+        max = params[1] ?? 1;
         cur = this.towerCount;
         break;
       case 79:
-        max = params.length >= 2 ? params[1]! : 1;
+        max = params[1] ?? 1;
         cur = Number.MAX_SAFE_INTEGER;
         for (let i = 0; i < Math.min(4, this.skills.length); i++) {
           cur = Math.min(cur, this.skills[i] ?? 1);
@@ -541,12 +524,12 @@ export class GameCharacter {
         if (cur === Number.MAX_SAFE_INTEGER) cur = 0;
         break;
       case 525:
-        max = params.length >= 2 ? params[1]! : 1;
+        max = params[1] ?? 1;
         cur = this.getTotalSeenPotentials();
         break;
       case 526: {
-        max = params.length >= 2 ? params[1]! : 1;
-        const minScore = params.length >= 3 ? params[2]! : 0;
+        max = params[1] ?? 1;
+        const minScore = params[2] ?? 0;
         for (const build of this.parent.getBuilds()) {
           if (build.score < minScore) continue;
           if (build.charIds.includes(this.charId)) cur++;
@@ -616,9 +599,7 @@ export class GameCharacter {
   }
 
   hasGemSlot(slotId: number): boolean {
-    const idx = slotId - 1;
-    if (idx < 0 || idx >= this.gemSlots.length) return false;
-    return this.gemSlots[idx] !== null && this.gemSlots[idx] !== undefined;
+    return !!this.gemSlots[slotId - 1];
   }
 
   getGemSlot(slotId: number): CharacterGemSlot | null {
@@ -650,11 +631,7 @@ export class GameCharacter {
     return true;
   }
 
-  generateGem(slotId: number): PlayerChangeInfo {
-    const slot = this.getGemSlot(slotId);
-    if (!slot) throw new NebulaError(ErrorCode.SERVER_ERROR, "Emblem slot doesn't exist");
-    if (slot.isFull()) throw new NebulaError(ErrorCode.SERVER_ERROR, 'Emblem slots are full');
-
+  private requireGemDefs(slotId: number) {
     const gemData = this.data.getCharGemData(slotId, this.parent.gameData);
     const gemControl = this.parent.gameData.charGemSlotControlDataTable.get(slotId);
     if (!gemData || !gemControl) {
@@ -666,6 +643,15 @@ export class GameCharacter {
         `Trekker needs to be at least level ${gemControl.UnlockLevel}`
       );
     }
+    return { gemData, gemControl };
+  }
+
+  generateGem(slotId: number): PlayerChangeInfo {
+    const slot = this.getGemSlot(slotId);
+    if (!slot) throw new NebulaError(ErrorCode.SERVER_ERROR, "Emblem slot doesn't exist");
+    if (slot.isFull()) throw new NebulaError(ErrorCode.SERVER_ERROR, 'Emblem slots are full');
+
+    const { gemData, gemControl } = this.requireGemDefs(slotId);
     if (!this.parent.inventory.hasItem(gemData.GenerateCostTid, gemControl.GeneratenCostQty)) {
       throw new NebulaError(ErrorCode.INSUFFICIENT_RESOURCES);
     }
@@ -684,17 +670,7 @@ export class GameCharacter {
     const gem = this.getGemFromSlot(slotId, gemIndex);
     if (!gem) throw new NebulaError(ErrorCode.GEM_NOT_EXIST);
 
-    const gemData = this.data.getCharGemData(slotId, this.parent.gameData);
-    const gemControl = this.parent.gameData.charGemSlotControlDataTable.get(slotId);
-    if (!gemData || !gemControl) {
-      throw new NebulaError(ErrorCode.SERVER_ERROR, "Emblem slot data doesn't exist");
-    }
-    if (this.level < gemControl.UnlockLevel) {
-      throw new NebulaError(
-        ErrorCode.SERVER_ERROR,
-        `Trekker needs to be at least level ${gemControl.UnlockLevel}`
-      );
-    }
+    const { gemData, gemControl } = this.requireGemDefs(slotId);
     if (lockedAttributes.length > gemControl.LockableNum) {
       throw new NebulaError(
         ErrorCode.SERVER_ERROR,
@@ -773,10 +749,6 @@ export class GameCharacter {
     return this.seenPotentials.get(potentialId) ?? 0;
   }
 
-  hasSeenPotential(potentialId: number): boolean {
-    return this.seenPotentials.has(potentialId);
-  }
-
   setSeenPotential(potentialId: number, newLevel: number): boolean {
     const charId = Math.trunc(potentialId / 100) % 1000;
     if (charId !== this.charId) return false;
@@ -829,8 +801,6 @@ export class GameCharacter {
   // Persistence
 
   toDocument(): GameDoc {
-    const seenObj: GameDoc = {};
-    for (const [k, v] of this.seenPotentials.entries()) seenObj[String(k)] = v;
     return {
       _id: this.uid,
       playerUid: this.playerUid,
@@ -847,7 +817,7 @@ export class GameCharacter {
       createTime: this.createTime,
       archives: this.archives,
       plots: this.plots,
-      seenPotentials: seenObj,
+      seenPotentials: mapToDoc(this.seenPotentials),
       receivedPotentialRewards: this.receivedPotentialRewards,
       gemPresetIndex: this.gemPresetIndex,
       gemPresets: this.gemPresets.map((p) => p.toDocument()),
@@ -868,42 +838,28 @@ export class GameCharacter {
         ? idRaw
         : newUid().toString();
     const ch = new GameCharacter(parent, data, uid, false);
-    ch.advanceLevel = typeof doc.advance === 'number' ? doc.advance : 0;
-    ch.level = typeof doc.level === 'number' ? doc.level : 1;
-    ch.exp = typeof doc.exp === 'number' ? doc.exp : 0;
+    ch.advanceLevel = num(doc.advance);
+    ch.level = num(doc.level, 1);
+    ch.exp = num(doc.exp);
     ch.favorite = doc.favorite === true;
-    ch.affinityLevel = typeof doc.affinityLevel === 'number' ? doc.affinityLevel : 0;
-    ch.affinityExp = typeof doc.affinityExp === 'number' ? doc.affinityExp : 0;
-    ch.skin = typeof doc.skin === 'number' ? doc.skin : data.DefaultSkinId;
-    if (Array.isArray(doc.skills)) {
-      ch.skills = doc.skills.filter((v): v is number => typeof v === 'number');
-    }
+    ch.affinityLevel = num(doc.affinityLevel);
+    ch.affinityExp = num(doc.affinityExp);
+    ch.skin = num(doc.skin, data.DefaultSkinId);
+    ch.skills = numArray(doc.skills, ch.skills);
     ch.talents = toBitset(doc.talents);
-    ch.createTime = typeof doc.createTime === 'number' ? doc.createTime : getCurrentServerTime();
+    ch.createTime = num(doc.createTime, getCurrentServerTime());
     ch.archives = toIntSet(doc.archives);
     ch.plots = toIntSet(doc.plots);
-    if (doc.seenPotentials && typeof doc.seenPotentials === 'object' && !Array.isArray(doc.seenPotentials)) {
-      for (const [k, v] of Object.entries(doc.seenPotentials as GameDoc)) {
-        if (typeof v === 'number') ch.seenPotentials.set(Number(k), v);
-      }
-    }
+    ch.seenPotentials = new Map(numEntries(doc.seenPotentials));
     ch.receivedPotentialRewards = toIntSet(doc.receivedPotentialRewards);
-    ch.gemPresetIndex = typeof doc.gemPresetIndex === 'number' ? doc.gemPresetIndex : 0;
-    if (Array.isArray(doc.gemPresets)) {
-      ch.gemPresets = doc.gemPresets
-        .filter((p): p is GameDoc => typeof p === 'object' && p !== null && !Array.isArray(p))
-        .map((p) => CharacterGemPreset.fromDocument(p));
-    }
+    ch.gemPresetIndex = num(doc.gemPresetIndex);
+    ch.gemPresets = docArray(doc.gemPresets).map((p) => CharacterGemPreset.fromDocument(p));
     if (Array.isArray(doc.gemSlots)) {
-      ch.gemSlots = doc.gemSlots.map((s) =>
-        typeof s === 'object' && s !== null && !Array.isArray(s)
-          ? CharacterGemSlot.fromDocument(s as GameDoc)
-          : null
-      );
+      ch.gemSlots = doc.gemSlots.map((s) => (isDoc(s) ? CharacterGemSlot.fromDocument(s) : null));
       while (ch.gemSlots.length < CHARACTER_MAX_GEM_SLOTS) ch.gemSlots.push(null);
     }
-    if (doc.contact && typeof doc.contact === 'object' && !Array.isArray(doc.contact)) {
-      ch.contact = CharacterContact.fromDocument(doc.contact as GameDoc, ch.makeContactHost());
+    if (isDoc(doc.contact)) {
+      ch.contact = CharacterContact.fromDocument(doc.contact, ch.makeContactHost());
     } else {
       ch.contact = new CharacterContact(ch.makeContactHost(), true);
       ch.save();
@@ -911,13 +867,16 @@ export class GameCharacter {
     ch.datingEventIds = toIntSet(doc.datingEventIds);
     ch.datingEventRewardIds = toIntSet(doc.datingEventRewardIds);
     ch.claimedAffinityQuests = toIntSet(doc.claimedAffinityQuests);
-    ch.datingCount = typeof doc.datingCount === 'number' ? doc.datingCount : 0;
-    ch.towerCount = typeof doc.towerCount === 'number' ? doc.towerCount : 0;
+    ch.datingCount = num(doc.datingCount);
+    ch.towerCount = num(doc.towerCount);
     return ch;
   }
 
   save(): void {
-    this.parent.queueWrite(() => this.parent.replaceOne('characters', this.uid, this.toDocument()));
+    this.parent.queueWrite(
+      () => this.parent.replaceOne('characters', this.uid, this.toDocument()),
+      `characters.${String(this.uid)}`
+    );
   }
 
   // Proto

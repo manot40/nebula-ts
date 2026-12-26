@@ -4,6 +4,7 @@ import { deriveLegacyPityStates } from './gacha-data-migration';
 import { GachaHistoryLog } from './gacha-history-log';
 import { GachaPityState } from './gacha-pity-state';
 import { NewbieGachaState } from './newbie-gacha-state';
+import { docEntries, mapToDoc } from '../doc';
 
 export interface GachaManagerHost {
   readonly uid: number;
@@ -119,56 +120,34 @@ export class GachaManager {
       return;
     }
 
-    if (doc.banners && typeof doc.banners === 'object' && !Array.isArray(doc.banners)) {
-      for (const value of Object.values(doc.banners as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const info = GachaBannerInfo.fromDocument(value as GameDoc);
-          this.banners.set(info.id, info);
-        }
-      }
+    for (const [, value] of docEntries(doc.banners)) {
+      const info = GachaBannerInfo.fromDocument(value);
+      this.banners.set(info.id, info);
     }
-    if (doc.pityStates && typeof doc.pityStates === 'object' && !Array.isArray(doc.pityStates)) {
-      for (const [k, value] of Object.entries(doc.pityStates as GameDoc)) {
-        const storageId = Number(k);
-        if (Number.isInteger(storageId) && value && typeof value === 'object' && !Array.isArray(value)) {
-          this.pityStates.set(storageId, GachaPityState.fromDocument(value as GameDoc));
-        }
-      }
+    for (const [storageId, value] of docEntries(doc.pityStates)) {
+      this.pityStates.set(storageId, GachaPityState.fromDocument(value));
     }
     if (this.pityStates.size === 0 && doc.banners && gameData) {
       const derived = deriveLegacyPityStates(doc.banners, gameData);
       if (derived) {
-        for (const [k, value] of Object.entries(derived)) {
-          const storageId = Number(k);
-          if (Number.isInteger(storageId) && value && typeof value === 'object' && !Array.isArray(value)) {
-            this.pityStates.set(storageId, GachaPityState.fromDocument(value as GameDoc));
-          }
+        for (const [storageId, value] of docEntries(derived)) {
+          this.pityStates.set(storageId, GachaPityState.fromDocument(value));
         }
         this.save();
       }
     }
-    if (doc.newbieStates && typeof doc.newbieStates === 'object' && !Array.isArray(doc.newbieStates)) {
-      for (const value of Object.values(doc.newbieStates as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const state = NewbieGachaState.fromDocument(value as GameDoc);
-          this.newbieStates.set(state.id, state);
-        }
-      }
+    for (const [, value] of docEntries(doc.newbieStates)) {
+      const state = NewbieGachaState.fromDocument(value);
+      this.newbieStates.set(state.id, state);
     }
   }
 
   toDocument(): GameDoc {
-    const banners: GameDoc = {};
-    for (const [k, v] of this.banners.entries()) banners[String(k)] = v.toDocument();
-    const pityStates: GameDoc = {};
-    for (const [k, v] of this.pityStates.entries()) pityStates[String(k)] = v.toDocument();
-    const newbieStates: GameDoc = {};
-    for (const [k, v] of this.newbieStates.entries()) newbieStates[String(k)] = v.toDocument();
     return {
       _id: this.host.uid,
-      banners,
-      pityStates,
-      newbieStates,
+      banners: mapToDoc(this.banners, (v) => v.toDocument()),
+      pityStates: mapToDoc(this.pityStates, (v) => v.toDocument()),
+      newbieStates: mapToDoc(this.newbieStates, (v) => v.toDocument()),
     };
   }
 

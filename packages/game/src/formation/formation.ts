@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { FormationInfoSchema, type FormationInfo } from '@nebula/proto/gen/Public_pb';
 import type { GameDoc } from '@nebula/model';
+import { big, num, numArray } from '../doc';
 
 /** Ported from emu.nebula.game.formation.Formation. */
 export class Formation {
@@ -52,16 +53,10 @@ export class Formation {
   }
 
   static fromDocument(doc: GameDoc): Formation {
-    const charIds = Array.isArray(doc.charIds)
-      ? doc.charIds.filter((v): v is number => typeof v === 'number')
-      : [0, 0, 0];
-    const discIds = Array.isArray(doc.discIds)
-      ? doc.discIds.filter((v): v is number => typeof v === 'number')
-      : [0, 0, 0, 0, 0, 0];
-    const presetRaw = doc.presetId;
-    const presetId =
-      typeof presetRaw === 'bigint' ? presetRaw : typeof presetRaw === 'number' ? BigInt(presetRaw) : 0n;
-    return new Formation(typeof doc.num === 'number' ? doc.num : 0, charIds, discIds, presetId);
+    const charIds = numArray(doc.charIds, [0, 0, 0]);
+    const discIds = numArray(doc.discIds, [0, 0, 0, 0, 0, 0]);
+    const presetId = big(doc.presetId);
+    return new Formation(num(doc.num), charIds, discIds, presetId);
   }
 
   toProto(): FormationInfo {

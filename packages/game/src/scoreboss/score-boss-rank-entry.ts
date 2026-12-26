@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameData, GameDoc } from '@nebula/model';
 import { BuildPotentialSchema } from '@nebula/proto/gen/PublicStarTower_pb';
-import { HonorInfoSchema, ItemTplSchema } from '@nebula/proto/gen/Public_pb';
+import { HonorInfoSchema } from '@nebula/proto/gen/Public_pb';
 import {
   ScoreBossRankCharSchema,
   ScoreBossRankDataSchema,
@@ -14,6 +14,7 @@ import { ItemParamMap } from '@nebula/shared';
 import type { StarTowerBuildSnapshot } from '../jointdrill/joint-drill-build';
 import { secondaryToArray, type RankPlayerView } from '../jointdrill/joint-drill-rank-entry';
 import { docArray, docEntries, mapToDoc, num, numArray, toItemParamMap } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 export class ScoreBossCharEntry {
   id: number;
@@ -121,7 +122,7 @@ export class ScoreBossTeamEntry {
             Potentials: [...this.potentials.entries()].map(([PotentialId, Level]) =>
               create(BuildPotentialSchema, { PotentialId, Level })
             ),
-            Notes: [...this.notes.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+            Notes: toItemTpls(this.notes),
           }
         : {}),
     });

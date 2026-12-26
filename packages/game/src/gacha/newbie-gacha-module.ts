@@ -2,7 +2,6 @@ import { create } from '@bufbuild/protobuf';
 import type { GameData } from '@nebula/model';
 import { GachaNewbieInfoSchema, type GachaNewbieInfo } from '@nebula/proto/gen/GachaNewbieInfoOuterClass_pb';
 import { UI32SSchema } from '@nebula/proto/gen/Public_pb';
-import { ItemAcquireMap } from '../inventory/item-acquire-map';
 import type { Player } from '../player/player';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { GachaRewardResolver } from './gacha-reward-resolver';
@@ -89,18 +88,7 @@ export class NewbieGachaModule {
       const cards = state.copySavedResult(index);
       if (!cards || !GachaRewardResolver.isResolvable(cards, this.gameData)) return null;
 
-      const acquireItems = new ItemAcquireMap(
-        {
-          gameData: this.gameData,
-          hasCharacter: (id) => player.characters.hasCharacter(id),
-          getDiscStar: (id) => {
-            const d = player.characters.getDiscById(id);
-            return d ? { star: d.star, transformItemId: d.data.TransformItemId } : undefined;
-          },
-          getItemCount: (id) => player.inventory.getItemCount(id),
-        },
-        cards
-      );
+      const acquireItems = GachaRewardResolver.acquire(player, cards, this.gameData);
       const plan = GachaRewardResolver.resolve(acquireItems, null, this.gameData);
       if (!state.markReceived(index)) return null;
 

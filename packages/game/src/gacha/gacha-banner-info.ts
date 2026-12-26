@@ -3,6 +3,7 @@ import type { GameData, GameDoc } from '@nebula/model';
 import { GachaInfoSchema, type GachaInfo } from '@nebula/proto/gen/GachaInformation_pb';
 import { Bitset } from '@nebula/shared';
 import type { GachaPityState } from './gacha-pity-state';
+import { num, toBitset } from '../doc';
 
 export interface GachaBannerDraft {
   readonly total: number;
@@ -48,15 +49,11 @@ export class GachaBannerInfo {
   }
 
   static fromDocument(doc: GameDoc): GachaBannerInfo {
-    const info = new GachaBannerInfo(typeof doc.id === 'number' ? doc.id : 0);
-    if (typeof doc.total === 'number') info.total = doc.total;
+    const info = new GachaBannerInfo(num(doc.id));
+    info.total = num(doc.total, info.total);
     info.usedFirstTen = doc.usedFirstTen === true;
     info.usedGuarantee = doc.usedGuarantee === true;
-    if (Array.isArray(doc.rewards)) {
-      info.rewards = new Bitset(
-        doc.rewards.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n))
-      );
-    }
+    info.rewards = toBitset(doc.rewards);
     return info;
   }
 

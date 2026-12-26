@@ -13,15 +13,16 @@ import {
 import { DiscSchema, type Disc } from '@nebula/proto/gen/Public_pb';
 import { GOLD_ITEM_ID, ItemParamMap, getCurrentServerTime, newUid } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
 import type { Inventory } from '../inventory/inventory';
+import { num } from '../doc';
 
 export interface DiscParentHost {
   readonly uid: number;
   readonly level: number;
   readonly gameData: GameData;
   readonly inventory: Inventory;
-  queueWrite(fn: () => Promise<void>): void;
+  queueWrite(fn: () => Promise<void>, key?: string): void;
   replaceOne(collection: string, id: GameDocId, doc: GameDoc): Promise<void>;
   trigger(condition: number, progress: number, param1?: number, param2?: number): void;
 }
@@ -258,18 +259,21 @@ export class GameDisc {
         ? idRaw
         : newUid().toString();
     const disc = new GameDisc(parent, data, uid);
-    disc.level = typeof doc.level === 'number' ? doc.level : 1;
-    disc.exp = typeof doc.exp === 'number' ? doc.exp : 0;
-    disc.phase = typeof doc.phase === 'number' ? doc.phase : 0;
-    disc.star = typeof doc.star === 'number' ? doc.star : 0;
+    disc.level = num(doc.level, 1);
+    disc.exp = num(doc.exp);
+    disc.phase = num(doc.phase);
+    disc.star = num(doc.star);
     disc.read = doc.read === true;
     disc.avg = doc.avg === true;
-    disc.createTime = typeof doc.createTime === 'number' ? doc.createTime : getCurrentServerTime();
+    disc.createTime = num(doc.createTime, getCurrentServerTime());
     return disc;
   }
 
   save(): void {
-    this.parent.queueWrite(() => this.parent.replaceOne('discs', this.uid, this.toDocument()));
+    this.parent.queueWrite(
+      () => this.parent.replaceOne('discs', this.uid, this.toDocument()),
+      `discs.${String(this.uid)}`
+    );
   }
 
   toProto(): Disc {

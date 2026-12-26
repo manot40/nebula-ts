@@ -3,6 +3,7 @@ import { computeQuestKey, type GameDoc, type QuestData } from '@nebula/model';
 import { QuestProgressSchema, QuestSchema, type Quest } from '@nebula/proto/gen/Public_pb';
 import { QuestType } from '@nebula/model';
 import { ResetCycle, getCurrentServerTime, getNextResetTimeSeconds } from '@nebula/shared';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.quest.GameQuest. */
 export class GameQuest {
@@ -103,12 +104,12 @@ export class GameQuest {
 
   static fromDocument(doc: GameDoc): GameQuest {
     const q = new GameQuest();
-    if (typeof doc.id === 'number') q.id = doc.id;
-    if (typeof doc.type === 'number') q.type = doc.type;
-    if (typeof doc.cond === 'number') q.cond = doc.cond;
-    if (typeof doc.param === 'number') q.param = doc.param;
-    if (typeof doc.curProgress === 'number') q.curProgress = doc.curProgress;
-    if (typeof doc.maxProgress === 'number') q.maxProgress = doc.maxProgress;
+    q.id = num(doc.id, q.id);
+    q.type = num(doc.type, q.type);
+    q.cond = num(doc.cond, q.cond);
+    q.param = num(doc.param, q.param);
+    q.curProgress = num(doc.curProgress, q.curProgress);
+    q.maxProgress = num(doc.maxProgress, q.maxProgress);
     q.claimed = doc.claimed === true;
     return q;
   }

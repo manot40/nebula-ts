@@ -2,6 +2,7 @@ import type { GameDoc } from '@nebula/model';
 import { getCurrentServerTime, type ItemParamMap } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { GameMail } from './game-mail';
+import { docArray, num } from '../doc';
 
 export interface MailboxHost {
   readonly uid: number;
@@ -72,20 +73,10 @@ export class Mailbox implements Iterable<GameMail> {
   }
 
   recvMail(id: number, nowSeconds: number = getCurrentServerTime()): MailRecvResult {
-    const mails: GameMail[] = [];
-    if (id === 0) {
-      for (const mail of this.list) {
-        if (!mail.recv && mail.hasAttachments() && !mail.isExpired(nowSeconds)) {
-          mails.push(mail);
-        }
-      }
-    } else {
-      const mail = this.getMailById(id);
-      if (mail && !mail.recv && mail.hasAttachments() && !mail.isExpired(nowSeconds)) {
-        mails.push(mail);
-      }
-    }
-
+    const mails = this.list.filter(
+      (mail) =>
+        (id === 0 || mail.id === id) && !mail.recv && mail.hasAttachments() && !mail.isExpired(nowSeconds)
+    );
     const changes = new PlayerChangeInfo();
     const ids: number[] = [];
     if (mails.length === 0) {
@@ -107,27 +98,11 @@ export class Mailbox implements Iterable<GameMail> {
   }
 
   removeMail(id: number): number[] {
-    let toRemove: Set<GameMail>;
-    if (id === 0) {
-      toRemove = new Set(this.list.filter((m) => m.canRemove()));
-    } else {
-      const mail = this.getMailById(id);
-      toRemove = mail && mail.canRemove() ? new Set([mail]) : new Set();
-    }
+    const isRemoved = (mail: GameMail) => (id === 0 || mail.id === id) && mail.canRemove();
+    const removed = this.list.filter(isRemoved).map((mail) => mail.id);
+    if (removed.length === 0) return removed;
 
-    if (toRemove.size === 0) {
-      return [];
-    }
-
-    const removed: number[] = [];
-    this.list = this.list.filter((mail) => {
-      if (toRemove.has(mail)) {
-        removed.push(mail.id);
-        return false;
-      }
-      return true;
-    });
-
+    this.list = this.list.filter((mail) => !isRemoved(mail));
     this.save();
     return removed;
   }
@@ -156,16 +131,8 @@ export class Mailbox implements Iterable<GameMail> {
       this.save();
       return;
     }
-    if (typeof doc.lastMailId === 'number') {
-      this.lastMailId = doc.lastMailId;
-    }
-    if (Array.isArray(doc.list)) {
-      this.list = doc.list
-        .filter((item): item is GameDoc => typeof item === 'object' && item !== null && !Array.isArray(item))
-        .map((item) => GameMail.fromDocument(item));
-    } else {
-      this.list = [];
-    }
+    this.lastMailId = num(doc.lastMailId, this.lastMailId);
+    this.list = docArray(doc.list).map((item) => GameMail.fromDocument(item));
   }
 
   toDocument(): GameDoc {

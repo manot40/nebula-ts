@@ -1,5 +1,16 @@
 import { expect, test } from 'bun:test';
-import { big, docArray, docEntries, mapToDoc, num, numArray, numEntries } from '../src/doc';
+import {
+  big,
+  docArray,
+  docEntries,
+  mapToDoc,
+  num,
+  numArray,
+  numEntries,
+  toBitset,
+  toIntSet,
+  toString2IntMap,
+} from '../src/doc';
 
 test('document readers skip malformed values', () => {
   const raw = { 1: 5, x: 6, 2: 'no', 3: { a: 1 }, 4: null, 5: [1] };
@@ -20,4 +31,14 @@ test('mapToDoc round-trips through the entry readers', () => {
   ]);
   expect(new Map(numEntries(mapToDoc(map)))).toEqual(map);
   expect(mapToDoc(map, (v) => [v])).toEqual({ 1: [10], 2: [20] });
+});
+
+test('collection readers fall back on malformed input', () => {
+  expect(num(7n)).toBe(7);
+  expect(numArray('x', [0, 0])).toEqual([0, 0]);
+  expect(numArray([], [0, 0])).toEqual([]);
+  expect(toIntSet([1, '2', 1])).toEqual(new Set([1]));
+  expect(toBitset([5n, 3, 'x']).getData()).toEqual([5n, 3n, 0n]);
+  expect(toBitset(null).getData()).toEqual([0n]);
+  expect([...toString2IntMap({ 'gem.tier1': 2, bad: 'x' }).entries()]).toEqual([['gem.tier1', 2]]);
 });

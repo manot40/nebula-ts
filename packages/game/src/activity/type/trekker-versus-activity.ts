@@ -29,7 +29,6 @@ import {
   ActivityTrekkerVersusSchema,
   ActivityTrekkerVersus_HistoryResultSchema,
   BuildType,
-  ItemTplSchema,
   QuestProgressSchema,
   TrekkerVersusShowSchema,
   TrekkerVersusShow_IdleValueSchema,
@@ -49,6 +48,7 @@ import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { GameMail } from '../../mail/game-mail';
 import { big, docEntries, mapToDoc, num, numArray } from '../../doc';
+import { toItemTpls } from '../../inventory/item-tpls';
 
 const INIT_HOT_VALUE = 100000n;
 const RIVAL_HOT_VALUE_PER_MINUTE = 2000n;
@@ -264,7 +264,7 @@ export class TrekkerVersusActivity extends GameActivity {
     return create(ActivityTrekkerVersusIdleRewardReceiveRespSchema, {
       Change: change.toProto(),
       IdleTime: BigInt(this.idleTime),
-      AwardItems: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      AwardItems: toItemTpls(rewards),
     });
   }
 
@@ -338,7 +338,7 @@ export class TrekkerVersusActivity extends GameActivity {
     const change = this.manager.host.addItems(rewards);
     this.save();
     return create(ActivityTrekkerVersusRewardReceiveRespSchema, {
-      AwardItems: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      AwardItems: toItemTpls(rewards),
       Change: change.toProto(),
     });
   }
@@ -380,7 +380,7 @@ export class TrekkerVersusActivity extends GameActivity {
     this.save();
     return create(ActivityTrekkerVersusScheduleRewardReceiveRespSchema, {
       ScheduleType: scheduleType,
-      AwardItems: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      AwardItems: toItemTpls(rewards),
       RewardIds: claimedIds,
       Change: change.toProto(),
     });

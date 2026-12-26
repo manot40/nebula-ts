@@ -13,11 +13,10 @@ import { NetMsgId } from '@nebula/proto';
 import {
   GuideMissionChapterSchema,
   GuideMissionInfoSchema,
-  type GuideMissionChapter,
   type GuideMissionInfo,
 } from '@nebula/proto/gen/GuideMissionInfoOuterClass_pb';
 import { AssistInfoSchema, type PlayerInfo } from '@nebula/proto/gen/PlayerData_pb';
-import { ItemTplSchema, QuestSchema, QuestStateSchema, QuestsSchema } from '@nebula/proto/gen/Public_pb';
+import { QuestSchema, QuestStateSchema, QuestsSchema } from '@nebula/proto/gen/Public_pb';
 import {
   AssistGroupRewardRespSchema,
   type AssistGroupRewardResp,
@@ -34,6 +33,8 @@ import { Bitset, GOLD_ITEM_ID, ItemParamMap, STELLANITE_DUST_ITEM_ID, WeightedLi
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { GameQuest } from './game-quest';
 import { StarTowerQuestHelper } from './star-tower-quest-helper';
+import { docEntries, isDoc, mapToDoc, num, numArray, numEntries, toBitset } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 const DAILY_SHOP_GIFTS = new WeightedList<{ readonly id: number; readonly count: number }>();
 DAILY_SHOP_GIFTS.add(1000, { id: GOLD_ITEM_ID, count: 8888 });
@@ -56,7 +57,7 @@ export interface QuestManagerHost {
   readonly gameData: GameData;
   readonly dailyResetHour: number;
   hasSession(): boolean;
-  queueWrite(fn: () => Promise<void>): void;
+  queueWrite(fn: () => Promise<void>, key?: string): void;
   replaceOne(collection: string, id: number, doc: GameDoc): Promise<void>;
   updateFields(collection: string, id: number, fields: GameDoc): Promise<void>;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
@@ -68,28 +69,10 @@ export interface QuestManagerHost {
   hasCompletedStory?(storyId: number): boolean;
 }
 
-function toIntSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) if (typeof v === 'number') out.add(v);
-  }
-  return out;
-}
-
-function toIntMap(raw: unknown): Map<number, number> {
-  const map = new Map<number, number>();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function toBitset(raw: unknown): Bitset {
-  if (!Array.isArray(raw)) return new Bitset();
-  return new Bitset(raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n)));
+interface ActivityQuestTable {
+  get(
+    id: number
+  ): { readonly Active: number; readonly ItemTid: number; readonly ItemQty: number } | undefined;
 }
 
 /** Ported from emu.nebula.game.quest.QuestManager. */
@@ -107,10 +90,6 @@ export class QuestManager {
 
   getQuest(type: number, questId: number): GameQuest | undefined {
     return this.list.get(computeQuestKey(type, questId));
-  }
-
-  getQuests(): IterableIterator<GameQuest> {
-    return this.list.values();
   }
 
   hasDailyShopReward(): boolean {
@@ -299,16 +278,13 @@ export class QuestManager {
     return quest.setProgress(progress);
   }
 
+  private getClaimable(type: number, questId: number): GameQuest[] {
+    const quests = questId > 0 ? [this.getQuest(type, questId)] : [...this.list.values()];
+    return quests.filter((q) => q !== undefined).filter((q) => q.type === type && q.canClaim());
+  }
+
   receiveStarTowerBookEventReward(questId: number): PlayerChangeInfo | null {
-    const claimList: GameQuest[] = [];
-    if (questId > 0) {
-      const q = this.getQuest(QuestType.TowerEvent, questId);
-      if (q && q.canClaim()) claimList.push(q);
-    } else {
-      for (const q of this.list.values()) {
-        if (q.type === QuestType.TowerEvent && q.canClaim()) claimList.push(q);
-      }
-    }
+    const claimList = this.getClaimable(QuestType.TowerEvent, questId);
     if (claimList.length === 0) return null;
 
     const change = new PlayerChangeInfo();
@@ -326,15 +302,7 @@ export class QuestManager {
   }
 
   receiveStarTowerQuestReward(questId: number): PlayerChangeInfo | null {
-    const claimList: GameQuest[] = [];
-    if (questId > 0) {
-      const q = this.getQuest(QuestType.Tower, questId);
-      if (q && q.canClaim()) claimList.push(q);
-    } else {
-      for (const q of this.list.values()) {
-        if (q.type === QuestType.Tower && q.canClaim()) claimList.push(q);
-      }
-    }
+    const claimList = this.getClaimable(QuestType.Tower, questId);
     if (claimList.length === 0) return null;
 
     const change = new PlayerChangeInfo();
@@ -348,120 +316,90 @@ export class QuestManager {
     return change.setSuccess(true);
   }
 
-  // Daily quests
+  // Daily and weekly quests
 
-  getDailyActivity(): number {
+  private getActivity(type: number, table: ActivityQuestTable): number {
     let activity = 0;
     for (const q of this.list.values()) {
-      if (q.type !== QuestType.Daily || !q.claimed) continue;
-      const data = this.host.gameData.dailyQuestDataTable.get(q.id);
-      if (data) activity += data.Active;
+      if (q.type === type && q.claimed) activity += table.get(q.id)?.Active ?? 0;
     }
     return activity;
+  }
+
+  private receiveActivityQuestReward(
+    type: number,
+    table: ActivityQuestTable,
+    questId: number
+  ): PlayerChangeInfo | null {
+    let claimList = this.getClaimable(type, 0);
+    if (questId > 0) {
+      // Java parity: a quest claimed by id is not checked for completion.
+      const q = this.getQuest(type, questId);
+      claimList = q && !q.claimed ? [q] : [];
+    }
+    if (claimList.length === 0) return null;
+
+    const change = new PlayerChangeInfo();
+    for (const q of claimList) {
+      const data = table.get(q.id);
+      if (data) this.host.addItem(data.ItemTid, data.ItemQty, change);
+      q.claimed = true;
+      this.saveQuest(q);
+    }
+    this.host.trigger(QuestCondition.QuestWithSpecificType, claimList.length, type, 0);
+    return change.setSuccess(true);
+  }
+
+  private claimActiveRewards(
+    activity: number,
+    table: Iterable<{ readonly Id: number; readonly Active: number; readonly rewards: ItemParamMap }>,
+    field: 'claimedActiveIds' | 'claimedWeeklyIds'
+  ): PlayerChangeInfo | null {
+    const claimed = this[field];
+    const claimList: number[] = [];
+    const rewards = new ItemParamMap();
+    for (const data of table) {
+      if (claimed.has(data.Id) || activity < data.Active) continue;
+      rewards.add(data.rewards);
+      claimList.push(data.Id);
+    }
+    if (claimList.length === 0) return null;
+
+    const change = this.host.addItems(rewards);
+    change.setExtraData(claimList);
+    for (const id of claimList) claimed.add(id);
+    this.host.queueWrite(() => this.host.updateFields('quests', this.host.uid, { [field]: claimed }));
+    return change.setSuccess(true);
+  }
+
+  getDailyActivity(): number {
+    return this.getActivity(QuestType.Daily, this.host.gameData.dailyQuestDataTable);
   }
 
   receiveDailyQuestReward(questId: number): PlayerChangeInfo | null {
-    const claimList: GameQuest[] = [];
-    if (questId > 0) {
-      const q = this.getQuest(QuestType.Daily, questId);
-      if (q && !q.claimed) claimList.push(q);
-    } else {
-      for (const q of this.list.values()) {
-        if (q.type === QuestType.Daily && q.canClaim()) claimList.push(q);
-      }
-    }
-    if (claimList.length === 0) return null;
-
-    const change = new PlayerChangeInfo();
-    for (const q of claimList) {
-      const data = this.host.gameData.dailyQuestDataTable.get(q.id);
-      if (data) this.host.addItem(data.ItemTid, data.ItemQty, change);
-      q.claimed = true;
-      this.saveQuest(q);
-    }
-    this.host.trigger(QuestCondition.QuestWithSpecificType, claimList.length, QuestType.Daily, 0);
-    return change.setSuccess(true);
+    return this.receiveActivityQuestReward(QuestType.Daily, this.host.gameData.dailyQuestDataTable, questId);
   }
 
   claimDailyActiveRewards(): PlayerChangeInfo | null {
-    const claimList: number[] = [];
-    const rewards = new ItemParamMap();
-    const activity = this.getDailyActivity();
-
-    for (const data of this.host.gameData.dailyQuestActiveDataTable) {
-      if (this.claimedActiveIds.has(data.Id)) continue;
-      if (activity >= data.Active) {
-        rewards.add(data.rewards);
-        claimList.push(data.Id);
-      }
-    }
-    if (claimList.length === 0) return null;
-
-    const change = this.host.addItems(rewards);
-    change.setExtraData(claimList);
-    for (const id of claimList) this.claimedActiveIds.add(id);
-    this.host.queueWrite(() =>
-      this.host.updateFields('quests', this.host.uid, { claimedActiveIds: this.claimedActiveIds })
-    );
-    return change.setSuccess(true);
+    const table = this.host.gameData.dailyQuestActiveDataTable;
+    return this.claimActiveRewards(this.getDailyActivity(), table, 'claimedActiveIds');
   }
 
-  // Weekly quests
-
   getWeeklyActivity(): number {
-    let activity = 0;
-    for (const q of this.list.values()) {
-      if (q.type !== QuestType.Weekly || !q.claimed) continue;
-      const data = this.host.gameData.weeklyQuestDataTable.get(q.id);
-      if (data) activity += data.Active;
-    }
-    return activity;
+    return this.getActivity(QuestType.Weekly, this.host.gameData.weeklyQuestDataTable);
   }
 
   receiveWeeklyQuestReward(questId: number): PlayerChangeInfo | null {
-    const claimList: GameQuest[] = [];
-    if (questId > 0) {
-      const q = this.getQuest(QuestType.Weekly, questId);
-      if (q && !q.claimed) claimList.push(q);
-    } else {
-      for (const q of this.list.values()) {
-        if (q.type === QuestType.Weekly && q.canClaim()) claimList.push(q);
-      }
-    }
-    if (claimList.length === 0) return null;
-
-    const change = new PlayerChangeInfo();
-    for (const q of claimList) {
-      const data = this.host.gameData.weeklyQuestDataTable.get(q.id);
-      if (data) this.host.addItem(data.ItemTid, data.ItemQty, change);
-      q.claimed = true;
-      this.saveQuest(q);
-    }
-    this.host.trigger(QuestCondition.QuestWithSpecificType, claimList.length, QuestType.Weekly, 0);
-    return change.setSuccess(true);
+    return this.receiveActivityQuestReward(
+      QuestType.Weekly,
+      this.host.gameData.weeklyQuestDataTable,
+      questId
+    );
   }
 
   claimWeeklyActiveRewards(): PlayerChangeInfo | null {
-    const claimList: number[] = [];
-    const rewards = new ItemParamMap();
-    const activity = this.getWeeklyActivity();
-
-    for (const data of this.host.gameData.weeklyQuestActiveDataTable) {
-      if (this.claimedWeeklyIds.has(data.Id)) continue;
-      if (activity >= data.Active) {
-        rewards.add(data.rewards);
-        claimList.push(data.Id);
-      }
-    }
-    if (claimList.length === 0) return null;
-
-    const change = this.host.addItems(rewards);
-    change.setExtraData(claimList);
-    for (const id of claimList) this.claimedWeeklyIds.add(id);
-    this.host.queueWrite(() =>
-      this.host.updateFields('quests', this.host.uid, { claimedWeeklyIds: this.claimedWeeklyIds })
-    );
-    return change.setSuccess(true);
+    const table = this.host.gameData.weeklyQuestActiveDataTable;
+    return this.claimActiveRewards(this.getWeeklyActivity(), table, 'claimedWeeklyIds');
   }
 
   // World level rewards
@@ -560,46 +498,28 @@ export class QuestManager {
   getGuideMissionInfoProto(): GuideMissionInfo {
     if (this.initGuideMissionQuests()) this.save();
 
-    const chapters = [...this.host.gameData.guideMissionChapterDataTable].sort((a, b) => a.Id - b.Id);
-    const chapterProtos = new Map<number, GuideMissionChapter>();
-    const chapterCounts = new Map<number, number>();
-    const chapterClaimed = new Map<number, number>();
-
-    for (const chapter of chapters) {
-      chapterProtos.set(
-        chapter.Id,
-        create(GuideMissionChapterSchema, {
-          Id: chapter.Id,
-          UnlockTime: BigInt(chapter.unlockTimestamp),
-          Quests: create(QuestsSchema, { List: [] }),
-        })
-      );
-    }
-
+    const questsByChapter = new Map<number, GameQuest[]>();
     for (const data of this.host.gameData.guideMissionQuestDataTable) {
       const group = this.host.gameData.guideMissionQuestGroupDataTable.get(data.GroupId);
-      if (!group) continue;
-      const chapterProto = chapterProtos.get(group.ChapterId);
       const quest = this.list.get(data.getQuestKey());
-      if (!chapterProto || !quest) continue;
-
-      chapterProto.Quests!.List.push(quest.toProto(this.host.dailyResetHour));
-      chapterCounts.set(group.ChapterId, (chapterCounts.get(group.ChapterId) ?? 0) + 1);
-      if (quest.claimed) {
-        chapterClaimed.set(group.ChapterId, (chapterClaimed.get(group.ChapterId) ?? 0) + 1);
-      }
+      if (!group || !quest) continue;
+      const quests = questsByChapter.get(group.ChapterId);
+      if (quests) quests.push(quest);
+      else questsByChapter.set(group.ChapterId, [quest]);
     }
 
-    const out: GuideMissionChapter[] = [];
-    for (const chapter of chapters) {
-      const count = chapterCounts.get(chapter.Id) ?? 0;
-      const claimed = chapterClaimed.get(chapter.Id) ?? 0;
-      const proto = chapterProtos.get(chapter.Id)!;
-      proto.Done = count > 0 && claimed === count;
-      out.push(proto);
-    }
-
-    return create(GuideMissionInfoSchema, { Chapters: out });
+    const chapters = [...this.host.gameData.guideMissionChapterDataTable].sort((a, b) => a.Id - b.Id);
+    return create(GuideMissionInfoSchema, {
+      Chapters: chapters.map((chapter) => {
+        const quests = questsByChapter.get(chapter.Id) ?? [];
+        return create(GuideMissionChapterSchema, {
+          Id: chapter.Id,
+          UnlockTime: BigInt(chapter.unlockTimestamp),
+          Quests: create(QuestsSchema, { List: quests.map((q) => q.toProto(this.host.dailyResetHour)) }),
+          Done: quests.length > 0 && quests.every((q) => q.claimed),
+        });
+      }),
+    });
   }
 
   claimGuideMissionReward(questId: number, group: boolean): PlayerChangeInfo | null {
@@ -703,7 +623,7 @@ export class QuestManager {
     const change = this.host.addItems(rewards);
     return create(TourGuideQuestRewardRespSchema, {
       Change: change.toProto(),
-      Rewards: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      Rewards: toItemTpls(rewards),
     });
   }
 
@@ -724,7 +644,7 @@ export class QuestManager {
     const change = this.host.addItems(curGroup.rewards);
     return create(TourGuideQuestGroupRewardRespSchema, {
       Change: change.toProto(),
-      Rewards: [...curGroup.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      Rewards: toItemTpls(curGroup.rewards),
     });
   }
 
@@ -850,10 +770,10 @@ export class QuestManager {
   // Persistence
 
   saveQuest(quest: GameQuest): void {
-    this.host.queueWrite(() =>
-      this.host.updateFields('quests', this.host.uid, {
-        [`list.${quest.getKey().toString()}`]: quest.toDocument(),
-      })
+    const path = `list.${quest.getKey()}`;
+    this.host.queueWrite(
+      () => this.host.updateFields('quests', this.host.uid, { [path]: quest.toDocument() }),
+      `quests.${path}`
     );
   }
 
@@ -869,62 +789,51 @@ export class QuestManager {
       return;
     }
 
-    for (const id of toIntSet(doc.claimedActiveIds)) this.claimedActiveIds.add(id);
-    for (const id of toIntSet(doc.claimedWeeklyIds)) this.claimedWeeklyIds.add(id);
+    for (const id of numArray(doc.claimedActiveIds)) this.claimedActiveIds.add(id);
+    for (const id of numArray(doc.claimedWeeklyIds)) this.claimedWeeklyIds.add(id);
     this.levelRewards = doc.levelRewards
       ? toBitset(doc.levelRewards)
       : (fallbackLevelRewards ?? new Bitset());
     this.dailyShopReward = doc.dailyShopReward === true;
     this.dailyMallReward = doc.dailyMallReward === true;
-    this.tourGuideQuestGroup = typeof doc.tourGuideQuestGroup === 'number' ? doc.tourGuideQuestGroup : 0;
-    for (const [k, v] of toIntMap(doc.assistQuestGroups).entries()) {
-      this.assistQuestGroups.set(k, v);
-    }
+    this.tourGuideQuestGroup = num(doc.tourGuideQuestGroup);
+    for (const [k, v] of numEntries(doc.assistQuestGroups)) this.assistQuestGroups.set(k, v);
 
-    let shouldSave = false;
-    if (!doc.list || typeof doc.list !== 'object' || Array.isArray(doc.list)) {
+    if (!isDoc(doc.list)) {
       this.initAllNewPlayer();
-    } else {
-      for (const value of Object.values(doc.list as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const q = GameQuest.fromDocument(value as GameDoc);
-          this.list.set(q.getKey(), q);
-        }
-      }
-      if (this.initStarTowerQuests()) shouldSave = true;
-      if (this.initStarTowerBookEventQuests()) shouldSave = true;
-      if (this.initGuideMissionQuests()) shouldSave = true;
-      if (this.initTourGuideQuests()) shouldSave = true;
-      if (this.initAssistQuests()) shouldSave = true;
-      if (this.initVampireQuests()) shouldSave = true;
-      if (shouldSave) this.save();
+      return;
     }
+    for (const [, value] of docEntries(doc.list)) {
+      const q = GameQuest.fromDocument(value);
+      this.list.set(q.getKey(), q);
+    }
+    const changed = [
+      this.initStarTowerQuests(),
+      this.initStarTowerBookEventQuests(),
+      this.initGuideMissionQuests(),
+      this.initTourGuideQuests(),
+      this.initAssistQuests(),
+      this.initVampireQuests(),
+    ];
+    if (changed.includes(true)) this.save();
   }
 
   toDocument(): GameDoc {
-    const listObj: GameDoc = {};
-    for (const [key, q] of this.list.entries()) {
-      listObj[key.toString()] = q.toDocument();
-    }
-    const assistObj: GameDoc = {};
-    for (const [k, v] of this.assistQuestGroups.entries()) {
-      assistObj[String(k)] = v;
-    }
     return {
       _id: this.host.uid,
       claimedActiveIds: this.claimedActiveIds,
       claimedWeeklyIds: this.claimedWeeklyIds,
-      list: listObj,
+      list: mapToDoc(this.list, (q) => q.toDocument()),
       levelRewards: this.levelRewards,
       dailyShopReward: this.dailyShopReward,
       dailyMallReward: this.dailyMallReward,
       tourGuideQuestGroup: this.tourGuideQuestGroup,
-      assistQuestGroups: assistObj,
+      assistQuestGroups: mapToDoc(this.assistQuestGroups),
     };
   }
 
   save(): void {
-    this.host.queueWrite(() => this.host.replaceOne('quests', this.host.uid, this.toDocument()));
+    this.host.queueWrite(() => this.host.replaceOne('quests', this.host.uid, this.toDocument()), 'quests');
   }
 
   encodePlayerInfo(proto: PlayerInfo): void {

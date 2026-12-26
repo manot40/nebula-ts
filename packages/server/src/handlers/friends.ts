@@ -136,9 +136,9 @@ export function registerFriendHandlers(handlers: Map<number, NetHandler>, deps: 
   });
 
   handlers.set(NetMsgId.friend_send_energy_req, {
-    async handle(session, message) {
+    handle(session, message) {
       const req = decodeMessage(FriendSendEnergyReqSchema, message);
-      const sent = await getPlayer(session).friendList.sendEnergy(req.UIds);
+      const sent = getPlayer(session).friendList.sendEnergy(req.UIds);
       return session!.encodeMessage(
         NetMsgId.friend_send_energy_succeed_ack,
         FriendSendEnergyRespSchema,

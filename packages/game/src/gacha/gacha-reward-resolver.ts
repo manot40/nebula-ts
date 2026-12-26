@@ -1,9 +1,11 @@
 import { create } from '@bufbuild/protobuf';
 import { ItemType, type GameData } from '@nebula/model';
-import { AcquireSchema, ItemTplSchema, TransformSchema } from '@nebula/proto/gen/Public_pb';
+import { AcquireSchema, TransformSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
-import type { ItemAcquireMap } from '../inventory/item-acquire-map';
+import { ItemAcquireMap } from '../inventory/item-acquire-map';
+import type { Player } from '../player/player';
 import type { PlayerChangeInfo } from '../player/player-change-info';
+import { toItemTpls } from '../inventory/item-tpls';
 
 const MAX_DISC_COUNT = 6;
 const ITEM_ID_TRAVEL_PERMIT = 23;
@@ -36,6 +38,21 @@ export const GachaRewardResolver = {
       if (itemData.itemType === ItemType.Disc && !gameData.discDataTable.get(itemId)) return false;
     }
     return true;
+  },
+
+  acquire(player: Player, cards: readonly number[], gameData: GameData): ItemAcquireMap {
+    return new ItemAcquireMap(
+      {
+        gameData,
+        hasCharacter: (id) => player.characters.hasCharacter(id),
+        getDiscStar: (id) => {
+          const d = player.characters.getDiscById(id);
+          return d ? { star: d.star, transformItemId: d.data.TransformItemId } : undefined;
+        },
+        getItemCount: (id) => player.inventory.getItemCount(id),
+      },
+      cards
+    );
   },
 
   resolve(
@@ -114,8 +131,8 @@ export const GachaRewardResolver = {
     addItems(plan.grantItems, change);
     change.add(AcquireSchema, plan.acquireItems.toProto());
     const transform = create(TransformSchema, {
-      Src: [...plan.transformLog.srcItems.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
-      Dst: [...plan.transformLog.dstItems.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      Src: toItemTpls(plan.transformLog.srcItems),
+      Dst: toItemTpls(plan.transformLog.dstItems),
     });
     change.add(TransformSchema, transform);
     return plan.characterCount;

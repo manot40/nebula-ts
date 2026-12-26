@@ -43,6 +43,10 @@ export interface FriendListHost {
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
 }
 
+function isTargetLoaded(target: FriendTargetLike): boolean {
+  return target.isLoaded ?? target.loaded ?? false;
+}
+
 /** Ported from emu.nebula.game.friends.FriendList. */
 export class FriendList {
   readonly friends = new Map<number, Friendship>();
@@ -122,7 +126,7 @@ export class FriendList {
     const theirF = new Friendship(targetUid, this.host.uid, this.host.uid, () => target.lastEpochDay);
 
     this.addPendingFriendship(myF);
-    const targetLoaded = target.isLoaded ?? target.loaded ?? false;
+    const targetLoaded = isTargetLoaded(target);
     if (targetLoaded) {
       target.friendList.addPendingFriendship(theirF);
       target.addNextPackage?.(
@@ -152,7 +156,7 @@ export class FriendList {
       return null;
     }
 
-    const targetLoaded = target.isLoaded ?? target.loaded ?? false;
+    const targetLoaded = isTargetLoaded(target);
     if (accept) {
       myF.isFriend = true;
       theirF.isFriend = true;
@@ -194,7 +198,7 @@ export class FriendList {
     const target = await this.host.getPlayer(targetUid);
     if (target) {
       const theirKey = Friendship.generateUniqueKey(targetUid, this.host.uid);
-      const targetLoaded = target.isLoaded ?? target.loaded ?? false;
+      const targetLoaded = isTargetLoaded(target);
       if (targetLoaded) {
         target.friendList.removeFriendship(this.host.uid);
       }
@@ -214,14 +218,15 @@ export class FriendList {
     this.cacheCooldown = 0;
   }
 
-  async sendEnergy(uids: readonly bigint[]): Promise<bigint[]> {
-    const targets: Friendship[] =
-      uids.length === 0
-        ? [...this.friends.values()]
-        : uids.map((u) => this.friends.get(Number(u))).filter((f): f is Friendship => f !== undefined);
+  /** Friends named by uid, or all of them when no uids are given. */
+  private selectFriends(uids: readonly bigint[]): Friendship[] {
+    if (uids.length === 0) return [...this.friends.values()];
+    return uids.map((u) => this.friends.get(Number(u))).filter((f) => f !== undefined);
+  }
 
+  sendEnergy(uids: readonly bigint[]): bigint[] {
     const results: bigint[] = [];
-    for (const friend of targets) {
+    for (const friend of this.selectFriends(uids)) {
       if (!friend.canSendEnergy()) continue;
       friend.updateLastSendEnergy();
       this.saveFriendship(friend);
@@ -240,14 +245,9 @@ export class FriendList {
           );
         }
       } else {
-        // Offline target: update their friendship doc directly via GameStore.
+        // Offline target: updateFields never upserts, so a missing friendship is left alone.
         const theirKey = Friendship.generateUniqueKey(friend.friendUid, this.host.uid);
-        const existing = await this.host.gameStore.findOne('friendships', { _id: theirKey });
-        if (existing) {
-          this.host.queueWrite(() =>
-            this.host.gameStore.updateFields('friendships', theirKey, { energy: 1 })
-          );
-        }
+        this.host.queueWrite(() => this.host.gameStore.updateFields('friendships', theirKey, { energy: 1 }));
       }
     }
 
@@ -256,13 +256,8 @@ export class FriendList {
   }
 
   recvEnergy(uids: readonly bigint[]): FriendRecvEnergyResult {
-    const targets: Friendship[] =
-      uids.length === 0
-        ? [...this.friends.values()]
-        : uids.map((u) => this.friends.get(Number(u))).filter((f): f is Friendship => f !== undefined);
-
     const result = new FriendRecvEnergyResult();
-    for (const friend of targets) {
+    for (const friend of this.selectFriends(uids)) {
       if (friend.energy <= 0) continue;
       result.uids.push(BigInt(friend.friendUid));
       result.addEnergy(friend.recvEnergy());
@@ -290,33 +285,34 @@ export class FriendList {
     }
   }
 
+  /** Pairs each friendship with its player's proto, dropping players that no longer exist. */
+  private async withProtos(list: Iterable<Friendship>): Promise<[Friendship, Friend][]> {
+    const pairs = await Promise.all(
+      Array.from(list, async (f): Promise<[Friendship, Friend] | null> => {
+        const base = (await this.host.getPlayer(f.friendUid))?.getFriendProto?.();
+        return base ? [f, base] : null;
+      })
+    );
+    return pairs.filter((pair) => pair !== null);
+  }
+
   async toProto(): Promise<FriendListGetResp> {
     if (!this.cachedProto || Date.now() > this.cacheCooldown) {
-      const friends = [];
-      for (const f of this.friends.values()) {
-        const target = await this.host.getPlayer(f.friendUid);
-        const base = target?.getFriendProto?.();
-        if (!base) continue;
-        friends.push(
+      const [friends, invites] = await Promise.all([
+        this.withProtos(this.friends.values()),
+        this.withProtos([...this.pendingFriends.values()].filter((f) => f.askerUid !== this.host.uid)),
+      ]);
+      this.cachedProto = create(FriendListGetRespSchema, {
+        Friends: friends.map(([f, Base]) =>
           create(FriendDetailSchema, {
-            Base: base,
+            Base,
             Star: f.star,
             SendEnergy: !f.canSendEnergy(),
             GetEnergy: f.energy,
           })
-        );
-      }
-
-      const invites = [];
-      for (const f of this.pendingFriends.values()) {
-        if (f.askerUid === this.host.uid) continue;
-        const target = await this.host.getPlayer(f.friendUid);
-        const base = target?.getFriendProto?.();
-        if (!base) continue;
-        invites.push(base);
-      }
-
-      this.cachedProto = create(FriendListGetRespSchema, { Friends: friends, Invites: invites });
+        ),
+        Invites: invites.map(([, base]) => base),
+      });
       this.cacheCooldown = Date.now() + 60_000;
     }
     return this.cachedProto;

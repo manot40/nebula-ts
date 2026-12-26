@@ -23,7 +23,7 @@ import { AchievementCondition } from '../achievement/achievement-condition';
 import { ActivityStoryInfo, type StoryActivity } from '../activity/type/story-activity';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { StoryOptionLog } from './story-option-log';
-import { big, docEntries, mapToDoc, numArray, numEntries } from '../doc';
+import { big, docEntries, mapToDoc, num, numArray, numEntries } from '../doc';
 
 export interface StoryManagerHost {
   readonly uid: number;
@@ -49,7 +49,7 @@ class ArchiveChapterData {
     for (const [id, v] of docEntries(doc.stories)) out.stories.set(id, ActivityStoryInfo.fromDocument(v));
     if (Array.isArray(doc.evidences)) out.evidences = new Set(numArray(doc.evidences));
     out.buildId = big(doc.buildId, out.buildId);
-    if (typeof doc.buildType === 'number') out.buildType = doc.buildType;
+    out.buildType = num(doc.buildType, out.buildType);
     return out;
   }
 
@@ -340,10 +340,10 @@ export class StoryManager {
     this.archiveChapters = new Map();
     for (const [id, v] of docEntries(doc.archiveChapters))
       this.archiveChapters.set(id, ArchiveChapterData.fromDocument(v));
-    if (typeof doc.lastReadType === 'number') this.lastReadType = doc.lastReadType;
-    if (typeof doc.lastReadStoryIdx === 'number') this.lastReadStoryIdx = doc.lastReadStoryIdx;
-    if (typeof doc.lastReadChapterId === 'number') this.lastReadChapterId = doc.lastReadChapterId;
-    if (typeof doc.lastReadSectionId === 'number') this.lastReadSectionId = doc.lastReadSectionId;
+    this.lastReadType = num(doc.lastReadType, this.lastReadType);
+    this.lastReadStoryIdx = num(doc.lastReadStoryIdx, this.lastReadStoryIdx);
+    this.lastReadChapterId = num(doc.lastReadChapterId, this.lastReadChapterId);
+    this.lastReadSectionId = num(doc.lastReadSectionId, this.lastReadSectionId);
   }
 
   toDocument(): GameDoc {

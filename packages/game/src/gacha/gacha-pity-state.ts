@@ -1,4 +1,5 @@
 import type { GameDoc } from '@nebula/model';
+import { num } from '../doc';
 
 export interface GachaPityDraft {
   readonly missTimesA: number;
@@ -42,9 +43,9 @@ export class GachaPityState {
 
   static fromDocument(doc: GameDoc): GachaPityState {
     const state = new GachaPityState();
-    if (typeof doc.missTimesA === 'number') state.missTimesA = doc.missTimesA;
-    if (typeof doc.missTimesUpA === 'number') state.missTimesUpA = doc.missTimesUpA;
-    if (typeof doc.missTimesB === 'number') state.missTimesB = doc.missTimesB;
+    state.missTimesA = num(doc.missTimesA, state.missTimesA);
+    state.missTimesUpA = num(doc.missTimesUpA, state.missTimesUpA);
+    state.missTimesB = num(doc.missTimesB, state.missTimesB);
     state.bGuaranteeDebt = doc.bGuaranteeDebt === true;
     return state;
   }

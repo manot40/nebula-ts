@@ -1,4 +1,5 @@
 import type { GameDoc } from '@nebula/model';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.friends.Friendship. */
 export class Friendship {
@@ -55,15 +56,14 @@ export class Friendship {
   }
 
   static fromDocument(doc: GameDoc, getOwnerEpochDay: () => number = () => 0): Friendship {
-    const playerUid = typeof doc.playerUid === 'number' ? doc.playerUid : 0;
-    const friendUid = typeof doc.friendUid === 'number' ? doc.friendUid : 0;
-    const askerUid = typeof doc.askerUid === 'number' ? doc.askerUid : 0;
+    const playerUid = num(doc.playerUid);
+    const friendUid = num(doc.friendUid);
+    const askerUid = num(doc.askerUid);
     const f = new Friendship(playerUid, friendUid, askerUid, getOwnerEpochDay);
     f.isFriend = doc.isFriend === true;
     f.star = doc.star === true;
-    if (typeof doc.energy === 'number') f.energy = doc.energy;
-    if (typeof doc.lastSend === 'number') f.lastSend = doc.lastSend;
-    else if (typeof doc.lastSend === 'bigint') f.lastSend = Number(doc.lastSend);
+    f.energy = num(doc.energy, f.energy);
+    f.lastSend = num(doc.lastSend, f.lastSend);
     return f;
   }
 

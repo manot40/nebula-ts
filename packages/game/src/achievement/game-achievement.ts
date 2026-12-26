@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { AchievementDef, GameDoc } from '@nebula/model';
 import { AchievementSchema, QuestProgressSchema, type Achievement } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime } from '@nebula/shared';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.achievement.GameAchievement. */
 export class GameAchievement {
@@ -9,22 +10,13 @@ export class GameAchievement {
   curProgress = 0;
   completed = 0;
   claimed = false;
-  private data: AchievementDef | null;
 
-  constructor(data: AchievementDef) {
+  constructor(readonly data: AchievementDef) {
     this.id = data.Id;
-    this.data = data;
-  }
-
-  getData(lookup?: (id: number) => AchievementDef | undefined): AchievementDef | null {
-    if (this.data === null && lookup) {
-      this.data = lookup(this.id) ?? null;
-    }
-    return this.data;
   }
 
   getMaxProgress(): number {
-    return this.data?.AimNumShow ?? 0;
+    return this.data.AimNumShow ?? 0;
   }
 
   isComplete(): boolean {
@@ -43,9 +35,7 @@ export class GameAchievement {
 
   trigger(isTotal: boolean, progress: number, param1: number, param2: number): boolean {
     if (this.isComplete()) return false;
-    const data = this.data;
-    if (!data) return false;
-    if (!data.matchParam1(param1) || !data.matchParam2(param2)) return false;
+    if (!this.data.matchParam1(param1) || !this.data.matchParam2(param2)) return false;
 
     const prevProgress = this.curProgress;
     this.curProgress = isTotal ? this.curProgress + progress : progress;
@@ -73,13 +63,11 @@ export class GameAchievement {
     doc: GameDoc,
     lookup: (id: number) => AchievementDef | undefined
   ): GameAchievement | null {
-    const id = typeof doc.id === 'number' ? doc.id : 0;
-    const def = lookup(id);
+    const def = lookup(num(doc.id));
     if (!def) return null;
     const ach = new GameAchievement(def);
-    if (typeof doc.curProgress === 'number') ach.curProgress = doc.curProgress;
-    if (typeof doc.completed === 'number') ach.completed = doc.completed;
-    else if (typeof doc.completed === 'bigint') ach.completed = Number(doc.completed);
+    ach.curProgress = num(doc.curProgress, ach.curProgress);
+    ach.completed = num(doc.completed, ach.completed);
     ach.claimed = doc.claimed === true;
     return ach;
   }

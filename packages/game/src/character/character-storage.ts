@@ -4,10 +4,11 @@ import { NetMsgId } from '@nebula/proto';
 import { HandbookInfoSchema, type HandbookInfo } from '@nebula/proto/gen/Public_pb';
 import { Bitset, ItemParamMap } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
 import type { Inventory } from '../inventory/inventory';
 import { GameCharacter, type BuildScoreRef, type CharacterParentHost } from './game-character';
 import { GameDisc, type DiscParentHost } from './game-disc';
+import { num } from '../doc';
 
 export interface CharacterHost {
   readonly uid: number;
@@ -15,7 +16,7 @@ export interface CharacterHost {
   readonly gameData: GameData;
   readonly gameStore: GameStore;
   readonly inventory: Inventory;
-  queueWrite(fn: () => Promise<void>): void;
+  queueWrite(fn: () => Promise<void>, key?: string): void;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
   trigger(condition: number, progress: number, param1?: number, param2?: number): void;
   getBuilds(): Iterable<BuildScoreRef>;
@@ -42,7 +43,7 @@ export class CharacterStorage {
       },
       gameData: host.gameData,
       inventory: host.inventory,
-      queueWrite: (fn) => host.queueWrite(fn),
+      queueWrite: (fn, key) => host.queueWrite(fn, key),
       replaceOne: (col, id, doc) => host.gameStore.replaceOne(col, id, doc),
       addNextPackage: (msgId, schema, msg) => host.addNextPackage(msgId, schema, msg),
       trigger: (cond, progress, p1, p2) => host.trigger(cond, progress, p1, p2),
@@ -63,7 +64,7 @@ export class CharacterStorage {
       },
       gameData: host.gameData,
       inventory: host.inventory,
-      queueWrite: (fn) => host.queueWrite(fn),
+      queueWrite: (fn, key) => host.queueWrite(fn, key),
       replaceOne: (col, id, doc) => host.gameStore.replaceOne(col, id, doc),
       trigger: (cond, progress, p1, p2) => host.trigger(cond, progress, p1, p2),
     };
@@ -259,7 +260,7 @@ export class CharacterStorage {
 
     const charParent = this.charParentHost();
     for (const doc of charDocs) {
-      const charId = typeof doc.charId === 'number' ? doc.charId : 0;
+      const charId = num(doc.charId);
       const data = this.host.gameData.characterDataTable.get(charId);
       if (!data) continue;
       const ch = GameCharacter.fromDocument(doc, charParent, data);
@@ -268,7 +269,7 @@ export class CharacterStorage {
 
     const discParent = this.discParentHost();
     for (const doc of discDocs) {
-      const discId = typeof doc.discId === 'number' ? doc.discId : 0;
+      const discId = num(doc.discId);
       const data = this.host.gameData.discDataTable.get(discId);
       if (!data) continue;
       const disc = GameDisc.fromDocument(doc, discParent, data);

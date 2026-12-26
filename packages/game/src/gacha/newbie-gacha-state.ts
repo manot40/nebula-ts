@@ -1,4 +1,5 @@
 import type { GameDoc } from '@nebula/model';
+import { num, numArray } from '../doc';
 
 /** Ported from emu.nebula.game.gacha.NewbieGachaState. */
 export class NewbieGachaState {
@@ -90,19 +91,17 @@ export class NewbieGachaState {
   }
 
   static fromDocument(doc: GameDoc): NewbieGachaState {
-    const id = typeof doc.id === 'number' ? doc.id : 0;
-    const rem = typeof doc.remainingSpinCount === 'number' ? doc.remainingSpinCount : 0;
-    const save = typeof doc.saveCount === 'number' ? doc.saveCount : 1;
+    const id = num(doc.id);
+    const rem = num(doc.remainingSpinCount);
+    const save = num(doc.saveCount, 1);
     const state = new NewbieGachaState(id, rem, save);
-    if (typeof doc.selectedResult === 'number') state.selectedResult = doc.selectedResult;
+    state.selectedResult = num(doc.selectedResult, state.selectedResult);
     state.received = doc.received === true;
     if (Array.isArray(doc.pendingResult)) {
-      state.pendingResult = doc.pendingResult.filter((v): v is number => typeof v === 'number');
+      state.pendingResult = numArray(doc.pendingResult);
     }
     if (Array.isArray(doc.savedResults)) {
-      state.savedResults = doc.savedResults
-        .filter((arr): arr is unknown[] => Array.isArray(arr))
-        .map((arr) => arr.filter((v): v is number => typeof v === 'number'));
+      state.savedResults = doc.savedResults.filter((arr) => Array.isArray(arr)).map((arr) => numArray(arr));
     }
     return state;
   }

@@ -15,6 +15,7 @@ import {
   type InstanceSettleData,
 } from '@nebula/game';
 import type { GameData } from '@nebula/model';
+import { toItemTpls } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { ActivityArchiveStoryApplyReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryApply_pb';
 import { ActivityArchiveStoryChapterPassReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryChapterPass_pb';
@@ -76,7 +77,6 @@ import { ActivityTrialRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityT
 import {
   ActivityStoryChapterSchema,
   ChangeInfoSchema,
-  ItemTplSchema,
   TrekkerVersusShowSchema,
   UI32Schema,
 } from '@nebula/proto/gen/Public_pb';
@@ -267,12 +267,8 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         create(ActivityLevelsSettleRespSchema, {
           Exp: settleData.exp,
           ChangeInfo: change.toProto(),
-          Fixed: settleData.rewards
-            ? [...settleData.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
-            : [],
-          First: settleData.firstRewards
-            ? [...settleData.firstRewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
-            : [],
+          Fixed: toItemTpls(settleData.rewards),
+          First: toItemTpls(settleData.firstRewards),
         })
       );
     },
@@ -299,7 +295,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
           Rewards: list.map((rewards) =>
             create(ActivityLevelsSweepRewardSchema, {
               Exp: data.EnergyConsume,
-              AwardItems: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+              AwardItems: toItemTpls(rewards),
             })
           ),
         })

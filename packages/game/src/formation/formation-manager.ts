@@ -2,6 +2,7 @@ import type { GameDoc } from '@nebula/model';
 import type { FormationInfo } from '@nebula/proto/gen/Public_pb';
 import { MAX_FORMATIONS } from '@nebula/shared';
 import { Formation } from './formation';
+import { docEntries, mapToDoc } from '../doc';
 
 export interface FormationHost {
   readonly uid: number;
@@ -20,29 +21,15 @@ export class FormationManager {
     this.uid = host.uid;
   }
 
-  static createNew(host: FormationHost): FormationManager {
-    const mgr = new FormationManager(host);
-    mgr.save();
-    return mgr;
-  }
-
   loadFromDocument(doc: GameDoc | null): void {
     if (!doc) {
       this.save();
       return;
     }
-    const raw = doc.formations;
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      for (const [key, value] of Object.entries(raw as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const id = Number(key);
-          const f = Formation.fromDocument(value as GameDoc);
-          if (f.num === 0) {
-            f.num = id;
-          }
-          this.formations.set(id, f);
-        }
-      }
+    for (const [id, value] of docEntries(doc.formations)) {
+      const f = Formation.fromDocument(value);
+      if (f.num === 0) f.num = id;
+      this.formations.set(id, f);
     }
   }
 
@@ -74,13 +61,9 @@ export class FormationManager {
   }
 
   toDocument(): GameDoc {
-    const map: GameDoc = {};
-    for (const [k, v] of this.formations.entries()) {
-      map[String(k)] = v.toDocument();
-    }
     return {
       _id: this.uid,
-      formations: map,
+      formations: mapToDoc(this.formations, (v) => v.toDocument()),
     };
   }
 

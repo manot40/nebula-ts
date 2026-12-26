@@ -4,6 +4,7 @@ import { AchievementCondition } from '../achievement/achievement-condition';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { Agent } from './agent';
 import { AgentResult } from './agent-result';
+import { docEntries, mapToDoc } from '../doc';
 
 export interface AgentCharacterLike {
   readonly charId: number;
@@ -112,20 +113,14 @@ export class AgentManager {
       this.save();
       return;
     }
-    if (doc.agents && typeof doc.agents === 'object' && !Array.isArray(doc.agents)) {
-      for (const value of Object.values(doc.agents as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const agent = Agent.fromDocument(value as GameDoc);
-          this.agents.set(agent.id, agent);
-        }
-      }
+    for (const [, value] of docEntries(doc.agents)) {
+      const agent = Agent.fromDocument(value);
+      this.agents.set(agent.id, agent);
     }
   }
 
   toDocument(): GameDoc {
-    const agentsObj: GameDoc = {};
-    for (const [k, a] of this.agents.entries()) agentsObj[String(k)] = a.toDocument();
-    return { _id: this.host.uid, agents: agentsObj };
+    return { _id: this.host.uid, agents: mapToDoc(this.agents, (a) => a.toDocument()) };
   }
 
   save(): void {

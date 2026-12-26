@@ -44,7 +44,7 @@ import type { GameCharacter } from '../character/game-character';
 import type { GameDisc } from '../character/game-disc';
 import type { Formation } from '../formation/formation';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
 import { StarTowerBuild } from './star-tower-build';
 import type { StarTowerManager } from './star-tower-manager';
 import { StarTowerModifiers } from './star-tower-modifiers';

@@ -1,5 +1,5 @@
 import type { GameDoc } from '@nebula/model';
-import { ItemParamMap } from '@nebula/shared';
+import { Bitset, IntMap, ItemParamMap, String2IntMap } from '@nebula/shared';
 
 /** Readers for untyped persisted documents: malformed values are skipped, never thrown on. */
 
@@ -8,7 +8,8 @@ export function isDoc(raw: unknown): raw is GameDoc {
 }
 
 export function num(raw: unknown, fallback = 0): number {
-  return typeof raw === 'number' ? raw : fallback;
+  if (typeof raw === 'number') return raw;
+  return typeof raw === 'bigint' ? Number(raw) : fallback;
 }
 
 export function big(raw: unknown, fallback = 0n): bigint {
@@ -16,8 +17,16 @@ export function big(raw: unknown, fallback = 0n): bigint {
   return typeof raw === 'number' ? BigInt(raw) : fallback;
 }
 
-export function numArray(raw: unknown): number[] {
-  return Array.isArray(raw) ? raw.filter((v): v is number => typeof v === 'number') : [];
+export function numArray(raw: unknown, fallback: number[] = []): number[] {
+  return Array.isArray(raw) ? raw.filter((v): v is number => typeof v === 'number') : fallback;
+}
+
+export function toIntSet(raw: unknown): Set<number> {
+  return new Set(numArray(raw));
+}
+
+export function toBitset(raw: unknown): Bitset {
+  return new Bitset(Array.isArray(raw) ? raw.map((v) => big(v)) : undefined);
 }
 
 export function docArray(raw: unknown): GameDoc[] {
@@ -48,8 +57,19 @@ export function toItemParamMap(raw: unknown): ItemParamMap {
   return map;
 }
 
+export function toIntMap(raw: unknown): IntMap {
+  return new IntMap(numEntries(raw));
+}
+
+export function toString2IntMap(raw: unknown): String2IntMap {
+  const map = new String2IntMap();
+  if (!isDoc(raw)) return map;
+  for (const [k, v] of Object.entries(raw)) if (typeof v === 'number') map.set(k, v);
+  return map;
+}
+
 export function mapToDoc<V>(
-  map: { entries(): Iterable<[number | string, V]> },
+  map: { entries(): Iterable<[number | string | bigint, V]> },
   encode: (value: V) => unknown = (v) => v
 ): GameDoc {
   const doc: GameDoc = {};

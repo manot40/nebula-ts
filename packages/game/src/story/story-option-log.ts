@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { StoryChoiceSchema, type Story, type StoryChoice } from '@nebula/proto/gen/Public_pb';
 import { StoryChoiceInfo } from './story-choice-info';
+import { docArray } from '../doc';
 
 export interface StoryOptionInput {
   readonly Group: number;
@@ -93,16 +94,8 @@ export class StoryOptionLog {
 
   static fromDocument(doc: GameDoc): StoryOptionLog {
     const log = new StoryOptionLog();
-    if (Array.isArray(doc.major)) {
-      log.major = doc.major
-        .filter((v): v is GameDoc => typeof v === 'object' && v !== null && !Array.isArray(v))
-        .map((v) => StoryChoiceInfo.fromDocument(v));
-    }
-    if (Array.isArray(doc.personality)) {
-      log.personality = doc.personality
-        .filter((v): v is GameDoc => typeof v === 'object' && v !== null && !Array.isArray(v))
-        .map((v) => StoryChoiceInfo.fromDocument(v));
-    }
+    log.major = docArray(doc.major).map((v) => StoryChoiceInfo.fromDocument(v));
+    log.personality = docArray(doc.personality).map((v) => StoryChoiceInfo.fromDocument(v));
     return log;
   }
 }

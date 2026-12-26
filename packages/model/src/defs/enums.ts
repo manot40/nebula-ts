@@ -1,4 +1,5 @@
 import type { ItemRewardList } from '@nebula/shared';
+import type { GameData } from './game-data';
 
 /** Element metadata ported from emu.nebula.game.character.ElementType. */
 export class ElementType {
@@ -366,8 +367,8 @@ export interface InstanceData {
   getNeedWorldClass(): number;
   getEnergyConsume(): number;
   getMaxStar(): number;
-  getFirstRewards(rewardType?: number): ItemRewardList;
-  getRewards(rewardType?: number): ItemRewardList;
+  getFirstRewards(rewardType?: number, gameData?: GameData): ItemRewardList;
+  getRewards(rewardType?: number, gameData?: GameData): ItemRewardList;
 }
 
 /** Shared interface ported from emu.nebula.game.jointdrill.JointDrillLevelData. */

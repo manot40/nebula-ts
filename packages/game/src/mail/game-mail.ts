@@ -1,7 +1,9 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
-import { ItemTplSchema, MailSchema, type Mail } from '@nebula/proto/gen/Public_pb';
+import { MailSchema, type Mail } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap, getCurrentServerTime } from '@nebula/shared';
+import { big, mapToDoc, num, toItemParamMap } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60;
 
@@ -68,11 +70,7 @@ export class GameMail {
       expiry: this.expiry,
     };
     if (this.attachments !== null) {
-      const attObj: GameDoc = {};
-      for (const [k, v] of this.attachments.entries()) {
-        attObj[String(k)] = v;
-      }
-      doc.attachments = attObj;
+      doc.attachments = mapToDoc(this.attachments);
     }
     return doc;
   }
@@ -82,29 +80,16 @@ export class GameMail {
     const subject = typeof doc.subject === 'string' ? doc.subject : '';
     const desc = typeof doc.desc === 'string' ? doc.desc : '';
     const mail = new GameMail(author, subject, desc);
-    if (typeof doc.id === 'number') mail.id = doc.id;
+    mail.id = num(doc.id, mail.id);
     mail.read = doc.read === true;
     mail.recv = doc.recv === true;
     mail.pin = doc.pin === true;
-    if (typeof doc.flag === 'bigint') mail.flag = doc.flag;
-    else if (typeof doc.flag === 'number') mail.flag = BigInt(doc.flag);
-    if (typeof doc.time === 'number') mail.time = doc.time;
-    else if (typeof doc.time === 'bigint') mail.time = Number(doc.time);
-    if (typeof doc.expiry === 'number') mail.expiry = doc.expiry;
-    else if (typeof doc.expiry === 'bigint') mail.expiry = Number(doc.expiry);
+    mail.flag = big(doc.flag, mail.flag);
+    mail.time = num(doc.time, mail.time);
+    mail.expiry = num(doc.expiry, mail.expiry);
 
-    if (doc.attachments && typeof doc.attachments === 'object' && !Array.isArray(doc.attachments)) {
-      const map = new ItemParamMap();
-      for (const [k, v] of Object.entries(doc.attachments as GameDoc)) {
-        const itemId = Number(k);
-        if (Number.isInteger(itemId) && typeof v === 'number') {
-          map.add(itemId, v);
-        }
-      }
-      if (map.size > 0) {
-        mail.attachments = map;
-      }
-    }
+    const attachments = toItemParamMap(doc.attachments);
+    if (attachments.size > 0) mail.attachments = attachments;
     return mail;
   }
 
@@ -120,9 +105,7 @@ export class GameMail {
       Pin: this.pin,
       Flag: this.flag,
       Deadline: BigInt(this.expiry),
-      Attachments: this.attachments
-        ? [...this.attachments.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
-        : [],
+      Attachments: toItemTpls(this.attachments),
     });
   }
 }

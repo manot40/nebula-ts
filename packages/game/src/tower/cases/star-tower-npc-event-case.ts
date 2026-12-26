@@ -18,7 +18,7 @@ import {
   shuffle,
 } from '@nebula/shared';
 import { PlayerChangeInfo } from '../../player/player-change-info';
-import { AchievementCondition } from '../../player/player-manager';
+import { AchievementCondition } from '../../achievement/achievement-condition';
 import { CaseType } from './case-type';
 import { StarTowerBaseCase } from './star-tower-base-case';
 

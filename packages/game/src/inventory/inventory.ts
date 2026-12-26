@@ -49,7 +49,8 @@ import {
   unescapeKey,
 } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
+import { toIntSet, toItemParamMap, toString2IntMap } from '../doc';
 
 export interface InventoryCharacterRef {
   readonly charId: number;
@@ -100,41 +101,6 @@ export interface InventoryHost {
   canPurchaseMallPackage?(def: MallPackageDef): boolean;
   buildMallGemProducts?(def: MallGemDef): ItemParamMap;
   getResidentGoodsStock?(def: ResidentGoodsDef): number;
-}
-
-function toIntSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) {
-      if (typeof v === 'number') out.add(v);
-    }
-  }
-  return out;
-}
-
-function toItemParamMap(raw: unknown): ItemParamMap {
-  const map = new ItemParamMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') {
-        map.set(id, v);
-      }
-    }
-  }
-  return map;
-}
-
-function toString2IntMap(raw: unknown): String2IntMap {
-  const map = new String2IntMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      if (typeof v === 'number') {
-        map.set(k, v);
-      }
-    }
-  }
-  return map;
 }
 
 /** Ported from emu.nebula.game.inventory.Inventory. */
@@ -194,12 +160,12 @@ export class Inventory {
     this.gemMaidenClaimed = toString2IntMap(doc.gemMaidenClaimed);
     this.monthlyCardBuyCount = toString2IntMap(doc.monthlyCardBuyCount);
 
-    let changed = false;
-    if (doc.mallPackageBuyCount === undefined) changed = true;
-    if (doc.gemMaidenClaimed === undefined) changed = true;
-    if (doc.monthlyCardBuyCount === undefined) changed = true;
-    if (doc.avatarFrames === undefined) changed = true;
-
+    // Fields added after launch: rewrite documents that predate them.
+    let changed =
+      doc.mallPackageBuyCount === undefined ||
+      doc.gemMaidenClaimed === undefined ||
+      doc.monthlyCardBuyCount === undefined ||
+      doc.avatarFrames === undefined;
     changed = this.pruneInvalidItemParams(this.items, 'items', false) || changed;
     changed = this.pruneInvalidItemParams(this.resources, 'resources', true) || changed;
 
@@ -227,16 +193,21 @@ export class Inventory {
 
   // Skins / Heads / Frames / Titles / Honors
 
-  getAllSkinIds(): Set<number> {
-    const skins = new Set<number>();
+  /** Skins unlocked by owned characters, plus the given ids. */
+  private withCharacterSkins(extra: Iterable<number>): Set<number> {
+    const ids = new Set<number>();
     for (const character of this.host.getCharacters()) {
-      skins.add(character.data.DefaultSkinId);
+      ids.add(character.data.DefaultSkinId);
       if (character.advance >= character.data.AdvanceSkinUnlockLevel) {
-        skins.add(character.data.AdvanceSkinId);
+        ids.add(character.data.AdvanceSkinId);
       }
     }
-    for (const id of this.extraSkins) skins.add(id);
-    return skins;
+    for (const id of extra) ids.add(id);
+    return ids;
+  }
+
+  getAllSkinIds(): Set<number> {
+    return this.withCharacterSkins(this.extraSkins);
   }
 
   hasSkin(id: number): boolean {
@@ -269,15 +240,7 @@ export class Inventory {
   }
 
   getAllHeadIcons(): Set<number> {
-    const icons = new Set<number>();
-    for (const character of this.host.getCharacters()) {
-      icons.add(character.data.DefaultSkinId);
-      if (character.advance >= character.data.AdvanceSkinUnlockLevel) {
-        icons.add(character.data.AdvanceSkinId);
-      }
-    }
-    for (const id of this.headIcons) icons.add(id);
-    return icons;
+    return this.withCharacterSkins(this.headIcons);
   }
 
   hasHeadIcon(id: number): boolean {
@@ -836,20 +799,14 @@ export class Inventory {
     fieldName: string,
     refreshType: number
   ): void {
-    if (counter.size === 0) return;
-    const updated = new String2IntMap();
     let changed = false;
-    for (const [k, v] of counter.entries()) {
+    for (const [k] of [...counter.entries()]) {
       const def = this.host.gameData.mallPackageDataTable.get(javaStringHashCode(unescapeKey(k)));
-      if (def && def.RefreshType === refreshType) {
-        changed = true;
-        continue;
-      }
-      updated.set(k, v);
+      if (def?.RefreshType !== refreshType) continue;
+      counter.delete(k);
+      changed = true;
     }
     if (!changed) return;
-    counter.clear();
-    for (const [k, v] of updated.entries()) counter.set(k, v);
     this.host.queueWrite(() => this.host.updateFields('inventory', this.uid, { [fieldName]: counter }));
   }
 
@@ -892,25 +849,17 @@ export class Inventory {
     );
   }
 
-  resetMallGemMaidenBonuses(): void {
-    if (this.gemMaidenClaimed.size === 0) return;
-    this.gemMaidenClaimed.clear();
-    this.host.queueWrite(() =>
-      this.host.updateFields('inventory', this.uid, { gemMaidenClaimed: this.gemMaidenClaimed })
-    );
-  }
-
   getMallMonthlyCardPurchaseCount(cardId: string): number {
     return this.getMallCounterValue(this.monthlyCardBuyCount, cardId);
   }
 
   buyMallPackage(data: MallPackageDef): PlayerChangeInfo | null {
     if (this.host.canPurchaseMallPackage && !this.host.canPurchaseMallPackage(data)) return null;
-    if (data.isItemPackage() && data.CurrencyItemId > 0 && data.CurrencyItemQty > 0) {
-      if (!this.hasMallPackageCurrency(data.CurrencyItemId, data.CurrencyItemQty)) return null;
-    }
+    const costsItems = data.isItemPackage() && data.CurrencyItemId > 0 && data.CurrencyItemQty > 0;
+    if (costsItems && !this.hasMallPackageCurrency(data.CurrencyItemId, data.CurrencyItemQty)) return null;
+
     const change = new PlayerChangeInfo();
-    if (data.isItemPackage() && data.CurrencyItemId > 0 && data.CurrencyItemQty > 0) {
+    if (costsItems) {
       this.consumeMallPackageCurrency(data.CurrencyItemId, data.CurrencyItemQty, change);
     }
     this.addItems(data.products, change);

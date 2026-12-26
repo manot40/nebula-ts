@@ -13,12 +13,8 @@ import {
 } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { GameQuest } from '../quest/game-quest';
-import type { BattlePassManager } from './battle-pass-manager';
-
-function toBitset(raw: unknown): Bitset {
-  if (!Array.isArray(raw)) return new Bitset();
-  return new Bitset(raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n)));
-}
+import type { BattlePassManager, BattlePassManagerHost } from './battle-pass-manager';
+import { docEntries, mapToDoc, num, toBitset } from '../doc';
 
 function getActiveBattlePassId(gameData: GameData): number {
   const now = getCurrentServerTime();
@@ -47,8 +43,12 @@ export class BattlePass {
     this.battlePassId = getActiveBattlePassId(manager.host.gameData);
   }
 
+  private get host(): BattlePassManagerHost {
+    return this.manager.host;
+  }
+
   initNew(): void {
-    for (const data of this.manager.host.gameData.battlePassQuestDataTable) {
+    for (const data of this.host.gameData.battlePassQuestDataTable) {
       this.quests.set(data.Id, new GameQuest(data));
     }
     this.save();
@@ -59,7 +59,7 @@ export class BattlePass {
   }
 
   private getRewardData(level: number): BattlePassRewardDef | undefined {
-    return this.manager.host.gameData.battlePassRewardDataTable.get((this.battlePassId << 16) + level);
+    return this.host.gameData.battlePassRewardDataTable.get((this.battlePassId << 16) + level);
   }
 
   setLevel(level: number): void {
@@ -68,7 +68,7 @@ export class BattlePass {
   }
 
   getMaxExp(): number {
-    return this.manager.host.gameData.battlePassLevelDataTable.get(this.level + 1)?.Exp ?? 0;
+    return this.host.gameData.battlePassLevelDataTable.get(this.level + 1)?.Exp ?? 0;
   }
 
   addExp(amount: number): void {
@@ -82,7 +82,7 @@ export class BattlePass {
   }
 
   checkSeasonRollover(): boolean {
-    const activeId = getActiveBattlePassId(this.manager.host.gameData);
+    const activeId = getActiveBattlePassId(this.host.gameData);
     if (this.battlePassId === activeId) return false;
 
     this.battlePassId = activeId;
@@ -98,21 +98,18 @@ export class BattlePass {
   }
 
   private getDeadlineTimestamp(): number {
-    const data = this.manager.host.gameData.battlePassDataTable.get(this.battlePassId);
+    const data = this.host.gameData.battlePassDataTable.get(this.battlePassId);
     const now = getCurrentServerTime();
     if (data && data.endTimeTimestamp > now) {
       return data.endTimeTimestamp;
     }
-    return getNextResetTimeSeconds(ResetCycle.MONTHLY, now, this.manager.host.dailyResetHour);
+    return getNextResetTimeSeconds(ResetCycle.MONTHLY, now, this.host.dailyResetHour);
   }
 
   hasClaimableQuest(): boolean {
     if (!this.manager.isUnlocked()) return false;
-    if (!this.manager.host.gameData.battlePassLevelDataTable.get(this.level + 1)) return false;
-    for (const q of this.quests.values()) {
-      if (q.isComplete() && !q.claimed) return true;
-    }
-    return false;
+    if (!this.host.gameData.battlePassLevelDataTable.get(this.level + 1)) return false;
+    return this.quests.values().some((q) => q.canClaim());
   }
 
   hasClaimableReward(): boolean {
@@ -138,7 +135,7 @@ export class BattlePass {
   }
 
   private resetQuestsInternal(resetWeekly: boolean): void {
-    for (const data of this.manager.host.gameData.battlePassQuestDataTable) {
+    for (const data of this.host.gameData.battlePassQuestDataTable) {
       let q = this.quests.get(data.Id);
       if (!q) {
         q = new GameQuest(data);
@@ -155,39 +152,32 @@ export class BattlePass {
     for (const q of this.quests.values()) {
       if (!q.trigger(condition, progress, param1, param2)) continue;
       this.syncQuest(q);
-      this.manager.host.queueWrite(() =>
-        this.manager.host.updateFields('battlepass', this.uid, {
-          [`quests.${q.id}`]: q.toDocument(),
-        })
+      const path = `quests.${q.id}`;
+      this.host.queueWrite(
+        () => this.host.updateFields('battlepass', this.uid, { [path]: q.toDocument() }),
+        `battlepass.${path}`
       );
     }
   }
 
   private syncQuest(quest: GameQuest): void {
-    if (!this.manager.host.hasSession() || !this.manager.isUnlocked()) return;
-    this.manager.host.addNextPackage(
+    if (!this.host.hasSession() || !this.manager.isUnlocked()) return;
+    this.host.addNextPackage(
       NetMsgId.quest_change_notify,
       QuestSchema,
-      quest.toProto(this.manager.host.dailyResetHour)
+      quest.toProto(this.host.dailyResetHour)
     );
   }
 
   receiveQuestReward(questId: number): BattlePass | null {
-    const claimList: GameQuest[] = [];
-    if (questId > 0) {
-      const q = this.quests.get(questId);
-      if (q && q.isComplete() && !q.claimed) claimList.push(q);
-    } else {
-      for (const q of this.quests.values()) {
-        if (q.isComplete() && !q.claimed) claimList.push(q);
-      }
-    }
+    const quests = questId > 0 ? [this.quests.get(questId)] : [...this.quests.values()];
+    const claimList = quests.filter((q) => q !== undefined).filter((q) => q.canClaim());
     if (claimList.length === 0) return null;
 
     let exp = 0;
     let expWeek = 0;
     for (const q of claimList) {
-      const data = this.manager.host.gameData.battlePassQuestDataTable.get(q.id);
+      const data = this.host.gameData.battlePassQuestDataTable.get(q.id);
       if (!data) continue;
       q.claimed = true;
       exp += data.Exp;
@@ -218,9 +208,9 @@ export class BattlePass {
       if (this.mode >= 2 && data.hasLuxuryRewards()) {
         premiumRewards.add(data.luxuryRewards);
       }
-      return this.manager.host.addItems(premiumRewards);
+      return this.host.addItems(premiumRewards);
     }
-    return this.manager.host.addItems(data.basicRewards);
+    return this.host.addItems(data.basicRewards);
   }
 
   receiveAllRewards(): PlayerChangeInfo | null {
@@ -246,7 +236,7 @@ export class BattlePass {
     }
     if (rewards.size === 0) return null;
     this.save();
-    return this.manager.host.addItems(rewards);
+    return this.host.addItems(rewards);
   }
 
   buyLevels(levels: number): PlayerChangeInfo | null {
@@ -255,10 +245,10 @@ export class BattlePass {
     let totalCost = 0;
     let totalExp = 0;
     let affordable = 0;
-    const balance = this.manager.host.getResourceCount(costItemId);
+    const balance = this.host.getResourceCount(costItemId);
 
     for (let i = 1; i <= levels; i++) {
-      const data = this.manager.host.gameData.battlePassLevelDataTable.get(this.level + i);
+      const data = this.host.gameData.battlePassLevelDataTable.get(this.level + i);
       if (!data) break;
       if (balance < totalCost + data.Qty) break;
       totalCost += data.Qty;
@@ -269,7 +259,7 @@ export class BattlePass {
 
     const change = new PlayerChangeInfo();
     if (totalCost > 0) {
-      this.manager.host.addItem(costItemId, -totalCost, change);
+      this.host.addItem(costItemId, -totalCost, change);
     }
     this.addExp(totalExp);
     this.save();
@@ -282,27 +272,21 @@ export class BattlePass {
       this.initNew();
       return;
     }
-    if (typeof doc.battlePassId === 'number') this.battlePassId = doc.battlePassId;
-    if (typeof doc.mode === 'number') this.mode = doc.mode;
-    if (typeof doc.level === 'number') this.level = doc.level;
-    if (typeof doc.exp === 'number') this.exp = doc.exp;
-    if (typeof doc.expWeek === 'number') this.expWeek = doc.expWeek;
+    this.battlePassId = num(doc.battlePassId, this.battlePassId);
+    this.mode = num(doc.mode, this.mode);
+    this.level = num(doc.level, this.level);
+    this.exp = num(doc.exp, this.exp);
+    this.expWeek = num(doc.expWeek, this.expWeek);
     this.basicReward = toBitset(doc.basicReward);
     this.premiumReward = toBitset(doc.premiumReward);
-    if (doc.quests && typeof doc.quests === 'object' && !Array.isArray(doc.quests)) {
-      for (const value of Object.values(doc.quests as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const q = GameQuest.fromDocument(value as GameDoc);
-          this.quests.set(q.id, q);
-        }
-      }
+    for (const [, value] of docEntries(doc.quests)) {
+      const q = GameQuest.fromDocument(value);
+      this.quests.set(q.id, q);
     }
     this.checkSeasonRollover();
   }
 
   toDocument(): GameDoc {
-    const questsObj: GameDoc = {};
-    for (const [k, q] of this.quests.entries()) questsObj[String(k)] = q.toDocument();
     return {
       _id: this.uid,
       battlePassId: this.battlePassId,
@@ -312,14 +296,12 @@ export class BattlePass {
       expWeek: this.expWeek,
       basicReward: this.basicReward,
       premiumReward: this.premiumReward,
-      quests: questsObj,
+      quests: mapToDoc(this.quests, (q) => q.toDocument()),
     };
   }
 
   save(): void {
-    this.manager.host.queueWrite(() =>
-      this.manager.host.replaceOne('battlepass', this.uid, this.toDocument())
-    );
+    this.host.queueWrite(() => this.host.replaceOne('battlepass', this.uid, this.toDocument()), 'battlepass');
   }
 
   toProto(): BattlePassInfo {
@@ -340,9 +322,8 @@ export class BattlePass {
     const daily = create(QuestsSchema, { List: [] });
     const weekly = create(QuestsSchema, { List: [] });
     for (const q of this.quests.values()) {
-      if (q.type === QuestType.BattlePassDaily) daily.List.push(q.toProto(this.manager.host.dailyResetHour));
-      else if (q.type === QuestType.BattlePassWeekly)
-        weekly.List.push(q.toProto(this.manager.host.dailyResetHour));
+      if (q.type === QuestType.BattlePassDaily) daily.List.push(q.toProto(this.host.dailyResetHour));
+      else if (q.type === QuestType.BattlePassWeekly) weekly.List.push(q.toProto(this.host.dailyResetHour));
     }
 
     return create(BattlePassInfoSchema, {

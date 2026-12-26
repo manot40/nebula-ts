@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { GachaHistorySchema, type GachaHistory } from '@nebula/proto/gen/GachaHistoriesOuterClass_pb';
 import { getCurrentServerTime } from '@nebula/shared';
+import { num, numArray } from '../doc';
 
 /** Ported from emu.nebula.game.gacha.GachaHistoryLog. */
 export class GachaHistoryLog {
@@ -36,12 +37,11 @@ export class GachaHistoryLog {
   }
 
   static fromDocument(doc: GameDoc): GachaHistoryLog {
-    const playerUid = typeof doc.playerUid === 'number' ? doc.playerUid : 0;
-    const type = typeof doc.type === 'number' ? doc.type : 0;
-    const gid = typeof doc.gid === 'number' ? doc.gid : 0;
-    const time =
-      typeof doc.time === 'number' ? doc.time : typeof doc.time === 'bigint' ? Number(doc.time) : 0;
-    const ids = Array.isArray(doc.ids) ? doc.ids.filter((v): v is number => typeof v === 'number') : [];
+    const playerUid = num(doc.playerUid);
+    const type = num(doc.type);
+    const gid = num(doc.gid);
+    const time = num(doc.time);
+    const ids = numArray(doc.ids);
     return new GachaHistoryLog(playerUid, type, gid, ids, time);
   }
 

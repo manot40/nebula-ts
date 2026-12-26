@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AchievementDef, AchievementParamCond, QuestCondition, QuestType } from '@nebula/model';
+import { PlayerChangeInfo } from '../src/player/player-change-info';
 import { AchievementCondition } from '../src/achievement/achievement-condition';
 import { AchievementHelper } from '../src/achievement/achievement-helper';
 import { GameAchievement } from '../src/achievement/game-achievement';
@@ -96,7 +97,7 @@ describe('AchievementHelper & GameAchievement', () => {
       queueWrite: () => {},
       replaceOne: async () => {},
       addNextPackage: () => {},
-      addItems: () => ({ success: true }),
+      addItems: () => new PlayerChangeInfo().setSuccess(true),
       trigger: (cond, prog) => {
         triggers.push([cond, prog]);
         manager.trigger(cond, prog, 0, 0);

@@ -221,7 +221,8 @@ export class InMemoryGameStore implements GameStore {
   async updateFields(collection: string, id: GameDocId, fields: GameDoc): Promise<void> {
     const m = this.col(collection);
     const key = String(id);
-    const doc = m.get(key) ?? { _id: id };
+    const doc = m.get(key);
+    if (!doc) return; // MongoGameStore does not upsert here either
     for (const [k, v] of Object.entries(fields)) {
       if (v !== undefined) setDotPath(doc, k, v);
     }
@@ -236,7 +237,8 @@ export class InMemoryGameStore implements GameStore {
   async addToSet(collection: string, id: GameDocId, field: string, value: unknown): Promise<void> {
     const m = this.col(collection);
     const key = String(id);
-    const doc = m.get(key) ?? { _id: id };
+    const doc = m.get(key);
+    if (!doc) return; // MongoGameStore does not upsert here either
     const existing = Array.isArray(doc[field]) ? (doc[field] as unknown[]) : [];
     const items = Array.isArray(value) ? value : [value];
     for (const item of items) {

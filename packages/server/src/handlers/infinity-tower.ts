@@ -1,4 +1,5 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
+import { toItemTpls } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { InfinityTowerApplyReqSchema } from '@nebula/proto/gen/InfinityTowerApply_pb';
 import { InfinityTowerInfoRespSchema } from '@nebula/proto/gen/InfinityTowerInfo_pb';
@@ -14,7 +15,7 @@ import {
   InfinityTowerSettleReqSchema,
   InfinityTowerSettleRespSchema,
 } from '@nebula/proto/gen/InfinityTowerSettle_pb';
-import { ChangeInfoSchema, InfinityTowerLevelInfoSchema, ItemTplSchema } from '@nebula/proto/gen/Public_pb';
+import { ChangeInfoSchema, InfinityTowerLevelInfoSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { HandlerRegistry } from './registry';
@@ -89,10 +90,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
-      const items =
-        change.extraData instanceof ItemParamMap
-          ? [...change.extraData.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
-          : [];
+      const items = change.extraData instanceof ItemParamMap ? toItemTpls(change.extraData) : [];
 
       return session!.encodeMessage(
         NetMsgId.infinity_tower_season_level_settle_succeed_ack,
@@ -147,10 +145,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
-      const show =
-        change.extraData instanceof ItemParamMap
-          ? [...change.extraData.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
-          : [];
+      const show = change.extraData instanceof ItemParamMap ? toItemTpls(change.extraData) : [];
 
       return session!.encodeMessage(
         NetMsgId.infinity_tower_settle_succeed_ack,

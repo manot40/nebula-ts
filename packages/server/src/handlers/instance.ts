@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { QuestCondition, type GameData } from '@nebula/model';
+import { toItemTpls } from '@nebula/game';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { CharGemInstanceApplyReqSchema } from '@nebula/proto/gen/CharGemInstanceApply_pb';
 import {
@@ -21,7 +22,7 @@ import {
   DailyInstanceSettleReqSchema,
   DailyInstanceSettleRespSchema,
 } from '@nebula/proto/gen/DailyInstanceSettle_pb';
-import { ItemSchema, ItemTplSchema } from '@nebula/proto/gen/Public_pb';
+import { ItemSchema } from '@nebula/proto/gen/Public_pb';
 import { RegionBossLevelApplyReqSchema } from '@nebula/proto/gen/RegionBossLevelApply_pb';
 import {
   RegionBossLevelSettleReqSchema,
@@ -61,11 +62,6 @@ export interface InstanceHandlerDeps {
 function toItemProtos(map: ItemParamMap | null) {
   if (!map) return [];
   return [...map.entries()].map(([Tid, Qty]) => create(ItemSchema, { Tid, Qty }));
-}
-
-function toItemTplProtos(map: ItemParamMap | null) {
-  if (!map) return [];
-  return [...map.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }));
 }
 
 export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps: InstanceHandlerDeps): void {
@@ -189,8 +185,8 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Exp: settleData.exp,
           ThreeStar: req.Star === 7,
           Change: changes.toProto(),
-          AwardItems: toItemTplProtos(settleData.rewards),
-          FirstItems: toItemTplProtos(settleData.firstRewards),
+          AwardItems: toItemTpls(settleData.rewards),
+          FirstItems: toItemTpls(settleData.firstRewards),
         })
       );
     },
@@ -223,7 +219,7 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Rewards: list.map((rewards) =>
             create(RegionBossLevelSweepRewardsSchema, {
               Exp: data.getEnergyConsume(),
-              AwardItems: toItemTplProtos(rewards),
+              AwardItems: toItemTpls(rewards),
             })
           ),
         })
@@ -269,8 +265,8 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Exp: settleData.exp,
           ThreeStar: req.Star === 7,
           Change: changes.toProto(),
-          AwardItems: toItemTplProtos(settleData.rewards),
-          FirstItems: toItemTplProtos(settleData.firstRewards),
+          AwardItems: toItemTpls(settleData.rewards),
+          FirstItems: toItemTpls(settleData.firstRewards),
         })
       );
     },
@@ -303,7 +299,7 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Rewards: list.map((rewards) =>
             create(SkillInstanceSweepRewardsSchema, {
               Exp: data.getEnergyConsume(),
-              AwardItems: toItemTplProtos(rewards),
+              AwardItems: toItemTpls(rewards),
             })
           ),
         })
@@ -352,8 +348,8 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Exp: settleData.exp,
           ThreeStar: req.Star === 7,
           Change: changes.toProto(),
-          AwardItems: toItemTplProtos(settleData.rewards),
-          FirstItems: toItemTplProtos(settleData.firstRewards),
+          AwardItems: toItemTpls(settleData.rewards),
+          FirstItems: toItemTpls(settleData.firstRewards),
         })
       );
     },
@@ -389,7 +385,7 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Rewards: list.map((rewards) =>
             create(CharGemInstanceSweepRewardSchema, {
               Exp: data.getEnergyConsume(),
-              AwardItems: toItemTplProtos(rewards),
+              AwardItems: toItemTpls(rewards),
             })
           ),
         })
@@ -428,8 +424,8 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
         create(WeekBossLevelSettleRespSchema, {
           First: settleData.isFirst,
           Change: changes.toProto(),
-          AwardItems: toItemTplProtos(settleData.rewards),
-          FirstItems: toItemTplProtos(settleData.firstRewards),
+          AwardItems: toItemTpls(settleData.rewards),
+          FirstItems: toItemTpls(settleData.firstRewards),
         })
       );
     },
@@ -456,7 +452,7 @@ export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps
           Change: change.toProto(),
           Rewards: list.map((rewards) =>
             create(WeekBossSweepRewardsSchema, {
-              AwardItems: toItemTplProtos(rewards),
+              AwardItems: toItemTpls(rewards),
             })
           ),
         })

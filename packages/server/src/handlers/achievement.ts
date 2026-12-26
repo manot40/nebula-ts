@@ -1,7 +1,6 @@
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { AchievementRewardReqSchema } from '@nebula/proto/gen/AchievementRewardReceive_pb';
 import { AchievementsSchema, ChangeInfoSchema } from '@nebula/proto/gen/Public_pb';
-import type { PlayerChangeInfo } from '@nebula/game';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
 
@@ -16,7 +15,7 @@ export function registerAchievementHandlers(handlers: Map<number, NetHandler>): 
   handlers.set(NetMsgId.achievement_reward_receive_req, {
     handle(session, message) {
       const req = decodeMessage(AchievementRewardReqSchema, message);
-      const change = getPlayer(session).achievementManager.recvRewards<PlayerChangeInfo>(req.Ids);
+      const change = getPlayer(session).achievementManager.recvRewards(req.Ids);
       if (!change) {
         return session!.encodeMsg(NetMsgId.achievement_reward_receive_failed_ack);
       }

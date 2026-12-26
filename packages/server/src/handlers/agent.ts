@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { AgentResult, Player, PlayerChangeInfo } from '@nebula/game';
 import type { GameData } from '@nebula/model';
+import { toItemTpls } from '@nebula/game';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import {
   AgentApplyReqSchema,
@@ -81,10 +82,8 @@ export function registerAgentHandlers(handlers: Map<number, NetHandler>, deps: A
         rewardShows.push(
           create(AgentRewardShowSchema, {
             Id: result.agent.id,
-            Rewards: [...result.getRewards().entries()].map(([Tid, Qty]) =>
-              create(ItemTplSchema, { Tid, Qty })
-            ),
-            Bonus: [...result.getBonus().entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+            Rewards: toItemTpls(result.getRewards()),
+            Bonus: toItemTpls(result.getBonus()),
           })
         );
       }

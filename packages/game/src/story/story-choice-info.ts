@@ -1,4 +1,5 @@
 import type { GameDoc } from '@nebula/model';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.story.StoryChoiceInfo. */
 export class StoryChoiceInfo {
@@ -15,8 +16,8 @@ export class StoryChoiceInfo {
   }
 
   static fromDocument(doc: GameDoc): StoryChoiceInfo {
-    const group = typeof doc.group === 'number' ? doc.group : 0;
-    const value = typeof doc.value === 'number' ? doc.value : 0;
+    const group = num(doc.group);
+    const value = num(doc.value);
     return new StoryChoiceInfo(group, value);
   }
 }

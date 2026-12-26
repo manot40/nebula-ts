@@ -1,16 +1,11 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  ChatSchema,
-  ContactsSchema,
-  UI32Schema,
-  type Chat,
-  type Contacts,
-} from '@nebula/proto/gen/Public_pb';
+import { ChatSchema, ContactsSchema, type Chat, type Contacts } from '@nebula/proto/gen/Public_pb';
 import { NetMsgId } from '@nebula/proto';
 import { type ChatDef, type GameDoc } from '@nebula/model';
 import { getCurrentServerTime } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
+import { docEntries, mapToDoc, num, numArray } from '../doc';
 
 /** Ported from emu.nebula.game.character.CharacterChat. */
 export class CharacterChat {
@@ -42,11 +37,11 @@ export class CharacterChat {
   }
 
   static fromDocument(doc: GameDoc): CharacterChat {
-    const chat = new CharacterChat(typeof doc.id === 'number' ? doc.id : 0);
-    chat.process = typeof doc.process === 'number' ? doc.process : 0;
+    const chat = new CharacterChat(num(doc.id));
+    chat.process = num(doc.process);
     chat.end = doc.end === true;
     if (Array.isArray(doc.options)) {
-      chat.options = doc.options.filter((v): v is number => typeof v === 'number');
+      chat.options = numArray(doc.options);
     }
     return chat;
   }
@@ -78,7 +73,7 @@ export class CharacterContact {
   chats = new Map<number, CharacterChat>();
 
   constructor(
-    private host: ContactCharacterHost,
+    private readonly host: ContactCharacterHost,
     initStarter = true
   ) {
     this.triggerTime = host.createTime;
@@ -91,18 +86,8 @@ export class CharacterContact {
     }
   }
 
-  setHost(host: ContactCharacterHost): void {
-    this.host = host;
-  }
-
   addNextChat(): void {
-    let nextChatDef: ChatDef | undefined;
-    for (const chatDef of this.host.chatsDef) {
-      if (!this.chats.has(chatDef.Id)) {
-        nextChatDef = chatDef;
-        break;
-      }
-    }
+    const nextChatDef = this.host.chatsDef.find((def) => !this.chats.has(def.Id));
     if (!nextChatDef) return;
     const chat = new CharacterChat(nextChatDef.Id);
     this.chats.set(chat.id, chat);
@@ -114,10 +99,7 @@ export class CharacterContact {
   }
 
   hasNew(): boolean {
-    for (const chat of this.chats.values()) {
-      if (!chat.end) return true;
-    }
-    return false;
+    return this.chats.values().some((chat) => !chat.end);
   }
 
   report(
@@ -154,15 +136,11 @@ export class CharacterContact {
   }
 
   toDocument(): GameDoc {
-    const chatsObj: GameDoc = {};
-    for (const [k, v] of this.chats.entries()) {
-      chatsObj[String(k)] = v.toDocument();
-    }
     return {
       top: this.top,
       datingTop: this.datingTop,
       triggerTime: this.triggerTime,
-      chats: chatsObj,
+      chats: mapToDoc(this.chats, (v) => v.toDocument()),
     };
   }
 
@@ -170,16 +148,11 @@ export class CharacterContact {
     const contact = new CharacterContact(host, false);
     contact.top = doc.top === true;
     contact.datingTop = doc.datingTop === true;
-    contact.triggerTime = typeof doc.triggerTime === 'number' ? doc.triggerTime : host.createTime;
-    if (doc.chats && typeof doc.chats === 'object' && !Array.isArray(doc.chats)) {
-      for (const [k, v] of Object.entries(doc.chats as GameDoc)) {
-        if (v && typeof v === 'object' && !Array.isArray(v)) {
-          const chat = CharacterChat.fromDocument(v as GameDoc);
-          const id = chat.id || Number(k);
-          chat.id = id;
-          contact.chats.set(id, chat);
-        }
-      }
+    contact.triggerTime = num(doc.triggerTime, host.createTime);
+    for (const [key, value] of docEntries(doc.chats)) {
+      const chat = CharacterChat.fromDocument(value);
+      chat.id ||= key;
+      contact.chats.set(chat.id, chat);
     }
     return contact;
   }
@@ -193,5 +166,3 @@ export class CharacterContact {
     });
   }
 }
-
-export { UI32Schema };

@@ -12,6 +12,7 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import { Bitset, IntMap } from '@nebula/shared';
 import { TutorialLevelLog } from '../tutorial/tutorial-level-log';
+import { docEntries, isDoc, mapToDoc, num, numArray, toBitset, toIntMap, toIntSet } from '../doc';
 
 export interface PlayerProgressHost {
   readonly uid: number;
@@ -23,30 +24,6 @@ export interface PlayerProgressHost {
   addToSet(collection: string, id: number, field: string, value: unknown): Promise<void>;
   hasGrowthNode?(nodeId: number): boolean;
   isNewPotential?(potentialId: number): boolean;
-}
-
-function toIntSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) if (typeof v === 'number') out.add(v);
-  }
-  return out;
-}
-
-function toIntMap(raw: unknown): IntMap {
-  const map = new IntMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function toBitset(raw: unknown): Bitset {
-  if (!Array.isArray(raw)) return new Bitset();
-  return new Bitset(raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n)));
 }
 
 /** Ported from emu.nebula.game.player.PlayerProgress. */
@@ -84,21 +61,12 @@ export class PlayerProgress {
 
   getTowerNpcLevel(npcId: number): number | undefined {
     const npcs = this.extraFields.towerNpcs;
-    if (!npcs || typeof npcs !== 'object' || Array.isArray(npcs)) return undefined;
-    const entry = (npcs as GameDoc)[String(npcId)];
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
-    const level = (entry as GameDoc).level;
-    return typeof level === 'number' ? level : undefined;
+    const entry = isDoc(npcs) ? npcs[String(npcId)] : undefined;
+    return isDoc(entry) && typeof entry.level === 'number' ? entry.level : undefined;
   }
 
   constructor(private readonly host: PlayerProgressHost) {
     this.uid = host.uid;
-  }
-
-  static createNew(host: PlayerProgressHost): PlayerProgress {
-    const p = new PlayerProgress(host);
-    p.save();
-    return p;
   }
 
   loadFromDocument(doc: GameDoc | null): void {
@@ -107,15 +75,14 @@ export class PlayerProgress {
       return;
     }
 
-    let shouldSave = false;
+    // Fields added after launch: rewrite documents that predate them.
+    let shouldSave =
+      !Array.isArray(doc.starTowerGrowth) ||
+      doc.infinityTowerLog === undefined ||
+      doc.claimedFateCardQuests === undefined;
     this.starTowerLog = toIntSet(doc.starTowerLog);
-    if (Array.isArray(doc.starTowerGrowth)) {
-      this.starTowerGrowth = doc.starTowerGrowth.filter((v): v is number => typeof v === 'number');
-    } else {
-      this.starTowerGrowth = [0];
-      shouldSave = true;
-    }
-    this.towerTickets = typeof doc.towerTickets === 'number' ? doc.towerTickets : 0;
+    this.starTowerGrowth = numArray(doc.starTowerGrowth, [0]);
+    this.towerTickets = num(doc.towerTickets);
 
     this.dailyInstanceLog = toIntMap(doc.dailyInstanceLog);
     this.regionBossLog = toIntMap(doc.regionBossLog);
@@ -123,31 +90,16 @@ export class PlayerProgress {
     this.charGemLog = toIntMap(doc.charGemLog);
     this.weekBossLog = toIntMap(doc.weekBossLog);
 
-    if (doc.infinityTowerLog !== undefined) {
-      this.infinityTowerLog = toIntMap(doc.infinityTowerLog);
-    } else {
-      this.infinityTowerLog = new IntMap();
-      shouldSave = true;
-    }
+    this.infinityTowerLog = toIntMap(doc.infinityTowerLog);
     this.vampireTalents = toBitset(doc.vampireTalents);
     this.fateCards = toIntSet(doc.fateCards);
-    if (doc.claimedFateCardQuests !== undefined) {
-      this.claimedFateCardQuests = toIntSet(doc.claimedFateCardQuests);
-    } else {
-      this.claimedFateCardQuests = new Set();
-      shouldSave = true;
-    }
+    this.claimedFateCardQuests = toIntSet(doc.claimedFateCardQuests);
 
     this.tutorialLog.clear();
-    if (doc.tutorialLog && typeof doc.tutorialLog === 'object' && !Array.isArray(doc.tutorialLog)) {
-      for (const [k, v] of Object.entries(doc.tutorialLog as GameDoc)) {
-        if (v && typeof v === 'object' && !Array.isArray(v)) {
-          const log = TutorialLevelLog.fromDocument(v as GameDoc);
-          const id = log.id || Number(k);
-          log.id = id;
-          this.tutorialLog.set(id, log);
-        }
-      }
+    for (const [key, value] of docEntries(doc.tutorialLog)) {
+      const log = TutorialLevelLog.fromDocument(value);
+      log.id ||= key;
+      this.tutorialLog.set(log.id, log);
     }
 
     // Preserve Tier 3 fields so loading/saving in Tier 1 never wipes them.
@@ -159,12 +111,8 @@ export class PlayerProgress {
     }
 
     // Legacy infinityArenaLog migration
-    if (
-      doc.infinityArenaLog &&
-      typeof doc.infinityArenaLog === 'object' &&
-      !Array.isArray(doc.infinityArenaLog)
-    ) {
-      for (const val of Object.values(doc.infinityArenaLog as GameDoc)) {
+    if (isDoc(doc.infinityArenaLog)) {
+      for (const val of Object.values(doc.infinityArenaLog)) {
         if (typeof val !== 'number') continue;
         const data = this.host.gameData.infinityTowerLevelDataTable.get(val);
         const towerId = data?.getTowerId(this.host.gameData) ?? 0;
@@ -331,10 +279,6 @@ export class PlayerProgress {
   }
 
   toDocument(): GameDoc {
-    const tutorialObj: GameDoc = {};
-    for (const [k, v] of this.tutorialLog.entries()) {
-      tutorialObj[String(k)] = v.toDocument();
-    }
     return {
       ...this.extraFields,
       _id: this.uid,
@@ -350,7 +294,7 @@ export class PlayerProgress {
       vampireTalents: this.vampireTalents,
       fateCards: this.fateCards,
       claimedFateCardQuests: this.claimedFateCardQuests,
-      tutorialLog: tutorialObj,
+      tutorialLog: mapToDoc(this.tutorialLog, (v) => v.toDocument()),
     };
   }
 

@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { TutorialLevelSchema, type TutorialLevel } from '@nebula/proto/gen/Public_pb';
 import type { GameDoc } from '@nebula/model';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.tutorial.TutorialLevelLog. */
 export class TutorialLevelLog {
@@ -20,7 +21,7 @@ export class TutorialLevelLog {
   }
 
   static fromDocument(doc: GameDoc): TutorialLevelLog {
-    return new TutorialLevelLog(typeof doc.id === 'number' ? doc.id : 0, doc.claimed === true);
+    return new TutorialLevelLog(num(doc.id), doc.claimed === true);
   }
 
   toProto(): TutorialLevel {

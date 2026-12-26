@@ -4,7 +4,7 @@ import { PlayerChangeInfo } from '../player/player-change-info';
 import { InstanceSettleData } from './instance-settle-data';
 
 export interface InstanceLogLike {
-  has?(id: number): boolean;
+  has(id: number): boolean;
   get(id: number): number | undefined;
 }
 
@@ -20,18 +20,6 @@ export interface InstanceManagerHost {
   saveInstanceLog(log: IntMap, logName: string, id: number, star: number): void;
   trigger(condition: number, progress: number, param1?: number, param2?: number): void;
   getWeekBossLog(): InstanceLogLike;
-}
-
-type RewardAwareInstanceData = InstanceData & {
-  getMaxStar(): number;
-  getFirstRewards(rewardType?: number, gameData?: GameData): { generate(): ItemParamMap };
-  getRewards(rewardType?: number, gameData?: GameData): { generate(): ItemParamMap };
-};
-
-function hasLog(log: InstanceLogLike, id: number): boolean {
-  if (log instanceof Map) return log.has(id);
-  if (log.has) return log.has(id);
-  return (log.get(id) ?? 0) > 0;
 }
 
 /** Ported from emu.nebula.game.instance.InstanceManager. */
@@ -59,7 +47,7 @@ export class InstanceManager {
   ): PlayerChangeInfo {
     const settleData = new InstanceSettleData();
     settleData.isWin = star > 0;
-    settleData.isFirst = settleData.isWin && !hasLog(log, data.getId());
+    settleData.isFirst = settleData.isWin && !log.has(data.getId());
 
     const change = new PlayerChangeInfo();
     if (settleData.isWin) {
@@ -83,6 +71,17 @@ export class InstanceManager {
     return change.setSuccess(true);
   }
 
+  private rollSweep(data: InstanceData, rewardType: number, count: number) {
+    const list: ItemParamMap[] = [];
+    const total = new ItemParamMap();
+    for (let i = 0; i < count; i++) {
+      const rewards = data.getRewards(rewardType, this.host.gameData).generate();
+      list.push(rewards);
+      total.add(rewards);
+    }
+    return { list, total };
+  }
+
   sweepInstance(
     data: InstanceData,
     questCondition: number,
@@ -91,26 +90,19 @@ export class InstanceManager {
     count: number
   ): PlayerChangeInfo | null {
     if (count <= 0) return null;
-    const aware = data as RewardAwareInstanceData;
     const stars = log.get(data.getId()) ?? 0;
-    if (stars !== aware.getMaxStar()) return null;
+    if (stars !== data.getMaxStar()) return null;
 
     const energyCost = data.getEnergyConsume() * count;
     if (this.host.getEnergy() < energyCost) return null;
 
     const change = new PlayerChangeInfo();
-    const list: ItemParamMap[] = [];
     this.host.consumeEnergy(energyCost, change);
     this.host.addItem(EXP_ITEM_ID, energyCost, change);
 
-    const totalRewards = new ItemParamMap();
-    for (let i = 0; i < count; i++) {
-      const rewards = aware.getRewards(rewardType, this.host.gameData).generate();
-      list.push(rewards);
-      totalRewards.add(rewards);
-    }
+    const { list, total } = this.rollSweep(data, rewardType, count);
 
-    this.host.addItems(totalRewards, change);
+    this.host.addItems(total, change);
     change.setExtraData(list);
     this.host.trigger(questCondition, count, 0, 0);
     this.host.trigger(QuestCondition.BattleTotal, count, 0, 0);
@@ -118,11 +110,10 @@ export class InstanceManager {
   }
 
   settleWeekly(data: InstanceData, win: boolean): PlayerChangeInfo {
-    const aware = data as RewardAwareInstanceData;
     const weekLog = this.host.getWeekBossLog();
     const settleData = new InstanceSettleData();
     settleData.isWin = win;
-    settleData.isFirst = settleData.isWin && !hasLog(weekLog, data.getId());
+    settleData.isFirst = settleData.isWin && !weekLog.has(data.getId());
 
     const change = new PlayerChangeInfo();
     if (settleData.isWin) {
@@ -130,11 +121,11 @@ export class InstanceManager {
       const rewards = new ItemParamMap();
 
       if (entries > 0) {
-        rewards.add(aware.getRewards(0, this.host.gameData).generate());
+        rewards.add(data.getRewards(0, this.host.gameData).generate());
         this.host.removeItem(WEEKLY_ENTRY_ITEM_ID, 1, change);
       }
       if (settleData.isFirst) {
-        rewards.add(aware.getFirstRewards(0, this.host.gameData).generate());
+        rewards.add(data.getFirstRewards(0, this.host.gameData).generate());
       }
       if (rewards.size > 0) {
         settleData.rewards = rewards;
@@ -155,7 +146,6 @@ export class InstanceManager {
 
   sweepWeekly(data: InstanceData, count: number): PlayerChangeInfo | null {
     if (count <= 0) return null;
-    const aware = data as RewardAwareInstanceData;
     const weekLog = this.host.getWeekBossLog();
     const cleared = (weekLog.get(data.getId()) ?? 0) >= 1 || this.host.unlockInstances;
     if (!cleared) return null;
@@ -164,15 +154,9 @@ export class InstanceManager {
     const change = new PlayerChangeInfo();
     this.host.removeItem(WEEKLY_ENTRY_ITEM_ID, count, change);
 
-    const list: ItemParamMap[] = [];
-    const totalRewards = new ItemParamMap();
-    for (let i = 0; i < count; i++) {
-      const rewards = aware.getRewards(0, this.host.gameData).generate();
-      list.push(rewards);
-      totalRewards.add(rewards);
-    }
-    if (totalRewards.size > 0) {
-      this.host.addItems(totalRewards, change);
+    const { list, total } = this.rollSweep(data, 0, count);
+    if (total.size > 0) {
+      this.host.addItems(total, change);
     }
     change.setExtraData(list);
     this.host.trigger(QuestCondition.WeekBoosClearSpecificDifficultyAndTotal, count, 0, 0);

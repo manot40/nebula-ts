@@ -29,7 +29,6 @@ import {
   FriendSchema,
   HonorInfoSchema,
   ItemSchema,
-  ItemTplSchema,
   MallPackageStateSchema,
   NewbieInfoSchema,
   QuestStateSchema,
@@ -44,7 +43,6 @@ import {
   type HonorInfo,
 } from '@nebula/proto/gen/Public_pb';
 import {
-  AFFINITY_HONOR_UNLOCK_LEVEL,
   Bitset,
   ENERGY_BATTERY_MAX,
   ENERGY_BATTERY_REGEN_TIME,
@@ -85,7 +83,8 @@ import { GachaManager } from '../gacha/gacha-manager';
 import { InfinityTowerManager } from '../infinitytower/infinity-tower-manager';
 import { InstanceManager } from '../instance/instance-manager';
 import { JointDrillModule } from '../jointdrill/joint-drill-module';
-import { Inventory } from '../inventory/inventory';
+import type { GameCharacter } from '../character/game-character';
+import { Inventory, type InventoryCharacterRef } from '../inventory/inventory';
 import { matchesShopCondition } from '../inventory/shop-condition';
 import { Mailbox } from '../mail/mailbox';
 import { QuestManager } from '../quest/quest-manager';
@@ -96,8 +95,10 @@ import { SoldierManager } from '../soldier/soldier-manager';
 import { StarTowerManager } from '../tower/star-tower-manager';
 import { VampireSurvivorManager } from '../vampire/vampire-survivor-manager';
 import { PlayerChangeInfo } from './player-change-info';
-import { AchievementCondition } from './player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
 import { PlayerProgress } from './player-progress';
+import { mapToDoc, num, numArray, numEntries, toBitset, toIntSet, toString2IntMap } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 export interface PlayerAccount {
   readonly uid: string;
@@ -124,43 +125,15 @@ export interface PlayerDeps {
   readonly getJointDrillModule?: () => JointDrillModule | undefined;
 }
 
-function toIntSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) if (typeof v === 'number') out.add(v);
-  }
-  return out;
-}
-
-function toIntArray(raw: unknown, fallback: readonly number[]): number[] {
-  if (!Array.isArray(raw)) return [...fallback];
-  return raw.filter((v): v is number => typeof v === 'number');
-}
-
-function toIntMap(raw: unknown): Map<number, number> {
-  const map = new Map<number, number>();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function toString2IntMap(raw: unknown): String2IntMap {
-  const map = new String2IntMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      if (typeof v === 'number') map.set(k, v);
-    }
-  }
-  return map;
-}
-
-function toBitset(raw: unknown): Bitset {
-  if (!Array.isArray(raw)) return new Bitset();
-  return new Bitset(raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n)));
+function toCharacterRef(c: GameCharacter): InventoryCharacterRef {
+  return {
+    charId: c.charId,
+    advance: c.advanceLevel,
+    affinityLevel: c.affinityLevel,
+    data: c.data,
+    hasTalentBit: (idx) => c.hasTalentBit(idx),
+    toProto: () => c.toProto(),
+  };
 }
 
 /** Ported from emu.nebula.game.player.Player (Tier 1 core + Tier 2/3 seams). */
@@ -241,7 +214,7 @@ export class Player {
   session: PlayerSessionLike | null = null;
   readonly nextPackages: NetMsgPacket[] = [];
   loaded = false;
-  private writeQueue: Array<() => Promise<void>> = [];
+  private writeQueue = new Map<unknown, () => Promise<void>>();
 
   // Optional Tier 2/3 hooks
   onTriggerHook: ((cond: number, progress: number, param1: number, param2: number) => void) | null = null;
@@ -273,7 +246,7 @@ export class Player {
       gameData: deps.gameData,
       gameStore: deps.gameStore,
       inventory: this.inventory,
-      queueWrite: (fn) => this.queueWrite(fn),
+      queueWrite: (fn, key) => this.queueWrite(fn, key),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1 ?? 0, p2 ?? 0),
       getBuilds: () => this.starTowerManager.getBuilds().values(),
@@ -317,7 +290,7 @@ export class Player {
       hasSession: () => this.hasSession(),
       getAchievementDef: (id) => deps.gameData.achievementDataTable.get(id),
       getAchievementsByCondition: (cond) => deps.gameData.achievementsByCondition.get(cond),
-      queueWrite: (fn) => this.queueWrite(fn),
+      queueWrite: (fn, key) => this.queueWrite(fn, key),
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       addItems: (items) => this.inventory.addItems(items),
@@ -328,7 +301,7 @@ export class Player {
       gameData: deps.gameData,
       dailyResetHour: deps.config.serverOptions.dailyResetHour,
       hasSession: () => this.hasSession(),
-      queueWrite: (fn) => this.queueWrite(fn),
+      queueWrite: (fn, key) => this.queueWrite(fn, key),
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
@@ -377,7 +350,7 @@ export class Player {
       dailyResetHour: deps.config.serverOptions.dailyResetHour,
       getLevel: () => this.level,
       hasSession: () => this.hasSession(),
-      queueWrite: (fn) => this.queueWrite(fn),
+      queueWrite: (fn, key) => this.queueWrite(fn, key),
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
@@ -466,23 +439,24 @@ export class Player {
       updateVampireQuests: (levelId, isWin, score, isSeason) =>
         this.questManager.updateVampireQuests(levelId, isWin, score, isSeason),
     });
+    const getRankPlayerView = () => ({
+      uid: this.uid,
+      name: this.name,
+      level: this.level,
+      headIcon: this.headIcon,
+      avatarFrame: this.avatarFrame,
+      titlePrefix: this.titlePrefix,
+      titleSuffix: this.titleSuffix,
+      honor: this.honor,
+      getCharacterLevel: (charId: number) => this.characters.getCharacterById(charId)?.level,
+      getCharacterAffinityLevel: (charId: number) => this.characters.getCharacterById(charId)?.affinityLevel,
+    });
     this.scoreBossManager = new ScoreBossManager({
       uid: this.uid,
       gameData: deps.gameData,
       gameStore: deps.gameStore,
       getControlId: () => deps.getScoreBossControlId?.() ?? 1,
-      getRankPlayerView: () => ({
-        uid: this.uid,
-        name: this.name,
-        level: this.level,
-        headIcon: this.headIcon,
-        avatarFrame: this.avatarFrame,
-        titlePrefix: this.titlePrefix,
-        titleSuffix: this.titleSuffix,
-        honor: this.honor,
-        getCharacterLevel: (charId) => this.characters.getCharacterById(charId)?.level,
-        getCharacterAffinityLevel: (charId) => this.characters.getCharacterById(charId)?.affinityLevel,
-      }),
+      getRankPlayerView,
       getBuildById: (id) => this.starTowerManager.getBuildById(id) ?? null,
       queueWrite: (fn) => this.queueWrite(fn),
       addItems: (items) => this.inventory.addItems(items),
@@ -568,18 +542,7 @@ export class Player {
       removeItems: (items, change) => this.inventory.removeItems(items, change),
       buyItem: (currencyId, price, items, count) => this.inventory.buyItem(currencyId, price, items, count),
       getBuildById: (id) => this.starTowerManager.getBuildById(id) ?? null,
-      getRankPlayerView: () => ({
-        uid: this.uid,
-        name: this.name,
-        level: this.level,
-        headIcon: this.headIcon,
-        avatarFrame: this.avatarFrame,
-        titlePrefix: this.titlePrefix,
-        titleSuffix: this.titleSuffix,
-        honor: this.honor,
-        getCharacterLevel: (charId) => this.characters.getCharacterById(charId)?.level,
-        getCharacterAffinityLevel: (charId) => this.characters.getCharacterById(charId)?.affinityLevel,
-      }),
+      getRankPlayerView,
       sendMail: (mail) => this.mailbox.sendMail(mail),
       hasArchiveStory: (chapterId, storyId) => this.storyManager.hasArchiveStory(chapterId, storyId),
     });
@@ -627,7 +590,7 @@ export class Player {
   }
 
   static fromDocument(deps: PlayerDeps, doc: GameDoc): Player {
-    const uid = typeof doc._id === 'number' ? doc._id : 0;
+    const uid = num(doc._id);
     const accountUid = typeof doc.accountUid === 'string' ? doc.accountUid : '';
     const name = typeof doc.name === 'string' ? doc.name : '';
     const gender = doc.gender === true;
@@ -635,41 +598,40 @@ export class Player {
 
     p.remoteToken = typeof doc.remoteToken === 'string' ? doc.remoteToken : null;
     p.signature = typeof doc.signature === 'string' ? doc.signature : '';
-    p.headIcon = typeof doc.headIcon === 'number' ? doc.headIcon : gender ? 101 : 102;
-    p.avatarFrame = typeof doc.avatarFrame === 'number' ? doc.avatarFrame : 0;
-    p.skinId = typeof doc.skinId === 'number' ? doc.skinId : 10301;
-    p.titlePrefix = typeof doc.titlePrefix === 'number' ? doc.titlePrefix : 1;
-    p.titleSuffix = typeof doc.titleSuffix === 'number' ? doc.titleSuffix : 2;
-    p.music = typeof doc.music === 'number' ? doc.music : 0;
-    p.musicList = toIntArray(doc.musicList, []);
-    p.honor = toIntArray(doc.honor, [0, 0, 0]);
+    p.headIcon = num(doc.headIcon, p.headIcon);
+    p.avatarFrame = num(doc.avatarFrame);
+    p.skinId = num(doc.skinId, 10301);
+    p.titlePrefix = num(doc.titlePrefix, 1);
+    p.titleSuffix = num(doc.titleSuffix, 2);
+    p.music = num(doc.music);
+    p.musicList = numArray(doc.musicList);
+    p.honor = numArray(doc.honor, [0, 0, 0]);
     while (p.honor.length < 3) p.honor.push(0);
-    p.showChars = toIntArray(doc.showChars, [0, 0, 0]);
+    p.showChars = numArray(doc.showChars, [0, 0, 0]);
     while (p.showChars.length < 3) p.showChars.push(0);
-    p.boards = toIntArray(doc.boards, [410301]);
+    p.boards = numArray(doc.boards, [410301]);
 
-    p.level = typeof doc.level === 'number' ? doc.level : 1;
-    p.exp = typeof doc.exp === 'number' ? doc.exp : 0;
-    p.worldClassStage = typeof doc.worldClassStage === 'number' ? doc.worldClassStage : 1;
-    p.energy = typeof doc.energy === 'number' ? doc.energy : MAX_ENERGY;
-    p.energyBattery = typeof doc.energyBattery === 'number' ? doc.energyBattery : 0;
-    p.energyLastUpdate =
-      typeof doc.energyLastUpdate === 'number' ? doc.energyLastUpdate : getCurrentServerTime();
-    p.energyBuyCount = typeof doc.energyBuyCount === 'number' ? doc.energyBuyCount : 0;
+    p.level = num(doc.level, 1);
+    p.exp = num(doc.exp);
+    p.worldClassStage = num(doc.worldClassStage, 1);
+    p.energy = num(doc.energy, MAX_ENERGY);
+    p.energyBattery = num(doc.energyBattery);
+    p.energyLastUpdate = num(doc.energyLastUpdate, getCurrentServerTime());
+    p.energyBuyCount = num(doc.energyBuyCount);
     p.claimedDictionaryEntries = toIntSet(doc.claimedDictionaryEntries);
     p.legacyLevelRewards = toBitset(doc.levelRewards);
     p.questManager.levelRewards = p.legacyLevelRewards;
     p.claimedLevelRewards = toBitset(doc.claimedLevelRewards);
 
-    p.signInIndex = typeof doc.signInIndex === 'number' ? doc.signInIndex : 0;
-    p.lastEpochDay = typeof doc.lastEpochDay === 'number' ? doc.lastEpochDay : 0;
-    p.lastLogin = typeof doc.lastLogin === 'number' ? doc.lastLogin : 0;
-    p.createTime = typeof doc.createTime === 'number' ? doc.createTime : getCurrentServerTime();
+    p.signInIndex = num(doc.signInIndex);
+    p.lastEpochDay = num(doc.lastEpochDay);
+    p.lastLogin = num(doc.lastLogin);
+    p.createTime = num(doc.createTime, getCurrentServerTime());
     p.monthlyCardExpireDays = toString2IntMap(doc.monthlyCardExpireDays);
     p.monthlyCardLastRewardDays = toString2IntMap(doc.monthlyCardLastRewardDays);
 
     p.hasNewbieInfoInDoc = doc.newbieInfo !== undefined && doc.newbieInfo !== null;
-    p.newbieInfo = p.hasNewbieInfoInDoc ? toIntMap(doc.newbieInfo) : new Map();
+    p.newbieInfo = new Map(numEntries(doc.newbieInfo));
     return p;
   }
 
@@ -699,39 +661,15 @@ export class Player {
       addExp: (amount: number, change: PlayerChangeInfo) => this.addExp(amount, change),
       getEnergyBuyCount: () => this.energyBuyCount,
       setEnergyBuyCount: (count: number) => this.setEnergyBuyCount(count),
-      getCharacters: () =>
-        [...this.characters.getCharacterCollection()].map((c) => ({
-          charId: c.charId,
-          advance: c.advanceLevel,
-          affinityLevel: c.affinityLevel,
-          data: c.data,
-          hasTalentBit: (idx: number) => c.hasTalentBit(idx),
-          toProto: () => c.toProto(),
-        })),
+      getCharacters: () => Array.from(this.characters.getCharacterCollection(), toCharacterRef),
       hasCharacter: (id: number) => this.characters.hasCharacter(id),
       getCharacterById: (id: number) => {
         const c = this.characters.getCharacterById(id);
-        if (!c) return undefined;
-        return {
-          charId: c.charId,
-          advance: c.advanceLevel,
-          affinityLevel: c.affinityLevel,
-          data: c.data,
-          hasTalentBit: (idx: number) => c.hasTalentBit(idx),
-          toProto: () => c.toProto(),
-        };
+        return c && toCharacterRef(c);
       },
       addCharacter: (def: Parameters<CharacterStorage['addCharacter']>[0]) => {
         const c = this.characters.addCharacter(def);
-        if (!c) return null;
-        return {
-          charId: c.charId,
-          advance: c.advanceLevel,
-          affinityLevel: c.affinityLevel,
-          data: c.data,
-          hasTalentBit: (idx: number) => c.hasTalentBit(idx),
-          toProto: () => c.toProto(),
-        };
+        return c && toCharacterRef(c);
       },
       hasDisc: (id: number) => this.characters.hasDisc(id),
       addDisc: (def: Parameters<CharacterStorage['addDisc']>[0]) => {
@@ -768,15 +706,30 @@ export class Player {
 
   // Write queue
 
-  queueWrite(fn: () => Promise<void>): void {
-    this.writeQueue.push(fn);
+  /**
+   * Queues a write until the next flush. A write with the same key replaces the queued one and moves to
+   * the end, so keyed writes must read current state when they run rather than capture it.
+   */
+  queueWrite(fn: () => Promise<void>, key: unknown = fn): void {
+    this.writeQueue.delete(key);
+    this.writeQueue.set(key, fn);
+  }
+
+  private saveFields(...fields: (keyof Player)[]): void {
+    this.queueWrite(() =>
+      this.deps.gameStore.updateFields(
+        'players',
+        this.uid,
+        Object.fromEntries(fields.map((field) => [field, this[field]]))
+      )
+    );
   }
 
   async flushWrites(): Promise<void> {
-    while (this.writeQueue.length > 0) {
+    while (this.writeQueue.size > 0) {
       const batch = this.writeQueue;
-      this.writeQueue = [];
-      for (const fn of batch) {
+      this.writeQueue = new Map();
+      for (const fn of batch.values()) {
         await fn();
       }
     }
@@ -832,6 +785,7 @@ export class Player {
   // Lifecycle
 
   async onLoad(): Promise<void> {
+    // Must finish first: the star tower build migration below reads the loaded characters.
     await this.characters.loadFromDatabase();
     const [
       invDoc,
@@ -896,9 +850,7 @@ export class Player {
 
     if (this.worldClassStage <= 0) {
       this.worldClassStage = 1;
-      this.queueWrite(() =>
-        this.deps.gameStore.updateFields('players', this.uid, { worldClassStage: this.worldClassStage })
-      );
+      this.saveFields('worldClassStage');
     }
 
     let honorChanged = false;
@@ -925,9 +877,7 @@ export class Player {
     this.onLoginHook?.();
     this.checkBrokenHonor();
     this.lastLogin = Date.now();
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { lastLogin: this.lastLogin })
-    );
+    this.saveFields('lastLogin');
   }
 
   async afterResponse(): Promise<void> {
@@ -947,9 +897,7 @@ export class Player {
       }
     }
     if (changed) {
-      this.queueWrite(() =>
-        this.deps.gameStore.updateFields('players', this.uid, { honor: [...this.honor] })
-      );
+      this.saveFields('honor');
     }
   }
 
@@ -957,33 +905,31 @@ export class Player {
 
   setLevel(level: number): void {
     this.level = level;
-    this.queueWrite(() => this.deps.gameStore.updateFields('players', this.uid, { level: this.level }));
+    this.saveFields('level');
     this.trigger(AchievementCondition.WorldClassSpecific, this.level, 0, 0);
   }
 
   setExp(exp: number): void {
     this.exp = exp;
-    this.queueWrite(() => this.deps.gameStore.updateFields('players', this.uid, { exp: this.exp }));
+    this.saveFields('exp');
   }
 
   setRemoteToken(token: string | null): void {
     if (this.remoteToken === token) return;
     this.remoteToken = token;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { remoteToken: this.remoteToken })
-    );
+    this.saveFields('remoteToken');
   }
 
   editName(newName: string | null | undefined): boolean {
     if (!newName || newName.length === 0 || newName === this.name) return false;
     this.name = newName.length > 20 ? newName.slice(0, 19) : newName;
-    this.queueWrite(() => this.deps.gameStore.updateFields('players', this.uid, { name: this.name }));
+    this.saveFields('name');
     return true;
   }
 
   editGender(): void {
     this.gender = !this.gender;
-    this.queueWrite(() => this.deps.gameStore.updateFields('players', this.uid, { gender: this.gender }));
+    this.saveFields('gender');
   }
 
   editTitle(prefix: number, suffix: number): boolean {
@@ -991,12 +937,7 @@ export class Player {
     if (this.titlePrefix === prefix && this.titleSuffix === suffix) return true;
     this.titlePrefix = prefix;
     this.titleSuffix = suffix;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        titlePrefix: this.titlePrefix,
-        titleSuffix: this.titleSuffix,
-      })
-    );
+    this.saveFields('titlePrefix', 'titleSuffix');
     return true;
   }
 
@@ -1012,21 +953,14 @@ export class Player {
     if (this.headIcon === headIcon && this.avatarFrame === avatarFrame) return true;
     this.headIcon = headIcon;
     this.avatarFrame = avatarFrame;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        headIcon: this.headIcon,
-        avatarFrame: this.avatarFrame,
-      })
-    );
+    this.saveFields('headIcon', 'avatarFrame');
     return true;
   }
 
   editSignature(signature: string | null | undefined): boolean {
     if (signature === null || signature === undefined) return false;
     this.signature = signature.length > 30 ? signature.slice(0, 29) : signature;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { signature: this.signature })
-    );
+    this.saveFields('signature');
     return true;
   }
 
@@ -1037,12 +971,7 @@ export class Player {
     }
     this.musicList = [...ids];
     this.music = this.musicList.length > 0 ? this.musicList[0]! : 0;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        musicList: [...this.musicList],
-        music: this.music,
-      })
-    );
+    this.saveFields('musicList', 'music');
     return true;
   }
 
@@ -1050,7 +979,7 @@ export class Player {
     if (this.skinId === skinId) return true;
     if (!this.inventory.hasSkin(skinId)) return false;
     this.skinId = skinId;
-    this.queueWrite(() => this.deps.gameStore.updateFields('players', this.uid, { skinId: this.skinId }));
+    this.saveFields('skinId');
     return true;
   }
 
@@ -1061,9 +990,7 @@ export class Player {
     }
     this.showChars = [0, 0, 0];
     for (let i = 0; i < charIds.length; i++) this.showChars[i] = charIds[i]!;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { showChars: [...this.showChars] })
-    );
+    this.saveFields('showChars');
     return true;
   }
 
@@ -1077,24 +1004,20 @@ export class Player {
     }
     this.honor = [0, 0, 0];
     for (let i = 0; i < honorIds.length; i++) this.honor[i] = honorIds[i]!;
-    this.queueWrite(() => this.deps.gameStore.updateFields('players', this.uid, { honor: [...this.honor] }));
+    this.saveFields('honor');
     return true;
   }
 
   setBoard(ids: readonly number[]): boolean {
     if (ids.length <= 0 || ids.length > MAX_SHOWCASE_IDS) return false;
     this.boards = [...ids];
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { boards: [...this.boards] })
-    );
+    this.saveFields('boards');
     return true;
   }
 
   setEnergyBuyCount(count: number): void {
     this.energyBuyCount = count;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { energyBuyCount: this.energyBuyCount })
-    );
+    this.saveFields('energyBuyCount');
   }
 
   setNewbieInfo(groupId: number, stepId: number): void {
@@ -1180,9 +1103,7 @@ export class Player {
     if (!cur || !next || this.level < cur.getMaxLevel()) return null;
 
     this.worldClassStage++;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { worldClassStage: this.worldClassStage })
-    );
+    this.saveFields('worldClassStage');
     return cur.rewards.size === 0 ? new PlayerChangeInfo() : this.inventory.addItems(cur.rewards);
   }
 
@@ -1216,11 +1137,7 @@ export class Player {
     }
 
     if (!claimedAny) return null;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        claimedDictionaryEntries: this.claimedDictionaryEntries,
-      })
-    );
+    this.saveFields('claimedDictionaryEntries');
     return this.inventory.addItems(rewards);
   }
 
@@ -1250,9 +1167,7 @@ export class Player {
 
   setEnergyBattery(energyBattery: number): void {
     this.energyBattery = Math.max(0, Math.min(energyBattery, ENERGY_BATTERY_MAX));
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { energyBattery: this.energyBattery })
-    );
+    this.saveFields('energyBattery');
   }
 
   extractEnergyBattery(amount: number): PlayerChangeInfo | null {
@@ -1265,13 +1180,7 @@ export class Player {
     }
     this.energyBattery -= amount;
     this.energy += amount;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        energy: this.energy,
-        energyLastUpdate: this.energyLastUpdate,
-        energyBattery: this.energyBattery,
-      })
-    );
+    this.saveFields('energy', 'energyLastUpdate', 'energyBattery');
     const change = new PlayerChangeInfo();
     change.add(EnergySchema, this.getEnergyProto());
     return change;
@@ -1295,22 +1204,20 @@ export class Player {
   private modifyEnergy(amount: number, change: PlayerChangeInfo): PlayerChangeInfo {
     this.getEnergy();
     this.energy = Math.max(this.energy + amount, 0);
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        energy: this.energy,
-        energyLastUpdate: this.energyLastUpdate,
-        energyBattery: this.energyBattery,
-      })
-    );
+    this.saveFields('energy', 'energyLastUpdate', 'energyBattery');
     change.add(EnergySchema, this.getEnergyProto());
     return change;
   }
 
   // Dailies & Monthly cards
 
+  private getResetDay(): number {
+    return getResetEpochDay(getCurrentServerTime(), this.deps.config.serverOptions.dailyResetHour);
+  }
+
   checkResetDailies(): void {
     const resetHour = this.deps.config.serverOptions.dailyResetHour;
-    const currentResetDay = getResetEpochDay(getCurrentServerTime(), resetHour);
+    const currentResetDay = this.getResetDay();
 
     if (currentResetDay <= this.lastEpochDay) {
       if (this.signInIndex <= 0) {
@@ -1335,16 +1242,13 @@ export class Player {
     this.refreshMonthlyCardRewards(true);
 
     this.lastEpochDay = currentResetDay;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { lastEpochDay: this.lastEpochDay })
-    );
+    this.saveFields('lastEpochDay');
   }
 
   private grantSignInRewards(resetMonthly: boolean): void {
     if (resetMonthly) this.signInIndex = 0;
     const nextSignIn = this.signInIndex + 1;
-    const resetHour = this.deps.config.serverOptions.dailyResetHour;
-    const group = getDaysOfMonth(getResetEpochDay(getCurrentServerTime(), resetHour));
+    const group = getDaysOfMonth(this.getResetDay());
     const data = this.deps.gameData.signInDataTable.get((group << 16) + nextSignIn);
     if (!data) return;
 
@@ -1359,9 +1263,7 @@ export class Player {
       })
     );
     this.signInIndex = nextSignIn;
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { signInIndex: this.signInIndex })
-    );
+    this.saveFields('signInIndex');
   }
 
   resetDailies(resetWeekly: boolean, resetMonthly: boolean): void {
@@ -1394,18 +1296,12 @@ export class Player {
 
   getMonthlyCardRemainingDays(cardId: string): number {
     const endDay = this.monthlyCardExpireDays.get(cardId);
-    const currentDay = getResetEpochDay(
-      getCurrentServerTime(),
-      this.deps.config.serverOptions.dailyResetHour
-    );
+    const currentDay = this.getResetDay();
     return endDay < currentDay ? 0 : endDay - currentDay;
   }
 
   receivedMonthlyCardRewardToday(cardId: string): boolean {
-    const currentDay = getResetEpochDay(
-      getCurrentServerTime(),
-      this.deps.config.serverOptions.dailyResetHour
-    );
+    const currentDay = this.getResetDay();
     return this.monthlyCardLastRewardDays.get(cardId) >= currentDay;
   }
 
@@ -1417,20 +1313,13 @@ export class Player {
 
   activateMonthlyCard(cardId: string, durationDays: number): void {
     if (!cardId || durationDays <= 0) return;
-    const currentDay = getResetEpochDay(
-      getCurrentServerTime(),
-      this.deps.config.serverOptions.dailyResetHour
-    );
+    const currentDay = this.getResetDay();
     const remaining = this.getMonthlyCardRemainingDays(cardId);
     const claimedToday = this.receivedMonthlyCardRewardToday(cardId);
     const newRemaining =
       remaining > 0 || claimedToday ? remaining + durationDays : Math.max(durationDays - 1, 0);
     this.monthlyCardExpireDays.set(cardId, currentDay + newRemaining);
-    this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
-        monthlyCardExpireDays: this.monthlyCardExpireDays,
-      })
-    );
+    this.saveFields('monthlyCardExpireDays');
   }
 
   private getMonthlyCardData(cardId: string): MallMonthlyCardDef | undefined {
@@ -1439,7 +1328,7 @@ export class Player {
 
   private refreshMonthlyCardRewards(notifyOnly: boolean): void {
     if (this.monthlyCardExpireDays.size === 0) return;
-    const today = getResetEpochDay(getCurrentServerTime(), this.deps.config.serverOptions.dailyResetHour);
+    const today = this.getResetDay();
     for (const [cardId, endDay] of this.monthlyCardExpireDays.entries()) {
       if (endDay <= 0 || today > endDay || this.receivedMonthlyCardRewardToday(cardId)) continue;
       const cardData = this.getMonthlyCardData(cardId);
@@ -1449,11 +1338,7 @@ export class Player {
 
       const change = this.inventory.addItems(rewards);
       this.monthlyCardLastRewardDays.set(cardId, today);
-      this.queueWrite(() =>
-        this.deps.gameStore.updateFields('players', this.uid, {
-          monthlyCardLastRewardDays: this.monthlyCardLastRewardDays,
-        })
-      );
+      this.saveFields('monthlyCardLastRewardDays');
 
       const changeProto = change.toProto();
       this.addNextPackage(
@@ -1465,7 +1350,7 @@ export class Player {
           Switch: !notifyOnly,
           EndTime: BigInt(this.getMonthlyCardEndTime(cardId)),
           Change: changeProto,
-          Rewards: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+          Rewards: toItemTpls(rewards),
         })
       );
     }
@@ -1502,8 +1387,6 @@ export class Player {
   // Persistence
 
   toDocument(): GameDoc {
-    const newbieObj: GameDoc = {};
-    for (const [k, v] of this.newbieInfo.entries()) newbieObj[String(k)] = v;
     return {
       _id: this.uid,
       accountUid: this.accountUid,
@@ -1537,7 +1420,7 @@ export class Player {
       createTime: this.createTime,
       monthlyCardExpireDays: this.monthlyCardExpireDays,
       monthlyCardLastRewardDays: this.monthlyCardLastRewardDays,
-      newbieInfo: newbieObj,
+      newbieInfo: mapToDoc(this.newbieInfo),
     };
   }
 
@@ -1733,5 +1616,3 @@ export class Player {
     return proto;
   }
 }
-
-export { AFFINITY_HONOR_UNLOCK_LEVEL };

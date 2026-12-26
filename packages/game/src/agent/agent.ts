@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { AgentInfoSchema, type AgentInfo } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime } from '@nebula/shared';
+import { num, numArray } from '../doc';
 
 /** Ported from emu.nebula.game.agent.Agent. */
 export class Agent {
@@ -34,16 +35,12 @@ export class Agent {
   }
 
   static fromDocument(doc: GameDoc): Agent {
-    const id = typeof doc.id === 'number' ? doc.id : 0;
-    const duration = typeof doc.duration === 'number' ? doc.duration : 0;
-    const charIds = Array.isArray(doc.charIds)
-      ? doc.charIds.filter((v): v is number => typeof v === 'number')
-      : [];
+    const id = num(doc.id);
+    const duration = num(doc.duration);
+    const charIds = numArray(doc.charIds);
     const agent = new Agent(id, duration, charIds);
-    if (typeof doc.start === 'number') agent.start = doc.start;
-    else if (typeof doc.start === 'bigint') agent.start = Number(doc.start);
-    if (typeof doc.end === 'number') agent.end = doc.end;
-    else if (typeof doc.end === 'bigint') agent.end = Number(doc.end);
+    agent.start = num(doc.start, agent.start);
+    agent.end = num(doc.end, agent.end);
     return agent;
   }
 

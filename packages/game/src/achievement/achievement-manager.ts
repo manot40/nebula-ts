@@ -8,19 +8,21 @@ import {
   type Events,
 } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
+import type { PlayerChangeInfo } from '../player/player-change-info';
 import { AchievementCondition } from './achievement-condition';
 import { AchievementHelper } from './achievement-helper';
 import { GameAchievement } from './game-achievement';
+import { docEntries, mapToDoc } from '../doc';
 
 export interface AchievementManagerHost {
   readonly uid: number;
   hasSession(): boolean;
   getAchievementDef(id: number): AchievementDef | undefined;
   getAchievementsByCondition(condition: number): readonly AchievementDef[] | undefined;
-  queueWrite(fn: () => Promise<void>): void;
+  queueWrite(fn: () => Promise<void>, key?: string): void;
   replaceOne(collection: string, id: number, doc: GameDoc): Promise<void>;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
-  addItems(items: ItemParamMap): unknown;
+  addItems(items: ItemParamMap): PlayerChangeInfo;
   trigger(condition: number, progress: number, param1: number, param2: number): void;
 }
 
@@ -73,11 +75,7 @@ export class AchievementManager {
       }
     }
 
-    if (this.hasCompleted) {
-      this.hasCompleted = false;
-      this.host.trigger(AchievementCondition.AchievementTotal, this.getCompletedAchievementsCount(), 0, 0);
-    }
-    this.flushIfDirty();
+    this.finishTriggers();
   }
 
   trigger(condition: number, progress: number, param1 = 0, param2 = 0): void {
@@ -95,11 +93,7 @@ export class AchievementManager {
       }
     }
 
-    if (this.hasCompleted) {
-      this.hasCompleted = false;
-      this.host.trigger(AchievementCondition.AchievementTotal, this.getCompletedAchievementsCount(), 0, 0);
-    }
-    this.flushIfDirty();
+    this.finishTriggers();
   }
 
   triggerOne(id: number, progress: number, param1 = 0, param2 = 0): void {
@@ -110,6 +104,10 @@ export class AchievementManager {
     if (ach.trigger(isTotal, progress, param1, param2)) {
       this.syncAchievement(ach);
     }
+    this.finishTriggers();
+  }
+
+  private finishTriggers(): void {
     if (this.hasCompleted) {
       this.hasCompleted = false;
       this.host.trigger(AchievementCondition.AchievementTotal, this.getCompletedAchievementsCount(), 0, 0);
@@ -126,21 +124,18 @@ export class AchievementManager {
     this.host.addNextPackage(NetMsgId.achievement_change_notify, AchievementSchema, ach.toProto());
   }
 
-  recvRewards<TChange>(ids: readonly number[]): TChange | null {
-    if (ids.length <= 0) return null;
+  recvRewards(ids: readonly number[]): PlayerChangeInfo | null {
+    if (ids.length === 0) return null;
     const rewards = new ItemParamMap();
     for (const id of ids) {
       const ach = this.achievements.get(id);
       if (!ach || !ach.isClaimable()) continue;
       ach.claimed = true;
-      const data = ach.getData((lookupId) => this.host.getAchievementDef(lookupId));
-      if (data) {
-        rewards.add(data.Tid1, data.Qty1);
-      }
+      rewards.add(ach.data.Tid1, ach.data.Qty1);
       this.queueSave = true;
     }
     this.flushIfDirty();
-    return this.host.addItems(rewards) as TChange;
+    return this.host.addItems(rewards);
   }
 
   private flushIfDirty(): void {
@@ -155,27 +150,22 @@ export class AchievementManager {
       this.save();
       return;
     }
-    if (doc.achievements && typeof doc.achievements === 'object' && !Array.isArray(doc.achievements)) {
-      for (const value of Object.values(doc.achievements as GameDoc)) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const ach = GameAchievement.fromDocument(value as GameDoc, (id) => this.host.getAchievementDef(id));
-          if (ach) this.achievements.set(ach.id, ach);
-        }
-      }
+    for (const [, value] of docEntries(doc.achievements)) {
+      const ach = GameAchievement.fromDocument(value, (id) => this.host.getAchievementDef(id));
+      if (ach) this.achievements.set(ach.id, ach);
     }
   }
 
   toDocument(): GameDoc {
-    const out: GameDoc = {};
-    for (const [id, ach] of this.achievements.entries()) {
-      out[String(id)] = ach.toDocument();
-    }
-    return { _id: this.host.uid, achievements: out };
+    return { _id: this.host.uid, achievements: mapToDoc(this.achievements, (ach) => ach.toDocument()) };
   }
 
   save(): void {
     this.queueSave = false;
-    this.host.queueWrite(() => this.host.replaceOne('achievements', this.host.uid, this.toDocument()));
+    this.host.queueWrite(
+      () => this.host.replaceOne('achievements', this.host.uid, this.toDocument()),
+      'achievements'
+    );
   }
 
   toProto(): Achievements {

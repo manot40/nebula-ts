@@ -29,7 +29,7 @@ import type { GameCharacter } from '../character/game-character';
 import type { GameDisc } from '../character/game-disc';
 import type { Formation } from '../formation/formation';
 import { PlayerChangeInfo } from '../player/player-change-info';
-import { AchievementCondition } from '../player/player-manager';
+import { AchievementCondition } from '../achievement/achievement-condition';
 import type { PlayerProgress } from '../player/player-progress';
 import { StarTowerBuild } from './star-tower-build';
 import { StarTowerGame } from './star-tower-game';

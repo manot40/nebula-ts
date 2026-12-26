@@ -10,12 +10,12 @@ import {
   type StarTowerBuildDetail,
   type StarTowerBuildInfo,
 } from '@nebula/proto/gen/PublicStarTower_pb';
-import { ItemTplSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap, newUid } from '@nebula/shared';
 import type { StarTowerBuildSnapshot } from '../jointdrill/joint-drill-build';
 import type { StarTowerGame } from './star-tower-game';
 import type { StarTowerManager } from './star-tower-manager';
 import { mapToDoc, num, numArray, toItemParamMap } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 export const BUILD_MODIFIER_POTENTIAL = 1 << 0;
 export const BUILD_MODIFIER_NOTE = 1 << 1;
@@ -214,9 +214,7 @@ export class StarTowerBuild implements StarTowerBuildSnapshot {
       Potentials: [...this.potentials.entries()].map(([PotentialId, Level]) =>
         create(BuildPotentialSchema, { PotentialId, Level })
       ),
-      SubNoteSkills: [...this.subNoteSkills.entries()].map(([Tid, Qty]) =>
-        create(ItemTplSchema, { Tid, Qty })
-      ),
+      SubNoteSkills: toItemTpls(this.subNoteSkills),
       ActiveSecondaryIds: [...this.secondarySkillsSet],
     });
   }

@@ -9,10 +9,11 @@ import {
   type JointDrillRankTeam,
 } from '@nebula/proto/gen/JointDrillRank_pb';
 import { BuildPotentialSchema } from '@nebula/proto/gen/PublicStarTower_pb';
-import { HonorInfoSchema, ItemTplSchema } from '@nebula/proto/gen/Public_pb';
+import { HonorInfoSchema } from '@nebula/proto/gen/Public_pb';
 import { Bitset, ItemParamMap } from '@nebula/shared';
 import type { JointDrillBuild, StarTowerBuildSnapshot } from './joint-drill-build';
 import { docArray, num, numArray, toItemParamMap } from '../doc';
+import { toItemTpls } from '../inventory/item-tpls';
 
 export interface RankPlayerView {
   readonly uid: number;
@@ -145,7 +146,7 @@ export class JointDrillTeamEntry {
             Potentials: [...this.potentials.entries()].map(([PotentialId, Level]) =>
               create(BuildPotentialSchema, { PotentialId, Level })
             ),
-            Notes: [...this.notes.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+            Notes: toItemTpls(this.notes),
           }
         : {}),
     });

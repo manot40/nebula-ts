@@ -2,7 +2,6 @@ import type { GameData, GameStore } from '@nebula/model';
 import type { GachaNewbieInfo } from '@nebula/proto/gen/GachaNewbieInfoOuterClass_pb';
 import { ItemParamMap, getCurrentServerTime } from '@nebula/shared';
 import { AchievementCondition } from '../achievement/achievement-condition';
-import { ItemAcquireMap } from '../inventory/item-acquire-map';
 import type { Player } from '../player/player';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { GachaHistoryLog } from './gacha-history-log';
@@ -61,11 +60,7 @@ export class GachaModule {
       let multiplier = 1;
       if (amount === GachaMode.TEN.amount && !bannerDraft.usedFirstTen) {
         multiplier = Math.max(1, data.FirstTenShow);
-        bannerDraft = {
-          total: bannerDraft.total,
-          usedFirstTen: true,
-          usedGuarantee: bannerDraft.usedGuarantee,
-        };
+        bannerDraft = { ...bannerDraft, usedFirstTen: true };
       }
       for (const [itemId, qty] of storage.giveItemsMap.entries()) {
         bonusItems.add(itemId, qty * multiplier * amount);
@@ -80,26 +75,11 @@ export class GachaModule {
       cards.push(pullOutcome.itemId);
     }
 
-    bannerDraft = {
-      total: bannerDraft.total + amount,
-      usedFirstTen: bannerDraft.usedFirstTen,
-      usedGuarantee: bannerDraft.usedGuarantee,
-    };
+    bannerDraft = { ...bannerDraft, total: bannerDraft.total + amount };
 
     if (!GachaRewardResolver.isResolvable(cards, this.gameData)) return null;
 
-    const acquireItems = new ItemAcquireMap(
-      {
-        gameData: this.gameData,
-        hasCharacter: (id) => player.characters.hasCharacter(id),
-        getDiscStar: (id) => {
-          const d = player.characters.getDiscById(id);
-          return d ? { star: d.star, transformItemId: d.data.TransformItemId } : undefined;
-        },
-        getItemCount: (id) => player.inventory.getItemCount(id),
-      },
-      cards
-    );
+    const acquireItems = GachaRewardResolver.acquire(player, cards, this.gameData);
     const rewardPlan = GachaRewardResolver.resolve(acquireItems, bonusItems, this.gameData);
 
     const change = new PlayerChangeInfo();
@@ -150,15 +130,16 @@ export class GachaModule {
     }
     if (!this.gameStore) return [];
     const retentionStart = getCurrentServerTime() - HISTORY_RETENTION_SECONDS;
-    const docs = await this.gameStore.findMany('gacha_history', {
-      playerUid,
-      type: storageId,
-    });
+    const docs = await this.gameStore.findMany(
+      'gacha_history',
+      { playerUid, type: storageId },
+      MAX_HISTORY_SIZE,
+      { time: -1 }
+    );
     return docs
       .map((doc) => GachaHistoryLog.fromDocument(doc))
       .filter((log) => log.time >= retentionStart)
-      .sort((a, b) => a.time - b.time)
-      .slice(-MAX_HISTORY_SIZE);
+      .reverse();
   }
 
   listNewbieInfos(player: Player): GachaNewbieInfo[] {

@@ -13,7 +13,7 @@ export interface BattlePassManagerHost {
   readonly dailyResetHour: number;
   getLevel(): number;
   hasSession(): boolean;
-  queueWrite(fn: () => Promise<void>): void;
+  queueWrite(fn: () => Promise<void>, key?: string): void;
   replaceOne(collection: string, id: number, doc: GameDoc): Promise<void>;
   updateFields(collection: string, id: number, fields: GameDoc): Promise<void>;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;

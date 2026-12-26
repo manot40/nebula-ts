@@ -3,6 +3,7 @@ import { KeyedLock, type AppConfig, shuffle } from '@nebula/shared';
 import type { ActivityModule } from '../activity/activity-module';
 import type { JointDrillModule } from '../jointdrill/joint-drill-module';
 import { Player, type PlayerAccount, type PlayerDeps } from './player';
+import { num } from '../doc';
 
 export interface PlayerModuleDeps {
   readonly gameStore: GameStore;
@@ -118,7 +119,7 @@ export class PlayerModule {
     if (trimmed.length === 0 || limit <= 0) return [];
     const docs = await this.deps.gameStore.searchPlayersByName(trimmed, excludeUid, limit);
     return docs.map((doc) => {
-      const uid = typeof doc._id === 'number' ? doc._id : 0;
+      const uid = num(doc._id);
       return this.cachedPlayers.get(uid) ?? Player.fromDocument(this.playerDeps(), doc);
     });
   }
