@@ -806,3 +806,83 @@ export class BdConvertRewardGroupDef extends BaseDef {
     this.rewards = parseRewardRecord(this.Rewards);
   }
 }
+
+export class MiningControlDef extends BaseDef {
+  Id = 0;
+  UseType = 0;
+  DigConsumeItemId = 0;
+  ConfigMaxLayer = 20;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class MiningDemoConfigDef extends BaseDef {
+  Id = 0;
+  GridList: number[] = [];
+  RewardList: number[] = [];
+  RewardAIndex: number[] = [];
+  RewardBIndex: number[] = [];
+  RewardCIndex: number[] = [];
+  RewardDir: number[] = [];
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class MiningTreasureDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+  MiningItemType = 0;
+  MiningItemRarity = 0;
+  Score = 0;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class MiningQuestDef extends BaseDef {
+  Id = 0;
+  GroupId = 0;
+  ActivityId = 0;
+  CompleteCond = 0;
+  CompleteCondParams = '';
+  RewardId = 0;
+  RewardQty = 0;
+
+  condParams: number[] = [];
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    const parsed = this.CompleteCondParams ? safeJsonDecode<number[]>(this.CompleteCondParams) : null;
+    this.condParams = Array.isArray(parsed) ? parsed : [];
+  }
+}
+
+export class MiningStoryDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+  UnlockLayer = 0;
+  Reward = 0;
+  RewardQty = 0;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class MiningSupportDef extends BaseDef {
+  Id = 0;
+  SupportEffect = 0;
+  SupportParams = '';
+
+  override getId(): number {
+    return this.Id;
+  }
+}

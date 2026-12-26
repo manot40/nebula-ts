@@ -32,6 +32,12 @@ import {
   JointDrillQuestDef,
   JointDrillRankDef,
   LoginRewardGroupControlDef,
+  MiningControlDef,
+  MiningDemoConfigDef,
+  MiningQuestDef,
+  MiningStoryDef,
+  MiningSupportDef,
+  MiningTreasureDef,
   PeriodicQuestControlDef,
   PeriodicQuestDef,
   TowerDefenseLevelDef,
@@ -707,6 +713,24 @@ export const DEF_REGISTRY: readonly DefTableSpec<GameData, BaseDef>[] = [
   }),
   makeDefSpec('BdConvertRewardGroup.json', BdConvertRewardGroupDef, {
     getTable: (gd) => gd.bdConvertRewardGroupDataTable,
+  }),
+  makeDefSpec('MiningControl.json', MiningControlDef, {
+    getTable: (gd) => gd.miningControlDataTable,
+  }),
+  makeDefSpec('MiningDemoConfig.json', MiningDemoConfigDef, {
+    getTable: (gd) => gd.miningDemoConfigDataTable,
+  }),
+  makeDefSpec('MiningTreasure.json', MiningTreasureDef, {
+    getTable: (gd) => gd.miningTreasureDataTable,
+  }),
+  makeDefSpec('MiningQuest.json', MiningQuestDef, {
+    getTable: (gd) => gd.miningQuestDataTable,
+  }),
+  makeDefSpec('MiningStory.json', MiningStoryDef, {
+    getTable: (gd) => gd.miningStoryDataTable,
+  }),
+  makeDefSpec('MiningSupport.json', MiningSupportDef, {
+    getTable: (gd) => gd.miningSupportDataTable,
   }),
   makeDefSpec('TrialControl.json', TrialControlDef, { getTable: (gd) => gd.trialControlDataTable }),
   makeDefSpec('TrialGroup.json', TrialGroupDef, { getTable: (gd) => gd.trialGroupDataTable }),

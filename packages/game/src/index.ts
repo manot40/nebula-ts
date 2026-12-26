@@ -82,6 +82,7 @@ export * from './activity/type/periodic-quest-activity';
 export * from './activity/type/avg-activity';
 export * from './activity/type/double-activity';
 export * from './activity/type/mail-bind-activity';
+export * from './activity/type/mining-activity';
 export * from './activity/type/advertise-activity';
 export * from './activity/type/cookie-activity';
 export * from './activity/type/bd-convert-activity';

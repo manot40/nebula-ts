@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { StarTowerBuild } from '@nebula/game';
-import { NetMsgId } from '@nebula/proto';
+import { fromBinary } from '@bufbuild/protobuf';
+import { decodeMsg, NetMsgId } from '@nebula/proto';
+import {
+  ActivityMiningApplyReqSchema,
+  ActivityMiningApplyRespSchema,
+} from '@nebula/proto/gen/ActivityMiningApply_pb';
+import { ActivityMiningDigReqSchema, ActivityMiningDigRespSchema } from '@nebula/proto/gen/ActivityMiningDig_pb';
+import { ActivityMiningMoveToNextLayerReqSchema } from '@nebula/proto/gen/ActivityMiningMoveToNextLayer_pb';
+import { ActivityMiningQuestRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityMiningQuestRewardReceive_pb';
+import { ActivityMiningStoryRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityMiningStoryRewardReceive_pb';
+import { ActivityMiningEnterLayerNotifySchema } from '@nebula/proto/gen/Notify_pb';
 import { ActivityAvgRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityAvgRewardReceive_pb';
 import { ActivityCookieSettleReqSchema } from '@nebula/proto/gen/ActivityCookieSettle_pb';
 import { ActivityRespSchema } from '@nebula/proto/gen/ActivityDetail_pb';
@@ -18,7 +28,7 @@ import {
   BuildConvertSubmitReqSchema,
   BuildConvertSubmitRespSchema,
 } from '@nebula/proto/gen/BuildConvertSubmit_pb';
-import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
+import { ActivityQuestSchema, ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { PacketTestHarness } from './harness';
 
 async function activateActivities(
@@ -666,5 +676,292 @@ describe('ActivityParityTest', () => {
     expect(bd?.Quests.find((q) => q.Id === 101)?.Status).toBe(2);
     expect(bd?.Quests.find((q) => q.Id === 102)?.Status).toBe(2);
     expect(client.player.starTowerManager.getBuildById(b1.uid)).toBeUndefined();
+  });
+});
+
+describe('MiningActivity', () => {
+  test('detail, apply, dig, treasure auto-advance, moveToNextLayer, story, quests, and relog persistence', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [400014, 400000]);
+
+    const getMining = async (actId: number) =>
+      (await client.send(NetMsgId.activity_detail_req))
+        .parse(ActivityRespSchema)
+        .List.find((a) => a.Id === actId)?.Mining;
+
+    // 1. activity_detail_req includes Mining entries
+    const detail400014 = await getMining(400014);
+    expect(detail400014).toBeDefined();
+    expect(detail400014!.Layer).toBeGreaterThanOrEqual(1);
+    expect(detail400014!.Score).toBe(0);
+    expect(detail400014!.Quests.length).toBe(21);
+
+    const detail400000 = await getMining(400000);
+    expect(detail400000).toBeDefined();
+    expect(detail400000!.Layer).toBeGreaterThanOrEqual(1);
+
+    // 2. activity_mining_apply_req returns layer 1 with 21 grids and 3 treasures
+    const applyResp = await client.send(NetMsgId.activity_mining_apply_req, ActivityMiningApplyReqSchema, {
+      ActivityId: 400014,
+    });
+    expect(applyResp.msgId).toBe(NetMsgId.activity_mining_apply_succeed_ack);
+    const applied = applyResp.parse(ActivityMiningApplyRespSchema);
+    expect(applied.Layer?.Layer).toBe(1);
+    const grids = applied.Layer!.Map!.Grids;
+    const treasures = applied.Layer!.Map!.Treasures;
+    expect(grids.length).toBe(21);
+    expect(grids.map((g) => g.PosIndex)).toEqual([...Array(21).keys()]);
+    expect(grids.map((g) => g.Id)).toEqual([...Array(21).keys()].map((i) => i + 1));
+    expect(treasures.length).toBe(3);
+
+    // 3. Dig fails with 0 shovels (120006)
+    expect(
+      (
+        await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+          ActivityId: 400014,
+          GridId: 1,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_dig_failed_ack);
+
+    // Grant plenty of shovels
+    client.player.inventory.addItem(120006, 200);
+    const startShovels = client.player.inventory.getItemCount(120006);
+
+    // Pick a non-treasure grid cell to verify 0 score before uncovering a treasure
+    const treasurePosSet = new Set(treasures.flatMap((t) => t.PosIndex));
+    const gridMap = new Map(grids.map((g) => [g.PosIndex, { id: g.Id, gridType: g.GridType as number }]));
+    const emptyGrid = grids.find((g) => !treasurePosSet.has(g.PosIndex) && g.GridType > 0)!;
+    const prevType = emptyGrid.GridType;
+
+    const digEmptyResp = await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+      ActivityId: 400014,
+      GridId: emptyGrid.Id,
+    });
+    expect(digEmptyResp.msgId).toBe(NetMsgId.activity_mining_dig_succeed_ack);
+    const digEmpty = digEmptyResp.parse(ActivityMiningDigRespSchema);
+    expect(client.player.inventory.getItemCount(120006)).toBe(startShovels - 1);
+    expect(digEmpty.MiningChangeInfo?.Score).toBe(0);
+    expect(digEmpty.MiningChangeInfo?.Processes[0]?.EffectType).toBe(1);
+    expect(digEmpty.MiningChangeInfo?.Processes[0]?.EffectedGrids[0]?.GridType).toBe(prevType - 1);
+    gridMap.get(emptyGrid.PosIndex)!.gridType = prevType - 1;
+
+    // Destroy the empty grid completely, then verify digging a Destroyed grid fails
+    while (gridMap.get(emptyGrid.PosIndex)!.gridType > 0) {
+      const r = await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+        ActivityId: 400014,
+        GridId: emptyGrid.Id,
+      });
+      expect(r.msgId).toBe(NetMsgId.activity_mining_dig_succeed_ack);
+      gridMap.get(emptyGrid.PosIndex)!.gridType =
+        r.parse(ActivityMiningDigRespSchema).MiningChangeInfo?.Processes[0]?.EffectedGrids[0]?.GridType ?? 0;
+    }
+    expect(
+      (
+        await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+          ActivityId: 400014,
+          GridId: emptyGrid.Id,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_dig_failed_ack);
+
+    // Uncover first treasure and verify ReceivedTreasures + Score
+    const firstTreasure = treasures[0]!;
+    const firstTreasureDef = client.runtime.gameData.miningTreasureDataTable.get(firstTreasure.Id)!;
+    let totalScore = 0;
+    let sawFirstTreasure = false;
+    for (const pos of firstTreasure.PosIndex) {
+      const state = gridMap.get(pos)!;
+      while (state.gridType > 0) {
+        const r = await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+          ActivityId: 400014,
+          GridId: state.id,
+        });
+        expect(r.msgId).toBe(NetMsgId.activity_mining_dig_succeed_ack);
+        const parsed = r.parse(ActivityMiningDigRespSchema);
+        state.gridType = parsed.MiningChangeInfo?.Processes[0]?.EffectedGrids[0]?.GridType ?? 0;
+        if (parsed.MiningChangeInfo?.ReceivedTreasures.includes(firstTreasure.Id)) {
+          sawFirstTreasure = true;
+          expect(parsed.MiningChangeInfo.Score).toBe(firstTreasureDef.Score);
+          totalScore += parsed.MiningChangeInfo.Score;
+        }
+      }
+    }
+    expect(sawFirstTreasure).toBe(true);
+    expect(totalScore).toBe(firstTreasureDef.Score);
+
+    // Uncover remaining treasures on layer 1 -> auto-advances to layer 2 with enter_layer_notify in NextPackage
+    let enterLayerNotify: ReturnType<typeof decodeMsg> | null = null;
+    for (const treasure of treasures.slice(1)) {
+      const tDef = client.runtime.gameData.miningTreasureDataTable.get(treasure.Id)!;
+      for (const pos of treasure.PosIndex) {
+        const state = gridMap.get(pos)!;
+        while (state.gridType > 0) {
+          const r = await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+            ActivityId: 400014,
+            GridId: state.id,
+          });
+          expect(r.msgId).toBe(NetMsgId.activity_mining_dig_succeed_ack);
+          const parsed = r.parse(ActivityMiningDigRespSchema);
+          state.gridType = parsed.MiningChangeInfo?.Processes[0]?.EffectedGrids[0]?.GridType ?? 0;
+          if (parsed.MiningChangeInfo?.ReceivedTreasures.includes(treasure.Id)) {
+            totalScore += parsed.MiningChangeInfo.Score;
+            expect(parsed.MiningChangeInfo.Score).toBe(tDef.Score);
+          }
+          let cur: Uint8Array = parsed.NextPackage;
+          while (cur.length >= 2) {
+            const next = decodeMsg(cur);
+            if (next.msgId === NetMsgId.activity_mining_enter_layer_notify) {
+              enterLayerNotify = next;
+              break;
+            }
+            if (next.msgId === NetMsgId.activity_quest_change_notify) {
+              cur = fromBinary(ActivityQuestSchema, next.payload).NextPackage;
+              continue;
+            }
+            break;
+          }
+        }
+      }
+    }
+    expect(enterLayerNotify).not.toBeNull();
+    const notifyMsg = fromBinary(ActivityMiningEnterLayerNotifySchema, enterLayerNotify!.payload);
+    expect(notifyMsg.Layer?.Layer).toBe(2);
+
+    // 4. move_to_next_layer fails on layer 2 while treasures remain uncollected
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_mining_move_to_next_layer_req,
+          ActivityMiningMoveToNextLayerReqSchema,
+          { ActivityId: 400014 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_move_to_next_layer_failed_ack);
+
+    // 5. Story rewards on 400000
+    // Story 2 requires UnlockLayer 3 > current layer 1
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_mining_story_reward_receive_req,
+          ActivityMiningStoryRewardReceiveReqSchema,
+          { ActivityId: 400000, StoryId: 2 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_story_reward_receive_failed_ack);
+
+    const beforeGem = client.player.inventory.getResourceCount(2);
+    const story1 = await client.send(
+      NetMsgId.activity_mining_story_reward_receive_req,
+      ActivityMiningStoryRewardReceiveReqSchema,
+      { ActivityId: 400000, StoryId: 1 }
+    );
+    expect(story1.msgId).toBe(NetMsgId.activity_mining_story_reward_receive_succeed_ack);
+    expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem + 10);
+
+    // Duplicate story claim fails
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_mining_story_reward_receive_req,
+          ActivityMiningStoryRewardReceiveReqSchema,
+          { ActivityId: 400000, StoryId: 1 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_story_reward_receive_failed_ack);
+
+    // 6. Quest rewards on 400014
+    // Single LoginTotal quest 101 (CompleteCond=51, target 1) -> 120006 x 30
+    const beforeQ101 = client.player.inventory.getItemCount(120006);
+    const claimQ101 = await client.send(
+      NetMsgId.activity_mining_quest_reward_receive_req,
+      ActivityMiningQuestRewardReceiveReqSchema,
+      { ActivityId: 400014, QuestId: 101, GroupId: 101 }
+    );
+    expect(claimQ101.msgId).toBe(NetMsgId.activity_mining_quest_reward_receive_succeed_ack);
+    expect(client.player.inventory.getItemCount(120006)).toBe(beforeQ101 + 30);
+
+    // Duplicate fails
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_mining_quest_reward_receive_req,
+          ActivityMiningQuestRewardReceiveReqSchema,
+          { ActivityId: 400014, QuestId: 101, GroupId: 101 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_quest_reward_receive_failed_ack);
+
+    // Trigger EnergyDeplete (39) = 300 and batch-claim group 102 (111: 10 + 112: 10 = 20 shovels)
+    client.player.activityManager.trigger(39, 300, 0, 0);
+    const beforeG102 = client.player.inventory.getItemCount(120006);
+    const claimG102 = await client.send(
+      NetMsgId.activity_mining_quest_reward_receive_req,
+      ActivityMiningQuestRewardReceiveReqSchema,
+      { ActivityId: 400014, QuestId: 0, GroupId: 102 }
+    );
+    expect(claimG102.msgId).toBe(NetMsgId.activity_mining_quest_reward_receive_succeed_ack);
+    expect(client.player.inventory.getItemCount(120006)).toBe(beforeG102 + 20);
+
+    // Ensure score >= 500 by clearing layer 2 treasures if needed, then claim quest 121 (ActivityScore 500 -> gold 1)
+    while (totalScore < 500) {
+      const curApply = (
+        await client.send(NetMsgId.activity_mining_apply_req, ActivityMiningApplyReqSchema, {
+          ActivityId: 400014,
+        })
+      ).parse(ActivityMiningApplyRespSchema);
+      const curGrids = new Map(
+        curApply.Layer!.Map!.Grids.map((g) => [g.PosIndex, { id: g.Id, gridType: g.GridType as number }])
+      );
+      for (const t of curApply.Layer!.Map!.Treasures) {
+        if (t.Received) continue;
+        for (const pos of t.PosIndex) {
+          const st = curGrids.get(pos)!;
+          while (st.gridType > 0) {
+            const r = await client.send(NetMsgId.activity_mining_dig_req, ActivityMiningDigReqSchema, {
+              ActivityId: 400014,
+              GridId: st.id,
+            });
+            expect(r.msgId).toBe(NetMsgId.activity_mining_dig_succeed_ack);
+            const p = r.parse(ActivityMiningDigRespSchema);
+            st.gridType = p.MiningChangeInfo?.Processes[0]?.EffectedGrids[0]?.GridType ?? 0;
+            totalScore += p.MiningChangeInfo?.Score ?? 0;
+          }
+        }
+      }
+    }
+    expect(totalScore).toBeGreaterThanOrEqual(500);
+
+    const beforeGold = client.player.inventory.getResourceCount(1);
+    const claimQ121 = await client.send(
+      NetMsgId.activity_mining_quest_reward_receive_req,
+      ActivityMiningQuestRewardReceiveReqSchema,
+      { ActivityId: 400014, QuestId: 121, GroupId: 103 }
+    );
+    expect(claimQ121.msgId).toBe(NetMsgId.activity_mining_quest_reward_receive_succeed_ack);
+    expect(client.player.inventory.getResourceCount(1)).toBeGreaterThanOrEqual(beforeGold + 2000000);
+
+    // 7. Persistence across relog
+    const expectedLayer = (await getMining(400014))!.Layer;
+    await client.relog();
+    const afterRelog = await getMining(400014);
+    expect(afterRelog?.Layer).toBe(expectedLayer);
+    expect(afterRelog?.Score).toBe(totalScore);
+    expect(afterRelog?.Quests.find((q) => q.Id === 101)?.Status).toBe(2);
+    expect(afterRelog?.Quests.find((q) => q.Id === 111)?.Status).toBe(2);
+    expect(afterRelog?.Quests.find((q) => q.Id === 112)?.Status).toBe(2);
+    expect(afterRelog?.Quests.find((q) => q.Id === 121)?.Status).toBe(2);
+
+    // Claimed story stays claimed after relog
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_mining_story_reward_receive_req,
+          ActivityMiningStoryRewardReceiveReqSchema,
+          { ActivityId: 400000, StoryId: 1 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_mining_story_reward_receive_failed_ack);
   });
 });

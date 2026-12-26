@@ -21,6 +21,7 @@ import { LevelsActivity } from './type/levels-activity';
 import { LoginRewardActivity } from './type/login-reward-activity';
 import { MailBindActivity } from './type/mail-bind-activity';
 import { MallLoginActivity } from './type/mall-login-activity';
+import { MiningActivity } from './type/mining-activity';
 import { PenguinCardActivity } from './type/penguin-card-activity';
 import { PeriodicQuestActivity } from './type/periodic-quest-activity';
 import { ShopActivity } from './type/shop-activity';
@@ -149,6 +150,8 @@ export class ActivityManager {
     switch (data.ActivityType) {
       case ActivityType.LoginReward:
         return new LoginRewardActivity(this, data);
+      case ActivityType.Mining:
+        return new MiningActivity(this, data);
       case ActivityType.TowerDefense:
         return new TowerDefenseActivity(this, data);
       case ActivityType.Trial:
@@ -226,6 +229,7 @@ export class ActivityManager {
     });
     for (const activity of this.activities.values()) {
       if (activity instanceof DoubleActivity) activity.onDailyReset();
+      if (activity instanceof MiningActivity) activity.onDailyReset();
     }
   }
 

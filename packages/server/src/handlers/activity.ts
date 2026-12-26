@@ -10,6 +10,7 @@ import {
   LoginRewardActivity,
   MailBindActivity,
   MallLoginActivity,
+  MiningActivity,
   PenguinCardActivity,
   PeriodicQuestActivity,
   ShopActivity,
@@ -53,11 +54,18 @@ import {
   ActivityLevelsSettleReqSchema,
   ActivityLevelsSettleRespSchema,
 } from '@nebula/proto/gen/ActivityLevelsSettle_pb';
+import { ActivityLevelsSweepReqSchema, ActivityLevelsSweepRespSchema, ActivityLevelsSweepRewardSchema } from '@nebula/proto/gen/ActivityLevelsSweep_pb';
 import {
-  ActivityLevelsSweepReqSchema,
-  ActivityLevelsSweepRespSchema,
-  ActivityLevelsSweepRewardSchema,
-} from '@nebula/proto/gen/ActivityLevelsSweep_pb';
+  ActivityMiningApplyReqSchema,
+  ActivityMiningApplyRespSchema,
+} from '@nebula/proto/gen/ActivityMiningApply_pb';
+import { ActivityMiningDigReqSchema, ActivityMiningDigRespSchema } from '@nebula/proto/gen/ActivityMiningDig_pb';
+import {
+  ActivityMiningMoveToNextLayerReqSchema,
+  ActivityMiningMoveToNextLayerRespSchema,
+} from '@nebula/proto/gen/ActivityMiningMoveToNextLayer_pb';
+import { ActivityMiningQuestRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityMiningQuestRewardReceive_pb';
+import { ActivityMiningStoryRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityMiningStoryRewardReceive_pb';
 import { ActivityPenguinCardEndlessLevelSaveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardEndlessLevelSave_pb';
 import { ActivityPenguinCardSettleReqSchema } from '@nebula/proto/gen/ActivityPenguinCardLevelSettle_pb';
 import { ActivityPenguinCardQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardQuestRewardReceive_pb';
@@ -799,6 +807,79 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
         NetMsgId.activity_trekker_versus_settle_succeed_ack,
         ActivityTrekkerVersusSettleRespSchema,
         create(ActivityTrekkerVersusSettleRespSchema, { Show: activity.getShowProto() })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_mining_apply_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityMiningApplyReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(MiningActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_mining_apply_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_mining_apply_succeed_ack,
+        ActivityMiningApplyRespSchema,
+        activity.apply()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_mining_dig_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityMiningDigReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(MiningActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_mining_dig_failed_ack);
+      const rsp = activity.dig(req.GridId);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_mining_dig_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_mining_dig_succeed_ack,
+        ActivityMiningDigRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_mining_move_to_next_layer_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityMiningMoveToNextLayerReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(MiningActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_mining_move_to_next_layer_failed_ack);
+      const rsp = activity.moveToNextLayer();
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_mining_move_to_next_layer_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_mining_move_to_next_layer_succeed_ack,
+        ActivityMiningMoveToNextLayerRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_mining_story_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityMiningStoryRewardReceiveReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(MiningActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_mining_story_reward_receive_failed_ack);
+      const change = activity.claimStory(req.StoryId);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_mining_story_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_mining_story_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_mining_quest_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityMiningQuestRewardReceiveReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(MiningActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_mining_quest_reward_receive_failed_ack);
+      const change = activity.claimQuest(req.QuestId, req.GroupId);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_mining_quest_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_mining_quest_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
       );
     },
   });

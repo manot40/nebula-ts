@@ -32,6 +32,12 @@ import type {
   BdConvertDef,
   BdConvertRewardGroupDef,
   CookieLevelDef,
+  MiningControlDef,
+  MiningDemoConfigDef,
+  MiningQuestDef,
+  MiningStoryDef,
+  MiningSupportDef,
+  MiningTreasureDef,
   FollowSocialMediaControlDef,
   FollowSocialMediaLinkConfigDef,
   GingerbreadControlDef,
@@ -436,6 +442,12 @@ export class GameData {
   readonly bdConvertDataTable = new DataTable<BdConvertDef>();
   readonly bdConvertContentDataTable = new DataTable<BdConvertContentDef>();
   readonly bdConvertRewardGroupDataTable = new DataTable<BdConvertRewardGroupDef>();
+  readonly miningControlDataTable = new DataTable<MiningControlDef>();
+  readonly miningDemoConfigDataTable = new DataTable<MiningDemoConfigDef>();
+  readonly miningTreasureDataTable = new DataTable<MiningTreasureDef>();
+  readonly miningQuestDataTable = new DataTable<MiningQuestDef>();
+  readonly miningStoryDataTable = new DataTable<MiningStoryDef>();
+  readonly miningSupportDataTable = new DataTable<MiningSupportDef>();
   readonly soldierGradeChallengeDataTable = new DataTable<SoldierGradeChallengeDef>();
   readonly soldierSeasonDataTable = new DataTable<SoldierSeasonDef>();
   readonly soldierNodePlanDataTable = new DataTable<SoldierNodePlanDef>();
