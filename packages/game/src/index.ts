@@ -7,6 +7,8 @@ export * from './tutorial/tutorial-level-log';
 export * from './tutorial/tutorial-module';
 export * from './dating/dating-game';
 export * from './dating/dating-manager';
+export * from './mail/game-mail';
+export * from './mail/mailbox';
 export * from './player/player-change-info';
 export * from './inventory/inventory';
 export * from './inventory/item-acquire-map';

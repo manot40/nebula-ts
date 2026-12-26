@@ -9,6 +9,7 @@ import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
 import { createIkeHandler } from './ike';
 import { registerInventoryHandlers } from './inventory';
+import { registerMailHandlers } from './mail';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerTutorialHandlers } from './tutorial';
@@ -51,6 +52,7 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
     ...(deps.commandManager ? { commandManager: deps.commandManager } : {}),
   });
   registerInventoryHandlers(handlers);
+  registerMailHandlers(handlers);
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });

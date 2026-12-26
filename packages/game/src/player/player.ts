@@ -71,6 +71,7 @@ import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
 import { FormationManager } from '../formation/formation-manager';
 import { Inventory } from '../inventory/inventory';
+import { Mailbox } from '../mail/mailbox';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from './player-manager';
 import { PlayerProgress } from './player-progress';
@@ -180,6 +181,7 @@ export class Player {
   readonly formations: FormationManager;
   readonly progress: PlayerProgress;
   readonly datingManager: DatingManager;
+  readonly mailbox: Mailbox;
 
   // Runtime state
   session: PlayerSessionLike | null = null;
@@ -188,7 +190,6 @@ export class Player {
   private writeQueue: Array<() => Promise<void>> = [];
 
   // Optional Tier 2/3 hooks
-  readonly mailbox: { isNewState(): boolean; clearNewState(): void; hasNewMail?(): boolean } | null = null;
   onTriggerHook: ((cond: number, progress: number, param1: number, param2: number) => void) | null = null;
   onResetDailiesHook: ((resetWeekly: boolean, resetMonthly: boolean) => void) | null = null;
   onLoginHook: (() => void) | null = null;
@@ -241,6 +242,14 @@ export class Player {
     this.datingManager = new DatingManager(deps.gameData, (cond, prog) => {
       this.trigger(cond, prog, 0, 0);
     });
+    this.mailbox = new Mailbox({
+      uid: this.uid,
+      hasSession: () => this.hasSession(),
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      addItems: (items, changes) => this.inventory.addItems(items, changes),
+    });
   }
 
   static createNew(
@@ -269,6 +278,7 @@ export class Player {
     }
     p.formations.save();
     p.progress.save();
+    p.mailbox.save();
     p.save();
     p.loaded = true;
     return p;
@@ -450,15 +460,17 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc] = await Promise.all([
+    const [invDoc, formDoc, progDoc, mailDoc] = await Promise.all([
       this.deps.gameStore.findOne('inventory', { _id: this.uid }),
       this.deps.gameStore.findOne('formations', { _id: this.uid }),
       this.deps.gameStore.findOne('progress', { _id: this.uid }),
+      this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
     ]);
 
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
     this.progress.loadFromDocument(progDoc);
+    this.mailbox.loadFromDocument(mailDoc);
 
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
@@ -1285,7 +1297,7 @@ export class Player {
       State: create(StateInfoSchema, {
         StorySet: false,
         Friend: false,
-        Mail: { New: false },
+        Mail: { New: this.mailbox.hasNewMail() },
         BattlePass: {},
         WorldClassReward: { Flag: this.levelRewards.toBigEndianByteArray() },
         Achievement: { New: false },
