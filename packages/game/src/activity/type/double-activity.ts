@@ -1,17 +1,8 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  QuestCondition,
-  type ActivityDef,
-  type ActivityDoubleQuestDef,
-  type GameDoc,
-} from '@nebula/model';
+import { QuestCondition, type ActivityDef, type ActivityDoubleQuestDef, type GameDoc } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
-import {
-  ActivityDoubleSchema,
-  ActivityQuestSchema,
-  QuestProgressSchema,
-} from '@nebula/proto/gen/Public_pb';
+import { ActivityDoubleSchema, ActivityQuestSchema, QuestProgressSchema } from '@nebula/proto/gen/Public_pb';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { PlayerChangeInfo } from '../../player/player-change-info';

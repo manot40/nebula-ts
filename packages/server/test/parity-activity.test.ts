@@ -6,7 +6,10 @@ import {
   ActivityMiningApplyReqSchema,
   ActivityMiningApplyRespSchema,
 } from '@nebula/proto/gen/ActivityMiningApply_pb';
-import { ActivityMiningDigReqSchema, ActivityMiningDigRespSchema } from '@nebula/proto/gen/ActivityMiningDig_pb';
+import {
+  ActivityMiningDigReqSchema,
+  ActivityMiningDigRespSchema,
+} from '@nebula/proto/gen/ActivityMiningDig_pb';
 import { ActivityMiningMoveToNextLayerReqSchema } from '@nebula/proto/gen/ActivityMiningMoveToNextLayer_pb';
 import { ActivityMiningQuestRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityMiningQuestRewardReceive_pb';
 import { ActivityMiningStoryRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityMiningStoryRewardReceive_pb';

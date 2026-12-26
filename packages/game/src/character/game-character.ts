@@ -327,7 +327,9 @@ export class GameCharacter {
     const currentLv = this.skills[index] ?? 1;
     const upgradeId = this.data.getSkillsUpgradeGroup(index) * 100 + currentLv;
     const def = this.parent.gameData.characterSkillUpgradeDataTable.get(upgradeId);
-    if (!def || !this.parent.inventory.hasItems(def.materials)) return null;
+    if (!def || this.advanceLevel < def.AdvanceNum || !this.parent.inventory.hasItems(def.materials)) {
+      return null;
+    }
 
     const changes = this.parent.inventory.removeItems(def.materials);
     this.skills[index] = currentLv + 1;

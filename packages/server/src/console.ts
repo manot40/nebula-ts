@@ -399,13 +399,14 @@ export async function startServerConsole(options: ServerConsoleOptions): Promise
       .then(async () => {
         const result = await commandManager.invoke(null, line);
         let message = result.message;
+
         if (!result.command && result.message === 'Invalid Command!') {
           const suggestion = suggestCommand(line, commandManager);
-          if (suggestion) {
-            message = `${message} Did you mean '${suggestion}'?`;
-          }
+          if (suggestion) message = `${message} Did you mean '${suggestion}'?`;
         }
-        log.info(message);
+
+        const error = /error|invalid/.test(message.toLowerCase());
+        error ? log.error(message) : log.info(message);
       })
       .finally(() => {
         busy = false;

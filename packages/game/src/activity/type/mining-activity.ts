@@ -1,10 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  QuestCondition,
-  type ActivityDef,
-  type GameDoc,
-  type MiningQuestDef,
-} from '@nebula/model';
+import { QuestCondition, type ActivityDef, type GameDoc, type MiningQuestDef } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import {
@@ -165,7 +160,9 @@ export class MiningActivity extends GameActivity {
 
       let chosen = pool[(this.layer - 1 + i) % pool.length]!;
       if (usedTreasureIds.has(chosen.Id)) {
-        const alt = pool.find((t) => !usedTreasureIds.has(t.Id)) ?? actTreasures.find((t) => !usedTreasureIds.has(t.Id));
+        const alt =
+          pool.find((t) => !usedTreasureIds.has(t.Id)) ??
+          actTreasures.find((t) => !usedTreasureIds.has(t.Id));
         if (alt) chosen = alt;
       }
       usedTreasureIds.add(chosen.Id);
@@ -233,7 +230,9 @@ export class MiningActivity extends GameActivity {
     const receivedTreasures: number[] = [];
     for (const t of this.treasures) {
       if (t.received) continue;
-      const uncovered = t.posIndex.every((pos) => (this.grids[pos]?.gridType ?? 0) === MiningGridType.Destroyed);
+      const uncovered = t.posIndex.every(
+        (pos) => (this.grids[pos]?.gridType ?? 0) === MiningGridType.Destroyed
+      );
       if (uncovered) {
         t.received = true;
         receivedTreasures.push(t.id);

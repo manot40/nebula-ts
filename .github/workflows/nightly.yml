@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Bun 1.5
         uses: oven-sh/setup-bun@v2
@@ -58,7 +58,7 @@ jobs:
             binary: dist/nebula-linux-arm64
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Bun 1.5
         uses: oven-sh/setup-bun@v2
@@ -72,8 +72,36 @@ jobs:
         run: bun compile --trim --outfile=${{ matrix.binary }} packages/server/src/main.ts
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: nebula-nightly-${{ matrix.target }}
           path: ${{ matrix.binary }}
+          archive: false
           retention-days: 14
+
+  release:
+    name: Publish Nightly Pre-release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        working-directory: dist
+        run: sha256sum nebula-* > SHA256SUMS.txt
+
+      - name: Publish nightly pre-release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: nightly
+          name: Nightly
+          prerelease: true
+          make_latest: "false"
+          body: "Nightly AOT build from `${{ github.sha }}`."
+          files: dist/*

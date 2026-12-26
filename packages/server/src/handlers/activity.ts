@@ -54,12 +54,19 @@ import {
   ActivityLevelsSettleReqSchema,
   ActivityLevelsSettleRespSchema,
 } from '@nebula/proto/gen/ActivityLevelsSettle_pb';
-import { ActivityLevelsSweepReqSchema, ActivityLevelsSweepRespSchema, ActivityLevelsSweepRewardSchema } from '@nebula/proto/gen/ActivityLevelsSweep_pb';
+import {
+  ActivityLevelsSweepReqSchema,
+  ActivityLevelsSweepRespSchema,
+  ActivityLevelsSweepRewardSchema,
+} from '@nebula/proto/gen/ActivityLevelsSweep_pb';
 import {
   ActivityMiningApplyReqSchema,
   ActivityMiningApplyRespSchema,
 } from '@nebula/proto/gen/ActivityMiningApply_pb';
-import { ActivityMiningDigReqSchema, ActivityMiningDigRespSchema } from '@nebula/proto/gen/ActivityMiningDig_pb';
+import {
+  ActivityMiningDigReqSchema,
+  ActivityMiningDigRespSchema,
+} from '@nebula/proto/gen/ActivityMiningDig_pb';
 import {
   ActivityMiningMoveToNextLayerReqSchema,
   ActivityMiningMoveToNextLayerRespSchema,
