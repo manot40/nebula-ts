@@ -1,9 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
-import {
-  InfinityTowerSeasonStageSchema,
-  type InfinityTowerSeasonStage,
-} from '@nebula/proto/gen/Public_pb';
+import { InfinityTowerSeasonStageSchema, type InfinityTowerSeasonStage } from '@nebula/proto/gen/Public_pb';
 import { InfinityTowerSeasonLevelLog } from './infinity-tower-season-level-log';
 
 /** Ported from emu.nebula.game.infinitytower.InfinityTowerSeasonStageLog. */

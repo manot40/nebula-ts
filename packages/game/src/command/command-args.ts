@@ -68,7 +68,11 @@ export class CommandArgs {
       const arg = orig.toLowerCase();
       let consumed = false;
 
-      if (arg.length >= 2 && !isAsciiDigit(arg.charCodeAt(0)) && isAsciiDigit(arg.charCodeAt(arg.length - 1))) {
+      if (
+        arg.length >= 2 &&
+        !isAsciiDigit(arg.charCodeAt(0)) &&
+        isAsciiDigit(arg.charCodeAt(arg.length - 1))
+      ) {
         if (arg.startsWith('@')) {
           targetUid = parseSafeInt(arg.slice(1));
           consumed = true;
@@ -266,9 +270,7 @@ export class CommandArgs {
             ? (potentials.MasterSpecificPotentialIds ?? [])
             : (potentials.AssistSpecificPotentialIds ?? []);
         const normalPotentialIds =
-          i === 0
-            ? (potentials.MasterNormalPotentialIds ?? [])
-            : (potentials.AssistNormalPotentialIds ?? []);
+          i === 0 ? (potentials.MasterNormalPotentialIds ?? []) : (potentials.AssistNormalPotentialIds ?? []);
 
         const size = Math.ceil(
           (specificPotentialIds.length + normalPotentialIds.length * 3 + commonPotentialIds.length * 3) / 8

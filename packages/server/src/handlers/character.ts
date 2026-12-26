@@ -345,4 +345,32 @@ export function registerCharacterHandlers(
       );
     },
   });
+
+  handlers.set(NetMsgId.plot_reward_receive_req, {
+    handle(session, message) {
+      const req = decodeMessage(UI32Schema, message);
+      const plot = deps.gameData?.plotDataTable.get(req.Value);
+      if (!plot) {
+        return session!.encodeMessage(
+          NetMsgId.plot_reward_receive_succeed_ack,
+          ChangeInfoSchema,
+          create(ChangeInfoSchema)
+        );
+      }
+      const ch = getPlayer(session).characters.getCharacterById(plot.Char);
+      if (!ch) {
+        return session!.encodeMessage(
+          NetMsgId.plot_reward_receive_succeed_ack,
+          ChangeInfoSchema,
+          create(ChangeInfoSchema)
+        );
+      }
+      const change = ch.recvPlotReward(plot.Id);
+      return session!.encodeMessage(
+        NetMsgId.plot_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change ? change.toProto() : create(ChangeInfoSchema)
+      );
+    },
+  });
 }

@@ -10,10 +10,7 @@ import { BytesSchema, ChangeInfoSchema, StringSchema, UI32Schema } from '@nebula
 import { SoldierApplyReqSchema, SoldierApplyRespSchema } from '@nebula/proto/gen/SoldierApply_pb';
 import { SoldierBattleReportFavoriteListSchema } from '@nebula/proto/gen/SoldierBattleReportFavoriteListOuterClass_pb';
 import { SoldierBattleReportRecentListSchema } from '@nebula/proto/gen/SoldierBattleReportRecentListOuterClass_pb';
-import {
-  SoldierInteractReqSchema,
-  SoldierInteractRespSchema,
-} from '@nebula/proto/gen/SoldierInteract_pb';
+import { SoldierInteractReqSchema, SoldierInteractRespSchema } from '@nebula/proto/gen/SoldierInteract_pb';
 import { SoldierLearnReqSchema } from '@nebula/proto/gen/SoldierLearn_pb';
 import { SoldierPartnerTraceReqSchema } from '@nebula/proto/gen/SoldierPartnerTrace_pb';
 import { SoldierSeasonRewardReceiveRespSchema } from '@nebula/proto/gen/SoldierSeasonRewardReceive_pb';
@@ -83,11 +80,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session) {
       const rsp = (session!.player as Player).soldierManager.giveUp();
       if (!rsp) return encodeMsg(NetMsgId.soldier_give_up_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.soldier_give_up_succeed_ack,
-        SoldierSettleDataRespSchema,
-        rsp
-      );
+      return session!.encodeMessage(NetMsgId.soldier_give_up_succeed_ack, SoldierSettleDataRespSchema, rsp);
     },
   });
 
@@ -104,11 +97,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
       const req = fromBinary(SoldierInteractReqSchema, message);
       const rsp = (session!.player as Player).soldierManager.interact(req);
       if (!rsp) return encodeMsg(NetMsgId.soldier_interact_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.soldier_interact_succeed_ack,
-        SoldierInteractRespSchema,
-        rsp
-      );
+      return session!.encodeMessage(NetMsgId.soldier_interact_succeed_ack, SoldierInteractRespSchema, rsp);
     },
   });
 
@@ -134,11 +123,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const seasonId = message.length > 0 ? fromBinary(UI32Schema, message).Value : 1;
       const rsp = (session!.player as Player).soldierManager.getSeasonInfoProto(seasonId);
-      return session!.encodeMessage(
-        NetMsgId.soldier_season_info_succeed_ack,
-        SoldierSeasonInfoSchema,
-        rsp
-      );
+      return session!.encodeMessage(NetMsgId.soldier_season_info_succeed_ack, SoldierSeasonInfoSchema, rsp);
     },
   });
 

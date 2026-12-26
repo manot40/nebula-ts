@@ -107,8 +107,7 @@ export class StarTowerBuild implements StarTowerBuildSnapshot {
 
   static fromDocument(manager: StarTowerManager, doc: GameDoc): StarTowerBuild {
     const rawId = doc._id;
-    const uid =
-      typeof rawId === 'bigint' ? rawId : typeof rawId === 'number' ? BigInt(rawId) : newUid();
+    const uid = typeof rawId === 'bigint' ? rawId : typeof rawId === 'number' ? BigInt(rawId) : newUid();
     const build = new StarTowerBuild(manager, uid);
     build.playerUid = typeof doc.playerUid === 'number' ? doc.playerUid : manager.playerUid;
     build.name = typeof doc.name === 'string' ? doc.name : '';

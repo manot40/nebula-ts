@@ -125,18 +125,14 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
   });
   const accountStore = createAccountStore(db.accountDb);
-  let jointDrillModuleRef: JointDrillModule | undefined;
-  let activityModuleRef: ActivityModule | undefined;
-  let scoreBossModuleRef: ScoreBossModule | undefined;
-  let traceHuntModuleRef: TraceHuntModule | undefined;
   const playerModule = new PlayerModule({
     gameStore,
     gameData,
     config,
-    getScoreBossControlId: () => scoreBossModuleRef?.getControlId() ?? 1,
-    getTraceHuntControlId: () => traceHuntModuleRef?.getControlId() ?? 1,
-    getJointDrillModule: () => jointDrillModuleRef,
-    getActivityModule: () => activityModuleRef,
+    getScoreBossControlId: () => scoreBossModule.getControlId(),
+    getTraceHuntControlId: () => traceHuntModule.getControlId(),
+    getJointDrillModule: () => jointDrillModule,
+    getActivityModule: () => activityModule,
   });
   const gachaModule = new GachaModule(gameData, gameStore);
   const tutorialModule = new TutorialModule({ gameData });
@@ -149,10 +145,6 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   const activityModule = new ActivityModule({ jointDrillModule, log: log.child('ActivityModule') });
   const scoreBossModule = new ScoreBossModule({ gameData, gameStore, config });
   const traceHuntModule = new TraceHuntModule({ gameData });
-  jointDrillModuleRef = jointDrillModule;
-  activityModuleRef = activityModule;
-  scoreBossModuleRef = scoreBossModule;
-  traceHuntModuleRef = traceHuntModule;
   gameContext.onDayRollover = () => {
     scoreBossModule.updateSeason();
     traceHuntModule.updateControl();

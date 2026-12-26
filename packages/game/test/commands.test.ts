@@ -404,7 +404,9 @@ describe('GM Command System', () => {
     expect(deniedSelf.message).toBe('Error - You do not have permission to use this command');
 
     const deniedOther = await env.manager.invoke(p1, `/level 10 @${p2.uid}`);
-    expect(deniedOther.message).toBe('Error - You do not have permission to use this command on another player');
+    expect(deniedOther.message).toBe(
+      'Error - You do not have permission to use this command on another player'
+    );
 
     const allowedSelf = await env.manager.invoke(p1, '/level 10');
     expect(allowedSelf.message).toBe('Level set to 10');

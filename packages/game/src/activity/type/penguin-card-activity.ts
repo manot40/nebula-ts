@@ -25,7 +25,11 @@ export class PenguinCardActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.completedLevels && typeof doc.completedLevels === 'object' && !Array.isArray(doc.completedLevels)) {
+    if (
+      doc.completedLevels &&
+      typeof doc.completedLevels === 'object' &&
+      !Array.isArray(doc.completedLevels)
+    ) {
       for (const [k, v] of Object.entries(doc.completedLevels as GameDoc)) {
         const id = Number(k);
         if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
@@ -37,7 +41,11 @@ export class PenguinCardActivity extends GameActivity {
         }
       }
     }
-    if (doc.completedQuests && typeof doc.completedQuests === 'object' && !Array.isArray(doc.completedQuests)) {
+    if (
+      doc.completedQuests &&
+      typeof doc.completedQuests === 'object' &&
+      !Array.isArray(doc.completedQuests)
+    ) {
       for (const [k, v] of Object.entries(doc.completedQuests as GameDoc)) {
         const id = Number(k);
         if (Number.isInteger(id) && typeof v === 'number') this.completedQuests.set(id, v);

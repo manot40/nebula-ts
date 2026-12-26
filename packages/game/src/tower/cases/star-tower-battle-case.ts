@@ -6,10 +6,7 @@ import {
   InteractBattleEndResp_VictoryDataSchema,
   type StarTowerRoomCase,
 } from '@nebula/proto/gen/PublicStarTower_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import { ItemParamMap, TOWER_COIN_ITEM_ID, randomChance } from '@nebula/shared';
 import { PlayerChangeInfo } from '../../player/player-change-info';
 import { CaseType } from './case-type';

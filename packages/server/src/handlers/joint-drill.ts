@@ -1,26 +1,17 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import { JointDrillActivity, type JointDrillModule, type Player } from '@nebula/game';
 import { NetMsgId, encodeMsg } from '@nebula/proto';
-import {
-  JointDrill2ApplyReqSchema,
-  JointDrill2ApplyRespSchema,
-} from '@nebula/proto/gen/JointDrill2Apply_pb';
+import { JointDrill2ApplyReqSchema, JointDrill2ApplyRespSchema } from '@nebula/proto/gen/JointDrill2Apply_pb';
 import { JointDrill2ContinueReqSchema } from '@nebula/proto/gen/JointDrill2Continue_pb';
 import { JointDrill2GiveUpReqSchema } from '@nebula/proto/gen/JointDrill2GiveUp_pb';
 import { JointDrill2SettleReqSchema } from '@nebula/proto/gen/JointDrill2Settle_pb';
 import { JointDrill2SyncReqSchema } from '@nebula/proto/gen/JointDrill2Sync_pb';
-import {
-  JointDrillApplyReqSchema,
-  JointDrillApplyRespSchema,
-} from '@nebula/proto/gen/JointDrillApply_pb';
+import { JointDrillApplyReqSchema, JointDrillApplyRespSchema } from '@nebula/proto/gen/JointDrillApply_pb';
 import { JointDrillContinueReqSchema } from '@nebula/proto/gen/JointDrillContinue_pb';
 import { JointDrillGiveUpReqSchema } from '@nebula/proto/gen/JointDrillGiveUp_pb';
 import { JointDrillRankInfoSchema } from '@nebula/proto/gen/JointDrillRank_pb';
 import { JointDrillSettleReqSchema } from '@nebula/proto/gen/JointDrillSettle_pb';
-import {
-  JointDrillSweepReqSchema,
-  JointDrillSweepRespSchema,
-} from '@nebula/proto/gen/JointDrillSweep_pb';
+import { JointDrillSweepReqSchema, JointDrillSweepRespSchema } from '@nebula/proto/gen/JointDrillSweep_pb';
 import { JointDrillSyncReqSchema } from '@nebula/proto/gen/JointDrillSync_pb';
 import { JointDrillSettleSchema } from '@nebula/proto/gen/PublicJointDrill_pb';
 import { ChangeInfoSchema, ItemTplSchema, ItemTplsSchema } from '@nebula/proto/gen/Public_pb';
@@ -126,11 +117,7 @@ export function registerJointDrillHandlers(
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       const rsp = score.toProto();
       rsp.Items = [...score.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }));
-      return session!.encodeMessage(
-        NetMsgId.joint_drill_2_settle_succeed_ack,
-        JointDrillSettleSchema,
-        rsp
-      );
+      return session!.encodeMessage(NetMsgId.joint_drill_2_settle_succeed_ack, JointDrillSettleSchema, rsp);
     },
   });
 
@@ -284,11 +271,7 @@ export function registerJointDrillHandlers(
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       const rsp = score.toProto();
       rsp.Items = [...score.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }));
-      return session!.encodeMessage(
-        NetMsgId.joint_drill_settle_succeed_ack,
-        JointDrillSettleSchema,
-        rsp
-      );
+      return session!.encodeMessage(NetMsgId.joint_drill_settle_succeed_ack, JointDrillSettleSchema, rsp);
     },
   });
 

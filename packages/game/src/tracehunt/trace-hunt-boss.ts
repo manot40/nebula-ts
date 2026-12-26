@@ -1,9 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
-import {
-  TraceHuntBossCollectionSchema,
-  type TraceHuntBossCollection,
-} from '@nebula/proto/gen/Public_pb';
+import { TraceHuntBossCollectionSchema, type TraceHuntBossCollection } from '@nebula/proto/gen/Public_pb';
 
 /** Ported from emu.nebula.game.tracehunt.TraceHuntBoss. */
 export class TraceHuntBoss {

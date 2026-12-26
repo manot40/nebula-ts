@@ -35,7 +35,11 @@ import {
   StarTowerBookCharPotentialSchema,
   StarTowerBookPotentialSchema,
 } from '@nebula/proto/gen/PublicStarTower_pb';
-import { FormationInfoSchema, TowerVitaOptionSchema, TowerVitaProjectSchema } from '@nebula/proto/gen/Public_pb';
+import {
+  FormationInfoSchema,
+  TowerVitaOptionSchema,
+  TowerVitaProjectSchema,
+} from '@nebula/proto/gen/Public_pb';
 import { loadConfig, TOWER_COIN_ITEM_ID, VITA_ENERGY_ITEM_ID } from '@nebula/shared';
 import {
   CaseType,
@@ -94,7 +98,12 @@ class InMemoryGameStore implements GameStore {
     if (existing) delete existing[field];
   }
 
-  async addToSet(collection: string, id: number | string | bigint, field: string, value: unknown): Promise<void> {
+  async addToSet(
+    collection: string,
+    id: number | string | bigint,
+    field: string,
+    value: unknown
+  ): Promise<void> {
     const existing = this.col(collection).get(this.key(id)) ?? { _id: id };
     const arr = Array.isArray(existing[field]) ? [...(existing[field] as unknown[])] : [];
     if (!arr.includes(value)) arr.push(value);
@@ -391,9 +400,8 @@ describe('StarTowerManager & StarTowerGame', () => {
     // Pick potentials until door case appears
     let guard = 0;
     while (!game.room.hasDoor && guard++ < 10) {
-      const potCase = [...game.room.cases.values()].find(
-        (c) => c instanceof StarTowerPotentialCase
-      ) as StarTowerPotentialCase | undefined;
+      const potCase = [...game.room.cases.values()].find((c) => c instanceof StarTowerPotentialCase) as
+        StarTowerPotentialCase | undefined;
       expect(potCase).toBeDefined();
       game.handleInteract(
         create(StarTowerInteractReqSchema, {
@@ -442,13 +450,10 @@ describe('StarTowerManager & StarTowerGame', () => {
     );
     guard = 0;
     while (!game.room.hasDoor && guard++ < 15) {
-      const potCase = [...game.room.cases.values()].find(
-        (c) => c instanceof StarTowerPotentialCase
-      ) as StarTowerPotentialCase | undefined;
+      const potCase = [...game.room.cases.values()].find((c) => c instanceof StarTowerPotentialCase) as
+        StarTowerPotentialCase | undefined;
       if (!potCase) break;
-      game.handleInteract(
-        create(StarTowerInteractReqSchema, { Id: potCase.id, SelectReq: { Index: 0 } })
-      );
+      game.handleInteract(create(StarTowerInteractReqSchema, { Id: potCase.id, SelectReq: { Index: 0 } }));
     }
     expect(game.room.hasDoor).toBe(true);
 

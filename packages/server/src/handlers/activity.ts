@@ -260,7 +260,10 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
   handlers.set(NetMsgId.activity_levels_apply_req, {
     handle(session, message) {
       const req = fromBinary(ActivityLevelsApplyReqSchema, message);
-      const activity = (session!.player as Player).activityManager.getActivity(LevelsActivity, req.ActivityId);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        LevelsActivity,
+        req.ActivityId
+      );
       if (!activity || !activity.apply(req.LevelId, req.Build?.BuildId ?? 0n)) {
         return encodeMsg(NetMsgId.activity_levels_apply_failed_ack);
       }
@@ -346,10 +349,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
   handlers.set(NetMsgId.activity_malllogin_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
-      const activity = (session!.player as Player).activityManager.getActivity(
-        MallLoginActivity,
-        req.Value
-      );
+      const activity = (session!.player as Player).activityManager.getActivity(MallLoginActivity, req.Value);
       if (!activity) return encodeMsg(NetMsgId.activity_malllogin_reward_receive_failed_ack);
       const change = activity.claim();
       return session!.encodeMessage(

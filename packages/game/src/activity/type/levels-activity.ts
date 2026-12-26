@@ -1,10 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  QuestCondition,
-  type ActivityDef,
-  type ActivityLevelsLevelDef,
-  type GameDoc,
-} from '@nebula/model';
+import { QuestCondition, type ActivityDef, type ActivityLevelsLevelDef, type GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import {
   ActivityLevelSchema,

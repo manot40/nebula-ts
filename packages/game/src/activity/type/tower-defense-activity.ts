@@ -27,13 +27,21 @@ export class TowerDefenseActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.completedStages && typeof doc.completedStages === 'object' && !Array.isArray(doc.completedStages)) {
+    if (
+      doc.completedStages &&
+      typeof doc.completedStages === 'object' &&
+      !Array.isArray(doc.completedStages)
+    ) {
       for (const [k, v] of Object.entries(doc.completedStages as GameDoc)) {
         const id = Number(k);
         if (Number.isInteger(id) && typeof v === 'number') this.completedStages.set(id, v);
       }
     }
-    if (doc.completedQuests && typeof doc.completedQuests === 'object' && !Array.isArray(doc.completedQuests)) {
+    if (
+      doc.completedQuests &&
+      typeof doc.completedQuests === 'object' &&
+      !Array.isArray(doc.completedQuests)
+    ) {
       for (const [k, v] of Object.entries(doc.completedQuests as GameDoc)) {
         const id = Number(k);
         if (Number.isInteger(id) && typeof v === 'number') this.completedQuests.set(id, v);

@@ -416,19 +416,15 @@ export const PacketTestHarness = {
       dailyResetHour: config.serverOptions.dailyResetHour,
       sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
     });
-    let jointDrillModuleRef: JointDrillModule | undefined;
-    let activityModuleRef: ActivityModule | undefined;
-    let scoreBossModuleRef: ScoreBossModule | undefined;
-    let traceHuntModuleRef: TraceHuntModule | undefined;
     const playerModule = new PlayerModule({
       gameStore,
       gameData: cachedGameData,
       config,
       getAccountByUid: (uid) => Promise.resolve(accountStore.accounts.get(uid) ?? null),
-      getScoreBossControlId: () => scoreBossModuleRef?.getControlId() ?? 1,
-      getTraceHuntControlId: () => traceHuntModuleRef?.getControlId() ?? 1,
-      getJointDrillModule: () => jointDrillModuleRef,
-      getActivityModule: () => activityModuleRef,
+      getScoreBossControlId: () => scoreBossModule.getControlId(),
+      getTraceHuntControlId: () => traceHuntModule.getControlId(),
+      getJointDrillModule: () => jointDrillModule,
+      getActivityModule: () => activityModule,
     });
     const gachaModule = new GachaModule(cachedGameData, gameStore);
     const tutorialModule = new TutorialModule({ gameData: cachedGameData });
@@ -436,10 +432,6 @@ export const PacketTestHarness = {
     const activityModule = new ActivityModule({ jointDrillModule, log });
     const scoreBossModule = new ScoreBossModule({ gameData: cachedGameData, gameStore, config });
     const traceHuntModule = new TraceHuntModule({ gameData: cachedGameData });
-    jointDrillModuleRef = jointDrillModule;
-    activityModuleRef = activityModule;
-    scoreBossModuleRef = scoreBossModule;
-    traceHuntModuleRef = traceHuntModule;
     gameContext.onDayRollover = () => {
       scoreBossModule.updateSeason();
       traceHuntModule.updateControl();

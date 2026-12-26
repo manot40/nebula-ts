@@ -10,10 +10,7 @@ import {
   TraceHuntNpcSettleRespSchema,
 } from '@nebula/proto/gen/TraceHuntNpcSettle_pb';
 import { TraceHuntRecommendRespSchema } from '@nebula/proto/gen/TraceHuntRecommend_pb';
-import {
-  TraceHuntSettleReqSchema,
-  TraceHuntSettleRespSchema,
-} from '@nebula/proto/gen/TraceHuntSettle_pb';
+import { TraceHuntSettleReqSchema, TraceHuntSettleRespSchema } from '@nebula/proto/gen/TraceHuntSettle_pb';
 import { TraceHuntSweepReqSchema, TraceHuntSweepRespSchema } from '@nebula/proto/gen/TraceHuntSweep_pb';
 import { TraceHuntTraceRespSchema } from '@nebula/proto/gen/TraceHuntTrace_pb';
 import type { HandlerRegistry } from './registry';

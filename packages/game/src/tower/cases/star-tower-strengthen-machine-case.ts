@@ -5,10 +5,7 @@ import {
   StrengthenMachineCaseDataSchema,
   type StarTowerRoomCase,
 } from '@nebula/proto/gen/PublicStarTower_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import { TOWER_COIN_ITEM_ID } from '@nebula/shared';
 import { CaseType } from './case-type';
 import { StarTowerBaseCase } from './star-tower-base-case';
@@ -56,12 +53,7 @@ export class StarTowerStrengthenMachineCase extends StarTowerBaseCase {
       const change = this.game.addItem(TOWER_COIN_ITEM_ID, -price);
       rsp.Change = change.toProto();
       this.increasePrice();
-      this.game.manager.host.trigger(
-        QuestCondition.TowerSpecificDifficultyStrengthenMachineTotal,
-        1,
-        0,
-        0
-      );
+      this.game.manager.host.trigger(QuestCondition.TowerSpecificDifficultyStrengthenMachineTotal, 1, 0, 0);
     }
 
     rsp.StrengthenMachineResp = create(InteractStrengthenMachineRespSchema, {

@@ -5,12 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { loadGameData, type GameData, type GameDoc } from '@nebula/model';
 import { UseBuildSchema } from '@nebula/proto/gen/Public_pb';
 import { INFINITY_TOWER_SEASON_PREV_LEVEL_ID, ItemParamMap } from '@nebula/shared';
-import {
-  InfinityTowerManager,
-  PlayerChangeInfo,
-  PlayerProgress,
-  VampireSurvivorManager,
-} from '../src';
+import { InfinityTowerManager, PlayerChangeInfo, PlayerProgress, VampireSurvivorManager } from '../src';
 
 let cachedGameData: GameData | null = null;
 async function getGameData(): Promise<GameData> {
@@ -152,9 +147,9 @@ describe('InfinityTowerManager & VampireSurvivorManager', () => {
     expect(infinity.applySeason(control.Id, stage!.Id, floor!.Id, 101, 1)).toBe(true);
     const scoreLow = Math.max(floor!.StarScore1, 1);
     infinity.settleSeason(control.Id, scoreLow, 10);
-    expect(infinity.getSeasonLogs().get(control.Id)?.stages.get(stage!.Id)?.levels.get(floor!.Id)?.score).toBe(
-      scoreHigh
-    );
+    expect(
+      infinity.getSeasonLogs().get(control.Id)?.stages.get(stage!.Id)?.levels.get(floor!.Id)?.score
+    ).toBe(scoreHigh);
 
     // Claim stage star reward once
     const claim1 = infinity.claimStageStarRewards(control.Id, stage!.Id);
@@ -165,7 +160,9 @@ describe('InfinityTowerManager & VampireSurvivorManager', () => {
   test('vampire apply/select/extra/chest/area/restart/settle and talent unlock/reset', async () => {
     const gameData = await getGameData();
     const { vampire, progress, vampireQuestUpdates } = makeHarness(gameData);
-    const vs = [...gameData.vampireSurvivorDataTable].find((d) => d.Mode === 1 && d.FateCardBundle.length > 0);
+    const vs = [...gameData.vampireSurvivorDataTable].find(
+      (d) => d.Mode === 1 && d.FateCardBundle.length > 0
+    );
     expect(vs).toBeDefined();
 
     // Missing build rejected

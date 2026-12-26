@@ -1,10 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc, JointDrillQuestDef } from '@nebula/model';
-import {
-  ActivityQuestSchema,
-  QuestProgressSchema,
-  type ActivityQuest,
-} from '@nebula/proto/gen/Public_pb';
+import { ActivityQuestSchema, QuestProgressSchema, type ActivityQuest } from '@nebula/proto/gen/Public_pb';
 
 /** Ported from emu.nebula.game.jointdrill.JointDrillQuest. */
 export class JointDrillQuest {

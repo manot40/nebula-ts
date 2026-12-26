@@ -103,7 +103,11 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
       const req = fromBinary(UI32Schema, message);
       const change = player.dormManager.convertBlocks(req.Value);
       if (!change) return encodeMsg(NetMsgId.dorm_blocks_convert_failed_ack);
-      return session!.encodeMessage(NetMsgId.dorm_blocks_convert_succeed_ack, ChangeInfoSchema, change.toProto());
+      return session!.encodeMessage(
+        NetMsgId.dorm_blocks_convert_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
     },
   });
 
@@ -371,7 +375,11 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
       const req = fromBinary(DormRewardReceiveReqSchema, message);
       const change = (session!.player as Player).dormManager.receiveRewards(req.rewardIds);
       if (!change) return encodeMsg(NetMsgId.dorm_reward_receive_failed_ack);
-      return session!.encodeMessage(NetMsgId.dorm_reward_receive_succeed_ack, ChangeInfoSchema, change.toProto());
+      return session!.encodeMessage(
+        NetMsgId.dorm_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
     },
   });
 

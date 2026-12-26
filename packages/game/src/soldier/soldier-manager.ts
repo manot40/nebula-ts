@@ -141,9 +141,7 @@ export class SeasonState {
 
 function toBitset(raw: unknown): Bitset {
   if (!Array.isArray(raw)) return new Bitset();
-  return new Bitset(
-    raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n))
-  );
+  return new Bitset(raw.map((v) => (typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(v) : 0n)));
 }
 
 function parseReports(raw: unknown): BattleReportData[] {
@@ -278,12 +276,7 @@ export class SoldierManager {
   hasUnlockedEnding(seasonId: number, endingId: number): boolean {
     const def = this.gameData.soldierEndingPlanDataTable.get(endingId);
     const state = this.seasons.get(seasonId);
-    return (
-      def !== undefined &&
-      def.Index > 0 &&
-      state !== undefined &&
-      state.endingHandbook.isSet(def.Index)
-    );
+    return def !== undefined && def.Index > 0 && state !== undefined && state.endingHandbook.isSet(def.Index);
   }
 
   isGradeLevelUnlocked(seasonId: number, requiredGradeLevel: number): boolean {
@@ -348,12 +341,7 @@ export class SoldierManager {
 
     const rewards = new ItemParamMap();
     for (const def of this.getSeasonRewardLevels(targetSeason)) {
-      if (
-        def.Level > state.curRewardLv &&
-        def.Level <= rewardLv &&
-        def.RewardId > 0 &&
-        def.RewardQty > 0
-      ) {
+      if (def.Level > state.curRewardLv && def.Level <= rewardLv && def.RewardId > 0 && def.RewardQty > 0) {
         rewards.add(def.RewardId, def.RewardQty);
       }
     }
@@ -607,11 +595,7 @@ export class SoldierManager {
       case 5:
         return param !== undefined && param.length > 0 && run.hasEquipTid(param[0]!);
       case 6:
-        return (
-          param !== undefined &&
-          param.length > 0 &&
-          this.hasUnlockedEnding(run.seasonId, param[0]!)
-        );
+        return param !== undefined && param.length > 0 && this.hasUnlockedEnding(run.seasonId, param[0]!);
       default:
         return false;
     }

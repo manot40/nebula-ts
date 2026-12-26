@@ -37,9 +37,7 @@ export class ActivityShopInfo {
   toProto(id = 0): ResidentShop {
     return create(ResidentShopSchema, {
       Id: id,
-      Infos: [...this.boughtGoods.entries()].map(([Id, Number]) =>
-        create(BoughtGoodsSchema, { Id, Number })
-      ),
+      Infos: [...this.boughtGoods.entries()].map(([Id, Number]) => create(BoughtGoodsSchema, { Id, Number })),
     });
   }
 }

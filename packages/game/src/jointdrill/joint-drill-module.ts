@@ -166,9 +166,7 @@ export class JointDrillModule {
 
   async getRankPosition(playerUid: number, activityId: number): Promise<RankPosition> {
     const docs = await this.deps.gameStore.findMany('joint_drill_rank', { activityId });
-    const entries = docs
-      .map((d) => JointDrillRankEntry.fromDocument(d))
-      .filter((e) => e.score > 0);
+    const entries = docs.map((d) => JointDrillRankEntry.fromDocument(d)).filter((e) => e.score > 0);
 
     let myScore = 0;
     for (const entry of entries) {

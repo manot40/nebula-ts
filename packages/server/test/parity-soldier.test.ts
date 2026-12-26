@@ -23,10 +23,7 @@ import {
 } from '@nebula/proto/gen/PublicSoldier_pb';
 import { UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { SoldierApplyReqSchema, SoldierApplyRespSchema } from '@nebula/proto/gen/SoldierApply_pb';
-import {
-  SoldierInteractReqSchema,
-  SoldierInteractRespSchema,
-} from '@nebula/proto/gen/SoldierInteract_pb';
+import { SoldierInteractReqSchema, SoldierInteractRespSchema } from '@nebula/proto/gen/SoldierInteract_pb';
 import { Bitset } from '@nebula/shared';
 import { PacketTestHarness, type PacketTestClient } from './harness';
 

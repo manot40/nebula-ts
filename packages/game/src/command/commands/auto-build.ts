@@ -32,7 +32,7 @@ function pickRandomCharacter(builder: StarTowerBuildData): void {
   const candidates = [...builder.player.characters.getCharacterCollection()].filter(
     (c) => !builder.characters.includes(c)
   );
-  let list: GameCharacter[] = [];
+  let list: GameCharacter[];
 
   if (builder.characters.length === 0) {
     list = candidates.filter((c) => c.data.des?.Tag.includes(CHARACTER_TAG_VANGUARD));
@@ -63,9 +63,7 @@ function pickRandomCharacter(builder: StarTowerBuildData): void {
 
 function pickRandomDisc(builder: StarTowerBuildData, gameData: GameData): void {
   const element = builder.characters[0]!.getElementType();
-  const discs = [...builder.player.characters.getDiscCollection()].filter(
-    (d) => !builder.discs.includes(d)
-  );
+  const discs = [...builder.player.characters.getDiscCollection()].filter((d) => !builder.discs.includes(d));
   let list: GameDisc[] = discs.filter((d) => d.data.elementType === element);
   if (list.length === 0) list = discs;
   if (list.length === 0) return;

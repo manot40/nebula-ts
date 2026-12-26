@@ -9,9 +9,7 @@ import type {
   SoldierStoryPersonalityOptionDef,
   SoldierStrategyCardDef,
 } from '@nebula/model';
-import {
-  BattleCaseDataSchema as _unusedBattleCaseDataSchema,
-} from '@nebula/proto/gen/PublicStarTower_pb';
+import { BattleCaseDataSchema as _unusedBattleCaseDataSchema } from '@nebula/proto/gen/PublicStarTower_pb';
 import {
   ClientSyncCaseDataSchema,
   DeploySyncCaseDataSchema,
@@ -631,7 +629,8 @@ export class SoldierGame {
         return this.deployRollbackResp(req.Id);
       }
       const existing = this.findChessBySlot(targetSlot);
-      const movingBenchToBoard = entry.slot > SoldierGame.BOARD_SLOT_MAX && targetSlot <= SoldierGame.BOARD_SLOT_MAX;
+      const movingBenchToBoard =
+        entry.slot > SoldierGame.BOARD_SLOT_MAX && targetSlot <= SoldierGame.BOARD_SLOT_MAX;
       const swappingBoardToBench =
         entry.slot <= SoldierGame.BOARD_SLOT_MAX &&
         targetSlot > SoldierGame.BOARD_SLOT_MAX &&
@@ -712,9 +711,7 @@ export class SoldierGame {
       }
       eq.chessUid = chess.uid;
       eq.slot = slot;
-      this.addChessChange(change, [
-        create(SoldierTransformSchema, { EquipUpdate: [toEquipProto(eq)] }),
-      ]);
+      this.addChessChange(change, [create(SoldierTransformSchema, { EquipUpdate: [toEquipProto(eq)] })]);
       equipResp.Succeed = create(NilSchema);
     } else if (sync.EquipUninstall) {
       const eq = this.findEquipByUid(sync.EquipUninstall.EquipUID);
@@ -723,9 +720,7 @@ export class SoldierGame {
       if (eqDef && !eqDef.IsRemovable) return this.equipRollbackResp(req.Id);
       eq.chessUid = 0;
       eq.slot = 0;
-      this.addChessChange(change, [
-        create(SoldierTransformSchema, { EquipUpdate: [toEquipProto(eq)] }),
-      ]);
+      this.addChessChange(change, [create(SoldierTransformSchema, { EquipUpdate: [toEquipProto(eq)] })]);
       equipResp.Succeed = create(NilSchema);
     } else if (sync.EquipMove) {
       const act = sync.EquipMove;
@@ -790,12 +785,7 @@ export class SoldierGame {
     } else if (sync.ItemUse) {
       const tid = sync.ItemUse.Tid;
       const itemDef = this.gd.soldierSpecialItemDataTable.get(tid);
-      if (
-        this.getItemCount(tid) <= 0 ||
-        !itemDef ||
-        itemDef.ItemType !== 1 ||
-        itemDef.ItemSType !== 2
-      ) {
+      if (this.getItemCount(tid) <= 0 || !itemDef || itemDef.ItemType !== 1 || itemDef.ItemSType !== 2) {
         return this.equipRollbackResp(req.Id);
       }
       const key = String(tid);
@@ -911,7 +901,10 @@ export class SoldierGame {
       else if (this.freeRefreshes > 0) this.freeRefreshes--;
       else {
         this.coin -= refreshCost;
-        change.add(SoldierResSchema, create(SoldierResSchema, { Tid: SoldierGame.COIN_TID, Qty: -refreshCost }));
+        change.add(
+          SoldierResSchema,
+          create(SoldierResSchema, { Tid: SoldierGame.COIN_TID, Qty: -refreshCost })
+        );
       }
       this.shopLocked = false;
       this.rollShop();
@@ -1057,7 +1050,13 @@ export class SoldierGame {
       return null;
     }
     const floor = this.gd.soldierFloorDataTable.get(this.currentFloorId);
-    if (victory && battle.Victory && floor && floor.BattleTime > 0 && battle.Victory.Time > floor.BattleTime + 120) {
+    if (
+      victory &&
+      battle.Victory &&
+      floor &&
+      floor.BattleTime > 0 &&
+      battle.Victory.Time > floor.BattleTime + 120
+    ) {
       return null;
     }
 
@@ -1146,11 +1145,12 @@ export class SoldierGame {
       return this.completeStoryNode(rsp, selectResp, change);
     }
 
-    const idx = storyReq.Index > 0 && storyReq.Index <= this.storyOptionIds.length
-      ? storyReq.Index
-      : this.storySelectedIndex >= 1 && this.storySelectedIndex <= this.storyOptionIds.length
-        ? this.storySelectedIndex
-        : 1;
+    const idx =
+      storyReq.Index > 0 && storyReq.Index <= this.storyOptionIds.length
+        ? storyReq.Index
+        : this.storySelectedIndex >= 1 && this.storySelectedIndex <= this.storyOptionIds.length
+          ? this.storySelectedIndex
+          : 1;
     const optionId = this.storyOptionIds[idx - 1]!;
     const optionDef = this.gd.soldierStoryPersonalityOptionDataTable.get(optionId);
 
@@ -1158,8 +1158,7 @@ export class SoldierGame {
     const diceBonus = this.hasTechNode(10018) ? 2 : 0;
     const point = Math.min(20, rawRoll + diceBonus);
     const stat = optionDef ? this.bossStatForDimension(optionDef.CheckDimension) : 0;
-    const success =
-      !optionDef || optionDef.CheckDifficulty <= 0 || point + stat >= optionDef.CheckDifficulty;
+    const success = !optionDef || optionDef.CheckDifficulty <= 0 || point + stat >= optionDef.CheckDifficulty;
 
     this.storyDicePoint = point;
     const rsp = create(SoldierInteractRespSchema, { Id: req.Id });
@@ -1442,12 +1441,18 @@ export class SoldierGame {
     }
     if (this.deployOptCaseId > 0) {
       rsp.Cases.push(
-        create(SoldierCaseSchema, { Id: this.deployOptCaseId, DeployOptCase: create(DeploySyncCaseDataSchema) })
+        create(SoldierCaseSchema, {
+          Id: this.deployOptCaseId,
+          DeployOptCase: create(DeploySyncCaseDataSchema),
+        })
       );
     }
     if (this.clientEventCaseId > 0) {
       rsp.Cases.push(
-        create(SoldierCaseSchema, { Id: this.clientEventCaseId, ClientSyncCase: create(ClientSyncCaseDataSchema) })
+        create(SoldierCaseSchema, {
+          Id: this.clientEventCaseId,
+          ClientSyncCase: create(ClientSyncCaseDataSchema),
+        })
       );
     }
     if (this.equipSyncCaseId > 0) rsp.Cases.push(this.buildEquipSyncCaseProto());
@@ -1613,8 +1618,10 @@ export class SoldierGame {
     if (!resultDef || resultDef.RewardId <= 0) return;
     const rewardDef = this.gd.soldierStoryRewardDataTable.get(resultDef.RewardId);
     if (!rewardDef) return;
-    if (rewardDef.Type1 > 0) out(this.applyStoryRewardEffect(optionId, rewardDef.Type1, rewardDef.Param1, change, rsp));
-    if (rewardDef.Type2 > 0) out(this.applyStoryRewardEffect(optionId, rewardDef.Type2, rewardDef.Param2, change, rsp));
+    if (rewardDef.Type1 > 0)
+      out(this.applyStoryRewardEffect(optionId, rewardDef.Type1, rewardDef.Param1, change, rsp));
+    if (rewardDef.Type2 > 0)
+      out(this.applyStoryRewardEffect(optionId, rewardDef.Type2, rewardDef.Param2, change, rsp));
   }
 
   private applyStoryRewardEffect(
@@ -1756,8 +1763,10 @@ export class SoldierGame {
     if (!resultDef || resultDef.RewardId <= 0) return;
     const rewardDef = this.gd.soldierStoryRewardDataTable.get(resultDef.RewardId);
     if (!rewardDef) return;
-    if (rewardDef.Type1 > 0) optProto.Rewards.push(this.buildRewardShow(optDef.Id, rewardDef.Type1, rewardDef.Param1));
-    if (rewardDef.Type2 > 0) optProto.Rewards.push(this.buildRewardShow(optDef.Id, rewardDef.Type2, rewardDef.Param2));
+    if (rewardDef.Type1 > 0)
+      optProto.Rewards.push(this.buildRewardShow(optDef.Id, rewardDef.Type1, rewardDef.Param1));
+    if (rewardDef.Type2 > 0)
+      optProto.Rewards.push(this.buildRewardShow(optDef.Id, rewardDef.Type2, rewardDef.Param2));
   }
 
   private buildRewardShow(
@@ -1769,12 +1778,16 @@ export class SoldierGame {
       case 1:
         return create(SoldierStoryEventRewardShowSchema, {
           RewardType: SoldierEventEffectRewardType.GainCoin,
-          Resource: { ResRewards: [create(SoldierResSchema, { Tid: SoldierGame.COIN_TID, Qty: paramAt(param, 1, 2) })] },
+          Resource: {
+            ResRewards: [create(SoldierResSchema, { Tid: SoldierGame.COIN_TID, Qty: paramAt(param, 1, 2) })],
+          },
         });
       case 10:
         return create(SoldierStoryEventRewardShowSchema, {
           RewardType: SoldierEventEffectRewardType.LossCoin,
-          Resource: { ResRewards: [create(SoldierResSchema, { Tid: SoldierGame.COIN_TID, Qty: -paramAt(param, 1, 5) })] },
+          Resource: {
+            ResRewards: [create(SoldierResSchema, { Tid: SoldierGame.COIN_TID, Qty: -paramAt(param, 1, 5) })],
+          },
         });
       case 11:
         return create(SoldierStoryEventRewardShowSchema, {
@@ -1791,17 +1804,27 @@ export class SoldierGame {
         });
       }
       case 2: {
-        const tids = this.getOrRollStoryChessTids(optionId, Math.min(paramAt(param, 0, 1), 3), paramAt(param, 2, 0));
+        const tids = this.getOrRollStoryChessTids(
+          optionId,
+          Math.min(paramAt(param, 0, 1), 3),
+          paramAt(param, 2, 0)
+        );
         const star = paramAt(param, 1, 1);
         return create(SoldierStoryEventRewardShowSchema, {
           RewardType: SoldierEventEffectRewardType.Chess,
           Chess: {
-            ChessRewards: tids.map((tid) => create(SoldierEventChessRewardSchema, { Tid: tid, Star: star, Qty: 1 })),
+            ChessRewards: tids.map((tid) =>
+              create(SoldierEventChessRewardSchema, { Tid: tid, Star: star, Qty: 1 })
+            ),
           },
         });
       }
       case 6: {
-        const ids = this.getOrRollStoryCardIds(optionId, Math.max(1, paramAt(param, 0, 1)), paramAt(param, 1, 1));
+        const ids = this.getOrRollStoryCardIds(
+          optionId,
+          Math.max(1, paramAt(param, 0, 1)),
+          paramAt(param, 1, 1)
+        );
         return create(SoldierStoryEventRewardShowSchema, {
           RewardType: SoldierEventEffectRewardType.Card,
           Ids: create(UI32SSchema, { Values: ids }),
@@ -1818,7 +1841,11 @@ export class SoldierGame {
           FreeRefreshCnt: paramAt(param, 0, 1),
         });
       case 18: {
-        const eqTids = this.getOrRollStoryEquipTids(optionId, Math.max(1, paramAt(param, 0, 1)), paramAt(param, 1, 1));
+        const eqTids = this.getOrRollStoryEquipTids(
+          optionId,
+          Math.max(1, paramAt(param, 0, 1)),
+          paramAt(param, 1, 1)
+        );
         return create(SoldierStoryEventRewardShowSchema, {
           RewardType: SoldierEventEffectRewardType.EventEquipmentReward,
           Equipments: { EquipmentRewards: eqTids.map((tid) => create(SoldierEquipSchema, { Tid: tid })) },
@@ -2150,7 +2177,10 @@ export class SoldierGame {
       for (const goods of this.gd.soldierShopPoolDataTable) {
         const ch = this.gd.soldierCharacterDataTable.get(goods.ChessCharacterId);
         if (goods.GroupId !== season.ShopPoolGroupId || !ch || !ch.BoardChess) continue;
-        if (this.copiesUsedForCharacter(goods.ChessCharacterId, rolledCounts) >= SoldierGame.POOL_COPIES_PER_UNIT) {
+        if (
+          this.copiesUsedForCharacter(goods.ChessCharacterId, rolledCounts) >=
+          SoldierGame.POOL_COPIES_PER_UNIT
+        ) {
           continue;
         }
         let wl = byRarity.get(goods.Rarity);
@@ -2266,7 +2296,11 @@ export class SoldierGame {
   }
 
   private allocateBenchSlot(): number {
-    for (let slot = SoldierGame.BENCH_SLOT_START; slot < SoldierGame.BENCH_SLOT_START + SoldierGame.BENCH_SLOT_COUNT; slot++) {
+    for (
+      let slot = SoldierGame.BENCH_SLOT_START;
+      slot < SoldierGame.BENCH_SLOT_START + SoldierGame.BENCH_SLOT_COUNT;
+      slot++
+    ) {
       if (!this.findChessBySlot(slot)) return slot;
     }
     return 0;
@@ -2356,12 +2390,18 @@ export class SoldierGame {
     }
     if (this.deployOptCaseId > 0) {
       cases.push(
-        create(SoldierCaseSchema, { Id: this.deployOptCaseId, DeployOptCase: create(DeploySyncCaseDataSchema) })
+        create(SoldierCaseSchema, {
+          Id: this.deployOptCaseId,
+          DeployOptCase: create(DeploySyncCaseDataSchema),
+        })
       );
     }
     if (this.clientEventCaseId > 0) {
       cases.push(
-        create(SoldierCaseSchema, { Id: this.clientEventCaseId, ClientSyncCase: create(ClientSyncCaseDataSchema) })
+        create(SoldierCaseSchema, {
+          Id: this.clientEventCaseId,
+          ClientSyncCase: create(ClientSyncCaseDataSchema),
+        })
       );
     }
     if (this.equipSyncCaseId > 0) cases.push(this.buildEquipSyncCaseProto());
@@ -2388,19 +2428,34 @@ export class SoldierGame {
 
     const buffs: SoldierBuff[] = [];
     if (this.bossAbilityId > 0) {
-      const b = this.buildBuffProto(SoldierBuffType.AbilityBuff, SoldierBuffAction.Sync, this.bossAbilityId, 4000 + this.bossAbilityId);
+      const b = this.buildBuffProto(
+        SoldierBuffType.AbilityBuff,
+        SoldierBuffAction.Sync,
+        this.bossAbilityId,
+        4000 + this.bossAbilityId
+      );
       if (b) buffs.push(b);
     }
     for (const nodeDef of this.gd.soldierTechNodeDataTable) {
       if (nodeDef.Season === this.seasonId && this.hasTechNode(nodeDef.Id)) {
-        const b = this.buildBuffProto(SoldierBuffType.TechNodeBuff, SoldierBuffAction.Sync, nodeDef.Id, 100000 + nodeDef.Id);
+        const b = this.buildBuffProto(
+          SoldierBuffType.TechNodeBuff,
+          SoldierBuffAction.Sync,
+          nodeDef.Id,
+          100000 + nodeDef.Id
+        );
         if (b) buffs.push(b);
       }
     }
     for (const cardId of this.strategyCards) {
       const cardDef = this.gd.soldierStrategyCardDataTable.get(cardId);
       if (cardDef) {
-        const b = this.buildBuffProto(SoldierBuffType.CardBuff, SoldierBuffAction.Sync, cardId, cardDef.CardEffectId);
+        const b = this.buildBuffProto(
+          SoldierBuffType.CardBuff,
+          SoldierBuffAction.Sync,
+          cardId,
+          cardDef.CardEffectId
+        );
         if (b) buffs.push(b);
       }
     }
@@ -2515,7 +2570,10 @@ export class SoldierGame {
       case SoldierGame.PHASE_FIGHT:
         return create(SoldierCaseSchema, { Id: this.mainCaseId, FightCase: {} });
       case SoldierGame.PHASE_BATTLE:
-        return create(SoldierCaseSchema, { Id: this.mainCaseId, BattleCase: { FloorId: this.currentFloorId } });
+        return create(SoldierCaseSchema, {
+          Id: this.mainCaseId,
+          BattleCase: { FloorId: this.currentFloorId },
+        });
       case SoldierGame.PHASE_EVENT_DISPUTE:
         return create(SoldierCaseSchema, {
           Id: this.mainCaseId,

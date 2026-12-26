@@ -1,13 +1,7 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  RecoveryHPCaseDataSchema,
-  type StarTowerRoomCase,
-} from '@nebula/proto/gen/PublicStarTower_pb';
+import { RecoveryHPCaseDataSchema, type StarTowerRoomCase } from '@nebula/proto/gen/PublicStarTower_pb';
 import { NilSchema } from '@nebula/proto/gen/Public_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import { CaseType } from './case-type';
 import { StarTowerBaseCase } from './star-tower-base-case';
 import { StarTowerSyncHPCase } from './star-tower-sync-hp-case';

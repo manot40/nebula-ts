@@ -34,7 +34,11 @@ export const battlePassCommand: CommandHandler = {
 
     if (changed) {
       battlepass.save();
-      target.addNextPackage(NetMsgId.battle_pass_info_succeed_ack, BattlePassInfoSchema, battlepass.toProto());
+      target.addNextPackage(
+        NetMsgId.battle_pass_info_succeed_ack,
+        BattlePassInfoSchema,
+        battlepass.toProto()
+      );
       return 'Changed the battle pass successfully.';
     }
 

@@ -35,12 +35,18 @@ export class TaskActivity extends GameActivity {
     for (const activity of this.manager.activities.values()) {
       if (activity instanceof LevelsActivity) {
         for (const [levelId, info] of activity.levels.entries()) {
-          if (this.triggerQuests(QuestCondition.ActivityTypeLevelPassedWithSpecificIdAndLevelId, 1, levelId)) {
+          if (
+            this.triggerQuests(QuestCondition.ActivityTypeLevelPassedWithSpecificIdAndLevelId, 1, levelId)
+          ) {
             changed = true;
           }
           if (
             info.star >= 3 &&
-            this.triggerQuests(QuestCondition.ActivityTypeLevel3StarPassedWithSpecificIdAndLevelId, 1, levelId)
+            this.triggerQuests(
+              QuestCondition.ActivityTypeLevel3StarPassedWithSpecificIdAndLevelId,
+              1,
+              levelId
+            )
           ) {
             changed = true;
           }

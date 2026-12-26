@@ -8,10 +8,7 @@ import {
   SelectOptionsEventCaseDataSchema,
   type StarTowerRoomCase,
 } from '@nebula/proto/gen/PublicStarTower_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import {
   TOWER_COIN_ITEM_ID,
   VITA_ENERGY_COST,

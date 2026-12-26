@@ -1,10 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameData, GameDoc } from '@nebula/model';
-import {
-  TowerVitaOptionSchema,
-  UI32SSchema,
-  type TowerVitaOption,
-} from '@nebula/proto/gen/Public_pb';
+import { TowerVitaOptionSchema, UI32SSchema, type TowerVitaOption } from '@nebula/proto/gen/Public_pb';
 
 /** Ported from emu.nebula.game.tower.StarTowerVitaOption. */
 export class StarTowerVitaOption {

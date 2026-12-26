@@ -15,11 +15,7 @@ import {
   InfinityTowerSettleReqSchema,
   InfinityTowerSettleRespSchema,
 } from '@nebula/proto/gen/InfinityTowerSettle_pb';
-import {
-  ChangeInfoSchema,
-  InfinityTowerLevelInfoSchema,
-  ItemTplSchema,
-} from '@nebula/proto/gen/Public_pb';
+import { ChangeInfoSchema, InfinityTowerLevelInfoSchema, ItemTplSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
 import type { HandlerRegistry } from './registry';
 

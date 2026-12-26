@@ -480,7 +480,9 @@ export class DormManager {
     for (let i = 1; i <= layoutReward.FurnitureCount; i++) {
       const layout = gameData.dormRoomLayoutDataTable.get(baseId + i);
       if (!layout || layout.Pos.length < 3) continue;
-      result.push(new DormFurniture(layout.FurnitureId, layout.Pos[0]!, layout.Pos[1]!, layout.Pos[2]!, layout.Rot));
+      result.push(
+        new DormFurniture(layout.FurnitureId, layout.Pos[0]!, layout.Pos[1]!, layout.Pos[2]!, layout.Rot)
+      );
     }
     return result;
   }

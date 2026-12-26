@@ -133,10 +133,7 @@ export class TrekkerVersusActivity extends GameActivity {
   }
 
   private today(): number {
-    return getResetEpochDay(
-      getCurrentServerTime(),
-      this.manager.host.config.serverOptions.dailyResetHour
-    );
+    return getResetEpochDay(getCurrentServerTime(), this.manager.host.config.serverOptions.dailyResetHour);
   }
 
   private getControl(): TravelerDuelChallengeControlDef | undefined {
@@ -311,9 +308,7 @@ export class TrekkerVersusActivity extends GameActivity {
     });
   }
 
-  private getNextFansLevel(
-    control: TravelerDuelChallengeControlDef
-  ): TravelerDuelFansLevelDef | undefined {
+  private getNextFansLevel(control: TravelerDuelChallengeControlDef): TravelerDuelFansLevelDef | undefined {
     return this.manager.host.gameData.travelerDuelFansLevelDataTable.get(
       control.FansLevelGroupId * 100 + this.level + 1
     );
@@ -448,7 +443,9 @@ export class TrekkerVersusActivity extends GameActivity {
         .map((v) => (typeof v === 'bigint' ? v : BigInt(v)));
     }
     if (Array.isArray(doc.hotValueRewardIds)) {
-      this.hotValueRewardIds = new Set(doc.hotValueRewardIds.filter((v): v is number => typeof v === 'number'));
+      this.hotValueRewardIds = new Set(
+        doc.hotValueRewardIds.filter((v): v is number => typeof v === 'number')
+      );
     }
     if (Array.isArray(doc.duelRewardIds)) {
       this.duelRewardIds = new Set(doc.duelRewardIds.filter((v): v is number => typeof v === 'number'));

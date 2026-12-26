@@ -1,13 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { QuestCondition } from '@nebula/model';
-import {
-  SelectPotentialCaseDataSchema,
-  type StarTowerRoomCase,
-} from '@nebula/proto/gen/PublicStarTower_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import { SelectPotentialCaseDataSchema, type StarTowerRoomCase } from '@nebula/proto/gen/PublicStarTower_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import { TOWER_COIN_ITEM_ID, VITA_ENERGY_COST, VITA_ENERGY_ITEM_ID } from '@nebula/shared';
 import type { StarTowerGame } from '../star-tower-game';
 import type { StarTowerPotentialInfo } from '../star-tower-potential-info';

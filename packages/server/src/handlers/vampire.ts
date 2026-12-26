@@ -99,10 +99,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.vampire_survivor_quest_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(VampireSurvivorQuestRewardReceiveReqSchema, message);
-      const change = (session!.player as Player).questManager.claimVampireQuests(
-        req.QuestType,
-        req.QuestIds
-      );
+      const change = (session!.player as Player).questManager.claimVampireQuests(req.QuestType, req.QuestIds);
       if (!change) return encodeMsg(NetMsgId.vampire_survivor_quest_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_quest_reward_receive_succeed_ack,

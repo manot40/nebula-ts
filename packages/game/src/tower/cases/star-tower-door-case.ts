@@ -5,10 +5,7 @@ import {
   InteractEnterRespSchema,
   type StarTowerRoomCase,
 } from '@nebula/proto/gen/PublicStarTower_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import { CaseType } from './case-type';
 import { StarTowerBaseCase } from './star-tower-base-case';
 

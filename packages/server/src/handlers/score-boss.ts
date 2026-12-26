@@ -5,10 +5,7 @@ import { ChangeInfoSchema, ErrorSchema, ScoreBossLevelSchema } from '@nebula/pro
 import { ScoreBossApplyReqSchema } from '@nebula/proto/gen/ScoreBossApply_pb';
 import { ScoreBossInfoSchema } from '@nebula/proto/gen/ScoreBossInfoOuterClass_pb';
 import { ScoreBossRankInfoSchema } from '@nebula/proto/gen/ScoreBossRank_pb';
-import {
-  ScoreBossSettleReqSchema,
-  ScoreBossSettleRespSchema,
-} from '@nebula/proto/gen/ScoreBossSettle_pb';
+import { ScoreBossSettleReqSchema, ScoreBossSettleRespSchema } from '@nebula/proto/gen/ScoreBossSettle_pb';
 import { ScoreBossStarRewardReceiveReqSchema } from '@nebula/proto/gen/ScoreBossStarRewardReceive_pb';
 import { getCurrentServerTime } from '@nebula/shared';
 import type { HandlerRegistry } from './registry';

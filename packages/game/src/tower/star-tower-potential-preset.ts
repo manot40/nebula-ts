@@ -39,8 +39,7 @@ export class StarTowerPotentialPreset {
 
   static fromDocument(manager: StarTowerManager, doc: GameDoc): StarTowerPotentialPreset {
     const rawId = doc._id;
-    const uid =
-      typeof rawId === 'bigint' ? rawId : typeof rawId === 'number' ? BigInt(rawId) : newUid();
+    const uid = typeof rawId === 'bigint' ? rawId : typeof rawId === 'number' ? BigInt(rawId) : newUid();
     const name = typeof doc.name === 'string' ? doc.name : '';
     const preference = Boolean(doc.preference);
     const preset = new StarTowerPotentialPreset(manager, name, preference, [], uid);

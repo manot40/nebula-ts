@@ -44,12 +44,7 @@ export interface ActivityManagerHost {
   addItems(items: ItemParamMap, change?: PlayerChangeInfo): PlayerChangeInfo;
   removeItem(id: number, count: number, change?: PlayerChangeInfo): PlayerChangeInfo;
   removeItems(items: ItemParamMap, change?: PlayerChangeInfo): PlayerChangeInfo;
-  buyItem(
-    currencyId: number,
-    price: number,
-    items: ItemParamMap,
-    count: number
-  ): PlayerChangeInfo | null;
+  buyItem(currencyId: number, price: number, items: ItemParamMap, count: number): PlayerChangeInfo | null;
   getBuildById(buildId: bigint): StarTowerBuildSnapshot | null;
   getRankPlayerView(): RankPlayerView;
   sendMail(mail: GameMail): void;
@@ -178,9 +173,7 @@ export class ActivityManager {
     await this.host.jointDrillModule.checkSeasonPayout({
       uid: this.uid,
       getCachedRankEntry: () =>
-        drill
-          ? { entry: drill.getRankEntry(), activityId: drill.id, forceOpen: drill.isForceOpen() }
-          : null,
+        drill ? { entry: drill.getRankEntry(), activityId: drill.id, forceOpen: drill.isForceOpen() } : null,
       sendMail: (mail) => this.host.sendMail(mail),
     });
     for (const activity of this.activities.values()) {
@@ -199,9 +192,7 @@ export class ActivityManager {
     void this.host.jointDrillModule.checkSeasonPayout({
       uid: this.uid,
       getCachedRankEntry: () =>
-        drill
-          ? { entry: drill.getRankEntry(), activityId: drill.id, forceOpen: drill.isForceOpen() }
-          : null,
+        drill ? { entry: drill.getRankEntry(), activityId: drill.id, forceOpen: drill.isForceOpen() } : null,
       sendMail: (mail) => this.host.sendMail(mail),
     });
   }

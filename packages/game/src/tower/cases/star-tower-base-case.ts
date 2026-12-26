@@ -1,12 +1,6 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  StarTowerRoomCaseSchema,
-  type StarTowerRoomCase,
-} from '@nebula/proto/gen/PublicStarTower_pb';
-import type {
-  StarTowerInteractReq,
-  StarTowerInteractResp,
-} from '@nebula/proto/gen/StarTowerInteract_pb';
+import { StarTowerRoomCaseSchema, type StarTowerRoomCase } from '@nebula/proto/gen/PublicStarTower_pb';
+import type { StarTowerInteractReq, StarTowerInteractResp } from '@nebula/proto/gen/StarTowerInteract_pb';
 import type { StarTowerGame } from '../star-tower-game';
 import type { StarTowerModifiers } from '../star-tower-modifiers';
 import type { StarTowerBaseRoom } from '../room/star-tower-base-room';

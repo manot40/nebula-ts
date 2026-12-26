@@ -395,10 +395,7 @@ export class StarTowerGame {
         cases.push(new StarTowerStrengthenMachineCase());
       }
     } else if (this.room instanceof StarTowerBattleRoom) {
-      if (
-        this.room.getType() === RoomType.BattleRoom &&
-        randomChance(this.modifiers.battleNpcEventChance)
-      ) {
+      if (this.room.getType() === RoomType.BattleRoom && randomChance(this.modifiers.battleNpcEventChance)) {
         const evt = this.room.createNpcEvent();
         if (evt) cases.push(evt);
       } else {
@@ -498,10 +495,7 @@ export class StarTowerGame {
   }
 
   createExit(outCases?: StarTowerRoomCase[]): StarTowerBaseCase | null {
-    return this.room.addCase(
-      new StarTowerDoorCase(this.floorCount + 1, this.getNextStageData()),
-      outCases
-    );
+    return this.room.addCase(new StarTowerDoorCase(this.floorCount + 1, this.getNextStageData()), outCases);
   }
 
   handleInteract(req: StarTowerInteractReq): StarTowerInteractResp {

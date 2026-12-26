@@ -2,10 +2,7 @@ import { create, type DescMessage, type MessageShape } from '@bufbuild/protobuf'
 import type { GameData, GameDoc, TraceHuntControlDef, TraceHuntSelfHuntExtraCostDef } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
 import { TraceHuntItemSchema, UseBuildSchema } from '@nebula/proto/gen/Public_pb';
-import {
-  TraceHuntInfoSchema,
-  type TraceHuntInfo,
-} from '@nebula/proto/gen/TraceHuntInfoOuterClass_pb';
+import { TraceHuntInfoSchema, type TraceHuntInfo } from '@nebula/proto/gen/TraceHuntInfoOuterClass_pb';
 import {
   TRACE_HUNT_MAX_DAILY_PERMITS,
   TRACE_HUNT_MAX_DAILY_REQUESTS,

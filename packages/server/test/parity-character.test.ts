@@ -196,4 +196,25 @@ describeIfData('CharacterParityTest (Tier 1)', () => {
     expect(status2(10303)).toBe(2);
     expect(status2(10304)).toBe(2);
   });
+
+  test('plotRewardReceive_unknownAndValidPlot', async () => {
+    const client = await PacketTestHarness.createClient();
+    const missing = await client.send(
+      NetMsgId.plot_reward_receive_req,
+      UI32Schema,
+      create(UI32Schema, { Value: 999999 })
+    );
+    expect(missing.msgId).toBe(NetMsgId.plot_reward_receive_succeed_ack);
+
+    const plot = [...client.runtime.gameData.plotDataTable.values()].find((p) =>
+      client.player.characters.hasCharacter(p.Char)
+    )!;
+    expect(plot).toBeDefined();
+    const resp = await client.send(
+      NetMsgId.plot_reward_receive_req,
+      UI32Schema,
+      create(UI32Schema, { Value: plot.Id })
+    );
+    expect(resp.msgId).toBe(NetMsgId.plot_reward_receive_succeed_ack);
+  });
 });

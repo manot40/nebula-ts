@@ -14,10 +14,7 @@ import {
   StarTowerBookPotentialSchema,
 } from '@nebula/proto/gen/PublicStarTower_pb';
 import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
-import {
-  StarTowerApplyReqSchema,
-  StarTowerApplyRespSchema,
-} from '@nebula/proto/gen/StarTowerApply_pb';
+import { StarTowerApplyReqSchema, StarTowerApplyRespSchema } from '@nebula/proto/gen/StarTowerApply_pb';
 import { StarTowerBookPotentialGetRespSchema } from '@nebula/proto/gen/StarTowerBookCharPotentialGet_pb';
 import { StarTowerBookEventRewardReceiveRespSchema } from '@nebula/proto/gen/StarTowerBookEventRewardReceive_pb';
 import { StarTowerBookPotentialBriefListRespSchema } from '@nebula/proto/gen/StarTowerBookPotentialBriefListGet_pb';
@@ -282,7 +279,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const player = session!.player as Player;
       const charId = fromBinary(UI32Schema, message).Value;
-      let change = null;
+      let change;
       if (charId > 0) {
         const ch = player.characters.getCharacterById(charId);
         if (!ch) return encodeMsg(NetMsgId.star_tower_book_potential_reward_receive_failed_ack);

@@ -83,10 +83,7 @@ export class StarTowerManager {
       addItem: (id, count, change) => host.addItem(id, count, change),
       removeItem: (id, count, change) => host.removeItem(id, count, change),
       saveProgressField: (path, value) => {
-        host.progress.setExtraField(
-          'towerVitaData',
-          this.vitaData.toDocument()
-        );
+        host.progress.setExtraField('towerVitaData', this.vitaData.toDocument());
         host.queueWrite(() => host.gameStore.updateFields('progress', host.uid, { [path]: value }));
       },
     });
@@ -166,9 +163,7 @@ export class StarTowerManager {
   // Growth nodes
   hasGrowthNode(idOrDef: number | StarTowerGrowthNodeDef): boolean {
     const data =
-      typeof idOrDef === 'number'
-        ? this.host.gameData.starTowerGrowthNodeDataTable.get(idOrDef)
-        : idOrDef;
+      typeof idOrDef === 'number' ? this.host.gameData.starTowerGrowthNodeDataTable.get(idOrDef) : idOrDef;
     if (!data) return false;
     const growth = this.host.progress.starTowerGrowth;
     const idx = data.Group - 1;
@@ -240,18 +235,8 @@ export class StarTowerManager {
 
     const rank = build.getRank();
     if (rank) {
-      this.host.triggerAchievement(
-        AchievementCondition.TowerBuildSpecificScoreWithTotal,
-        1,
-        rank.Rarity,
-        0
-      );
-      this.host.triggerQuestOnly(
-        QuestCondition.TowerBuildSpecificScoreWithTotal,
-        1,
-        rank.Level,
-        0
-      );
+      this.host.triggerAchievement(AchievementCondition.TowerBuildSpecificScoreWithTotal, 1, rank.Rarity, 0);
+      this.host.triggerQuestOnly(QuestCondition.TowerBuildSpecificScoreWithTotal, 1, rank.Level, 0);
     }
   }
 

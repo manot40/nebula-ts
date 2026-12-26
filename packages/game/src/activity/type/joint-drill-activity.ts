@@ -15,12 +15,7 @@ import {
   type JointDrillTeam,
 } from '@nebula/proto/gen/PublicJointDrill_pb';
 import { ActivityQuestSchema } from '@nebula/proto/gen/Public_pb';
-import {
-  JOINT_DRILL_TICKET_ID,
-  ItemParamMap,
-  UNLIMITED_STOCK,
-  getCurrentServerTime,
-} from '@nebula/shared';
+import { JOINT_DRILL_TICKET_ID, ItemParamMap, UNLIMITED_STOCK, getCurrentServerTime } from '@nebula/shared';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { JointDrillBuild, type StarTowerBuildSnapshot } from '../../jointdrill/joint-drill-build';
@@ -676,7 +671,9 @@ export class JointDrillActivity extends GameActivity {
                 ? [...this.bossHps.entries()].map(([Id, Hp]) => create(JointDrillBossHpSchema, { Id, Hp }))
                 : [],
               BossHpMaxes: this.bossHpMaxes
-                ? [...this.bossHpMaxes.entries()].map(([Id, Hp]) => create(JointDrillBossHpSchema, { Id, Hp }))
+                ? [...this.bossHpMaxes.entries()].map(([Id, Hp]) =>
+                    create(JointDrillBossHpSchema, { Id, Hp })
+                  )
                 : [],
               ...(this.record ? { Record: this.record } : {}),
             }),
