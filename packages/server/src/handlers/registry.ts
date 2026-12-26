@@ -9,11 +9,13 @@ import { registerCharacterHandlers } from './character';
 import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
 import { createIkeHandler } from './ike';
+import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
 import { registerMailHandlers } from './mail';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
+import { registerStoryHandlers } from './story';
 import { registerTutorialHandlers } from './tutorial';
 import type { NetHandler } from './types';
 
@@ -57,6 +59,12 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   registerMailHandlers(handlers);
   registerAchievementHandlers(handlers);
   registerQuestHandlers(handlers);
+  registerStoryHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+  });
+  registerInstanceHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+  });
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });

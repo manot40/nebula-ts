@@ -71,9 +71,11 @@ import { AchievementManager } from '../achievement/achievement-manager';
 import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
 import { FormationManager } from '../formation/formation-manager';
+import { InstanceManager } from '../instance/instance-manager';
 import { Inventory } from '../inventory/inventory';
 import { Mailbox } from '../mail/mailbox';
 import { QuestManager } from '../quest/quest-manager';
+import { StoryManager } from '../story/story-manager';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from './player-manager';
 import { PlayerProgress } from './player-progress';
@@ -186,6 +188,8 @@ export class Player {
   readonly mailbox: Mailbox;
   readonly achievementManager: AchievementManager;
   readonly questManager: QuestManager;
+  readonly storyManager: StoryManager;
+  readonly instanceManager: InstanceManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -286,6 +290,31 @@ export class Player {
       addItems: (items, changes) => this.inventory.addItems(items, changes),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
       getTowerNpcLevel: (npcId) => this.progress.getTowerNpcLevel(npcId),
+      hasCompletedStory: (storyId) => this.storyManager.completedStories.has(storyId),
+    });
+    this.storyManager = new StoryManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      unlockAllStoryCGs: deps.config.serverOptions.unlockAllStoryCGs,
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
+      addItems: (items, changes) => this.inventory.addItems(items, changes),
+      trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
+    });
+    this.instanceManager = new InstanceManager({
+      gameData: deps.gameData,
+      unlockInstances: deps.config.serverOptions.unlockInstances,
+      getEnergy: () => this.getEnergy(),
+      consumeEnergy: (amount, change) => this.consumeEnergy(amount, change),
+      addItem: (itemId, count, change) => this.inventory.addItem(itemId, count, change),
+      addItems: (items, change) => this.inventory.addItems(items, change),
+      removeItem: (itemId, count, change) => this.inventory.removeItem(itemId, count, change),
+      getResourceCount: (itemId) => this.inventory.getResourceCount(itemId),
+      saveInstanceLog: (log, logName, id, star) => this.progress.saveInstanceLog(log, logName, id, star),
+      trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+      getWeekBossLog: () => this.progress.weekBossLog,
     });
   }
 
@@ -317,6 +346,7 @@ export class Player {
     p.progress.save();
     p.mailbox.save();
     p.achievementManager.save();
+    p.storyManager.save();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -502,19 +532,21 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc] = await Promise.all([
+    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc] = await Promise.all([
       this.deps.gameStore.findOne('inventory', { _id: this.uid }),
       this.deps.gameStore.findOne('formations', { _id: this.uid }),
       this.deps.gameStore.findOne('progress', { _id: this.uid }),
       this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
       this.deps.gameStore.findOne('achievements', { _id: this.uid }),
       this.deps.gameStore.findOne('quests', { _id: this.uid }),
+      this.deps.gameStore.findOne('story', { _id: this.uid }),
     ]);
 
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
     this.progress.loadFromDocument(progDoc);
     this.mailbox.loadFromDocument(mailDoc);
+    this.storyManager.loadFromDocument(storyDoc);
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
 
@@ -1311,7 +1343,7 @@ export class Player {
         Info: [...this.formations.formations.values()].map((f) => f.toProto()),
       }),
       State: create(StateInfoSchema, {
-        StorySet: false,
+        StorySet: this.storyManager.hasNew(),
         Friend: false,
         Mail: { New: this.mailbox.hasNewMail() },
         BattlePass: {},
@@ -1335,7 +1367,7 @@ export class Player {
       Handbook: [
         this.characters.getCharacterHandbook(),
         this.characters.getDiscHandbook(),
-        create(HandbookInfoSchema, { Type: 3, Data: new Uint8Array(0) }),
+        this.storyManager.getCgHandbook(),
       ],
       Phone: { NewMessage: this.characters.getNewPhoneMessageCount() },
       Agent: { Infos: [] },
@@ -1346,6 +1378,7 @@ export class Player {
 
     this.progress.encodePlayerInfo(proto);
     this.questManager.encodePlayerInfo(proto);
+    this.storyManager.encodePlayerInfo(proto);
     return proto;
   }
 }
