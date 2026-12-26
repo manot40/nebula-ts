@@ -196,7 +196,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
         NetMsgId.vampire_talent_detail_succeed_ack,
         VampireTalentDetailRespSchema,
         create(VampireTalentDetailRespSchema, {
-          Nodes: manager.talents.toBigEndianByteArray(),
+          Nodes: manager.talents.toByteArray(),
           ActiveCount: manager.progress.fateCards.size,
         })
       );

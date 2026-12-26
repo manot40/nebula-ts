@@ -329,6 +329,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
   handlers.set(NetMsgId.activity_penguin_card_level_settle_req, {
     handle(session, message) {
       const req = fromBinary(ActivityPenguinCardSettleReqSchema, message);
+      // Intentional fix over Java HandlerActivityPenguinCardSettleReq: null-guard activity and call activity.save() (not player.save()).
       const activity = getPlayer(session).activityManager.getActivity(PenguinCardActivity, 800001);
       if (activity) {
         activity.completedLevels.set(req.LevelId, { score: req.Score, stars: req.Star });

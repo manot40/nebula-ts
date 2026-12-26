@@ -137,7 +137,7 @@ export class VampireSurvivorManager {
       NetMsgId.vampire_survivor_talent_node_notify,
       VampireTalentDetailRespSchema,
       create(VampireTalentDetailRespSchema, {
-        Nodes: this.talents.toBigEndianByteArray(),
+        Nodes: this.talents.toByteArray(),
         ActiveCount: this.progress.fateCards.size,
         ObtainCount: newCards.length,
       })

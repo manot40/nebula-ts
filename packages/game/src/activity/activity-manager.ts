@@ -131,7 +131,9 @@ export class ActivityManager {
   private createActivity(id: number): GameActivity | null {
     const data = this.host.gameData.activityDataTable.get(id);
     if (!data) return null;
-    return this.createActivityFromData(data);
+    const activity = this.createActivityFromData(data);
+    activity?.onCreate();
+    return activity;
   }
 
   private createActivityFromData(data: ActivityDef): GameActivity | null {

@@ -29,6 +29,8 @@ export abstract class GameActivity {
     this.manager.saveActivity(this);
   }
 
+  onCreate(): void {}
+
   onLogin(): void {}
 
   trigger(_condition: number, _progress: number, _param1: number, _param2: number): void {}

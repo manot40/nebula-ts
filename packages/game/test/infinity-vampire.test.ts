@@ -180,14 +180,104 @@ describe('InfinityTowerManager & VampireSurvivorManager', () => {
     expect(progress.fateCards.size).toBeGreaterThan(0);
     expect(vampireQuestUpdates.length).toBe(1);
 
-    // Talents: find root talent (no prev)
-    const rootTalent = [...gameData.vampireTalentDataTable].find((t) => t.Prev.length === 0 && t.Point <= 5);
-    if (rootTalent) {
-      expect(vampire.unlockTalent(rootTalent.Id)).toBe(true);
-      expect(vampire.unlockTalent(rootTalent.Id)).toBe(false);
-      expect(vampire.getUsedTalentPoints()).toBe(rootTalent.Point);
-      vampire.resetTalents();
-      expect(vampire.getUsedTalentPoints()).toBe(0);
+    // Talents: remove dead <= 5 filter (all VampireTalent rows cost >= 10)
+    const rootTalent = [...gameData.vampireTalentDataTable].find((t) => t.Prev.length === 0);
+    expect(rootTalent).toBeDefined();
+    const childTalent = [...gameData.vampireTalentDataTable].find((t) => t.Prev.includes(rootTalent!.Id));
+    const neededPoints = rootTalent!.Point + (childTalent?.Point ?? 0);
+    const neededCards = Math.ceil(neededPoints / 5);
+    for (let i = 0; i < neededCards; i++) progress.fateCards.add(800000 + i);
+
+    if (childTalent) {
+      expect(vampire.unlockTalent(childTalent.Id)).toBe(false);
     }
+    expect(vampire.unlockTalent(rootTalent!.Id)).toBe(true);
+    expect(vampire.unlockTalent(rootTalent!.Id)).toBe(false);
+    expect(vampire.getUsedTalentPoints()).toBe(rootTalent!.Point);
+    if (childTalent) {
+      expect(vampire.unlockTalent(childTalent.Id)).toBe(true);
+      expect(vampire.getUsedTalentPoints()).toBe(rootTalent!.Point + childTalent.Point);
+    }
+    vampire.resetTalents();
+    expect(vampire.getUsedTalentPoints()).toBe(0);
+  });
+
+  test('vampire apply rejections, defeat settle, keep-best log and node notify byte order', async () => {
+    const gameData = await testGameData();
+    const { vampire, progress } = makeHarness(gameData);
+    const notified: Array<{ msgId: number; nodes: Uint8Array }> = [];
+    let level = 1;
+    const notifiedVampire = new VampireSurvivorManager({
+      uid: 1001,
+      gameData,
+      progress,
+      getLevel: () => level,
+      hasBuild: (id) => id === 101n || id === 102n,
+      queueWrite: (fn) => {
+        void fn();
+      },
+      updateFields: () => Promise.resolve(),
+      addToSet: () => Promise.resolve(),
+      addNextPackage: (msgId, _schema, message) => {
+        const msg = message as { Nodes?: Uint8Array };
+        if (msg.Nodes) notified.push({ msgId, nodes: msg.Nodes });
+      },
+      trigger: () => {},
+      updateVampireQuests: () => {},
+    });
+
+    const highLv = [...gameData.vampireSurvivorDataTable].find((d) => d.NeedWorldClass > 1);
+    if (highLv) {
+      expect(
+        notifiedVampire.apply(
+          highLv.Id,
+          Array.from({ length: highLv.Mode }, () => create(UseBuildSchema, { BuildId: 101n }))
+        )
+      ).toBeNull();
+    }
+
+    const vs = [...gameData.vampireSurvivorDataTable].find(
+      (d) => d.Mode === 1 && d.FateCardBundle.length > 0
+    );
+    expect(vs).toBeDefined();
+    level = vs!.NeedWorldClass;
+    // Mode mismatch rejected
+    expect(notifiedVampire.apply(vs!.Id, [])).toBeNull();
+    expect(
+      notifiedVampire.apply(vs!.Id, [
+        create(UseBuildSchema, { BuildId: 101n }),
+        create(UseBuildSchema, { BuildId: 102n }),
+      ])
+    ).toBeNull();
+
+    // Seed and unlock root talent so notify carries non-zero Nodes
+    const rootTalent = [...gameData.vampireTalentDataTable].find((t) => t.Prev.length === 0);
+    expect(rootTalent).toBeDefined();
+    for (let i = 0; i < Math.ceil(rootTalent!.Point / 5); i++) progress.fateCards.add(850000 + i);
+    expect(notifiedVampire.unlockTalent(rootTalent!.Id)).toBe(true);
+
+    // Defeat saves new fateCards, emits notify with toByteArray(), does not mark log passed
+    const g1 = notifiedVampire.apply(vs!.Id, [create(UseBuildSchema, { BuildId: 101n })])!;
+    g1.selectReward(0, false);
+    const cardsBefore = progress.fateCards.size;
+    notifiedVampire.settle(false, 500);
+    expect(progress.fateCards.size).toBeGreaterThan(cardsBefore);
+    expect(progress.vampireLog.get(vs!.Id)?.passed ?? false).toBe(false);
+    expect(notified.length).toBeGreaterThan(0);
+    expect(notified[notified.length - 1]!.nodes).toEqual(notifiedVampire.talents.toByteArray());
+
+    // Keep-best / overwrite rule on victory
+    expect(vampire.apply(vs!.Id, [create(UseBuildSchema, { BuildId: 101n })])).not.toBeNull();
+    vampire.settle(true, 1000);
+    expect(progress.vampireLog.get(vs!.Id)?.passed).toBe(true);
+    expect(progress.vampireLog.get(vs!.Id)?.score).toBe(1000);
+
+    expect(vampire.apply(vs!.Id, [create(UseBuildSchema, { BuildId: 101n })])).not.toBeNull();
+    vampire.settle(true, 400);
+    expect(progress.vampireLog.get(vs!.Id)?.score).toBe(1000);
+
+    expect(vampire.apply(vs!.Id, [create(UseBuildSchema, { BuildId: 101n })])).not.toBeNull();
+    vampire.settle(true, 1500);
+    expect(progress.vampireLog.get(vs!.Id)?.score).toBe(1500);
   });
 });

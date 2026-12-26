@@ -74,9 +74,12 @@ export class JointDrillActivity extends GameActivity {
 
   constructor(manager: ActivityManager, data: ActivityDef) {
     super(manager, data);
-    const tickets = manager.host.getResourceCount(JOINT_DRILL_TICKET_ID);
+  }
+
+  override onCreate(): void {
+    const tickets = this.manager.host.getResourceCount(JOINT_DRILL_TICKET_ID);
     if (tickets < 3) {
-      manager.host.addItem(JOINT_DRILL_TICKET_ID, 3 - tickets);
+      this.manager.host.addItem(JOINT_DRILL_TICKET_ID, 3 - tickets);
     }
   }
 

@@ -189,7 +189,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   httpLog.info(`Http Server started on ${server.port}`);
 
   if (serverTypeRunsGame(serverType)) {
-    log.info('Nebula PS is free server software.');
+    log.info('Nebula is a free server software.');
   }
 
   let shuttingDown = false;
