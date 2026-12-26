@@ -914,9 +914,9 @@ export class Player {
     this.loaded = true;
   }
 
-  onLogin(): void {
+  async onLogin(): Promise<void> {
     this.checkResetDailies();
-    void this.activityManager.onLogin();
+    await this.activityManager.onLogin();
     this.onLoginHook?.();
     this.checkBrokenHonor();
     this.lastLogin = Date.now();
@@ -1693,7 +1693,7 @@ export class Player {
         StarTower: {},
         ScoreBoss: {},
         CharAffinityRewards: [],
-        TraceHunt: { BossRewardCanReceive: false },
+        TraceHunt: { BossRewardCanReceive: this.traceHuntManager.isHuntComplete() },
         DormStateFlag: this.dormManager.getState(),
         Soldier: this.soldierManager.getStateProto(),
         StarTowerBook: { CharIds: bookCharIds },

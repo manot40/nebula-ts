@@ -124,6 +124,7 @@ export class StarTowerBuild implements StarTowerBuildSnapshot {
     const hasSecondary = Array.isArray(doc.secondarySkills);
     build.secondarySkillsSet = toNumberSet(doc.secondarySkills);
     if (!hasSecondary) {
+      build.refreshSecondarySkills();
       build.calculateScore();
       build.save();
     }

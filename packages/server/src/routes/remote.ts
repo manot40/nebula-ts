@@ -21,9 +21,13 @@ export async function handleRemoteCommand(request: Request, ctx: HttpContext): P
     return new Response('{"Code":400,"Msg":"Invalid request"}', { status: 400 });
   }
 
+  if (token.length === 0) {
+    return new Response('{"Code":403,"Msg":"Invalid token"}', { status: 403 });
+  }
+
   const log = ctx.log.child('Remote');
   const adminKey = ctx.config.remoteCommand.serverAdminKey;
-  if (tokensEqual(token, adminKey)) {
+  if (adminKey.length > 0 && tokensEqual(token, adminKey)) {
     const commandResult = await ctx.commandManager.invoke(null, command);
     log.warn(`\u001b[38;2;252;186;3mRemote Server (Using Admin Key) sent command: /${command}\u001b[0m`);
     return new Response(JSON.stringify({ Code: 200, Data: {}, Msg: commandResult.message }), {
@@ -37,10 +41,17 @@ export async function handleRemoteCommand(request: Request, ctx: HttpContext): P
     .findOne({ remoteToken: token }, { projection: { _id: 1, remoteToken: 1 } });
 
   if (player !== null) {
+    if (command.includes('@')) {
+      return new Response('{"Code":403,"Msg":"Cross-player targeting is not allowed"}', { status: 403 });
+    }
     const uid = decodeInt32(player._id);
+    const sender = ctx.playerModule ? await ctx.playerModule.getPlayer(uid) : null;
+    if (ctx.playerModule && sender === null) {
+      return new Response('{"Code":403,"Msg":"Invalid token"}', { status: 403 });
+    }
     const finalCommand = `${command} @${uid}`;
     log.info(`Remote Player Request [${uid}]: ${finalCommand}`);
-    const commandResult = await ctx.commandManager.invoke(null, finalCommand);
+    const commandResult = await ctx.commandManager.invoke(sender, finalCommand);
     return new Response(JSON.stringify({ Code: 200, Data: {}, Msg: commandResult.message }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

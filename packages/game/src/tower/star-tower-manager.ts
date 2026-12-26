@@ -608,7 +608,8 @@ export class StarTowerManager {
 
   // Persistence helpers
   saveBuildDoc(build: StarTowerBuild): void {
-    this.host.queueWrite(() => this.host.gameStore.replaceOne('builds', build.uid, build.toDocument()));
+    const doc = build.toDocument();
+    this.host.queueWrite(() => this.host.gameStore.replaceOne('builds', build.uid, doc));
   }
 
   updateBuildFields(uid: bigint, fields: GameDoc): void {

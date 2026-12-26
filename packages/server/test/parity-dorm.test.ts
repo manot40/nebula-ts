@@ -260,5 +260,8 @@ describe('DormParityTest', () => {
     // Visit stat recorded once per day
     expect(friend.player.dormManager.visitTotalNum).toBe(1);
     expect(friend.player.dormManager.dayVisitNum).toBe(1);
+    // Visit must be flushed to friend's persisted dorm document even without friend's afterResponse()
+    const savedFriendDorm = await rt.gameStore.findOne('dorm', { _id: friend.player.uid });
+    expect(savedFriendDorm?.visitTotalNum).toBe(1);
   });
 });

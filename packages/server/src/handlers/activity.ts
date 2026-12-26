@@ -16,7 +16,7 @@ import {
   type Player,
 } from '@nebula/game';
 import type { GameData } from '@nebula/model';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { ActivityArchiveStoryApplyReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryApply_pb';
 import { ActivityArchiveStoryChapterPassReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryChapterPass_pb';
 import { ActivityArchiveStorySettleReqSchema } from '@nebula/proto/gen/ActivityArchiveStorySettle_pb';
@@ -98,7 +98,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         req.StoryId,
         req.Build
       );
-      return encodeMsg(
+      return session!.encodeMsg(
         ok
           ? NetMsgId.activity_archive_story_apply_succeed_ack
           : NetMsgId.activity_archive_story_apply_failed_ack
@@ -110,9 +110,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(ActivityArchiveStoryChapterPassReqSchema, message);
       if ((session!.player as Player).storyManager.resolveArchiveChapterId(req.ChapterId) === 0) {
-        return encodeMsg(NetMsgId.activity_archive_story_chapter_pass_failed_ack);
+        return session!.encodeMsg(NetMsgId.activity_archive_story_chapter_pass_failed_ack);
       }
-      return encodeMsg(NetMsgId.activity_archive_story_chapter_pass_succeed_ack);
+      return session!.encodeMsg(NetMsgId.activity_archive_story_chapter_pass_succeed_ack);
     },
   });
 
@@ -120,7 +120,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const proto = (session!.player as Player).storyManager.getArchiveChapterProto(req.Value);
-      if (!proto) return encodeMsg(NetMsgId.activity_archive_story_info_failed_ack);
+      if (!proto) return session!.encodeMsg(NetMsgId.activity_archive_story_info_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_archive_story_info_succeed_ack,
         ActivityStoryChapterSchema,
@@ -134,7 +134,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const player = session!.player as Player;
       const req = fromBinary(ActivityArchiveStorySettleReqSchema, message);
       const change = player.storyManager.settleArchiveStory(req.ActivityId, req.List, req.Evidences);
-      if (!change) return encodeMsg(NetMsgId.activity_archive_story_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_archive_story_settle_failed_ack);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(
         NetMsgId.activity_archive_story_settle_succeed_ack,
@@ -163,7 +163,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         GingerbreadActivity,
         req.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_info_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_ginger_bread_info_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_ginger_bread_info_succeed_ack,
         ActivityGingerBreadInfoRespSchema,
@@ -179,9 +179,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         GingerbreadActivity,
         req.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_make_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_ginger_bread_make_failed_ack);
       const rsp = activity.make(req.Plate, req.Idx);
-      if (!rsp) return encodeMsg(NetMsgId.activity_ginger_bread_make_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_ginger_bread_make_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_ginger_bread_make_succeed_ack,
         ActivityGingerBreadMakeRespSchema,
@@ -197,9 +197,10 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         GingerbreadActivity,
         req.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_quest_reward_receive_failed_ack);
+      if (!activity)
+        return session!.encodeMsg(NetMsgId.activity_ginger_bread_quest_reward_receive_failed_ack);
       const rsp = activity.claimQuestReward(req.QuestId);
-      if (!rsp) return encodeMsg(NetMsgId.activity_ginger_bread_quest_reward_receive_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_ginger_bread_quest_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_ginger_bread_quest_reward_receive_succeed_ack,
         ActivityGingerBreadQuestRewardReceiveRespSchema,
@@ -215,9 +216,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         GingerbreadActivity,
         req.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_take_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_ginger_bread_take_failed_ack);
       const rsp = activity.take(req.Plate, req.PosIdx);
-      if (!rsp) return encodeMsg(NetMsgId.activity_ginger_bread_take_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_ginger_bread_take_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_ginger_bread_take_succeed_ack,
         ActivityGingerBreadTakeRespSchema,
@@ -234,7 +235,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         req.StoryId,
         req.Build
       );
-      return encodeMsg(
+      return session!.encodeMsg(
         ok
           ? NetMsgId.activity_history_story_apply_succeed_ack
           : NetMsgId.activity_history_story_apply_failed_ack
@@ -247,7 +248,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const player = session!.player as Player;
       const req = fromBinary(ActivityHistoryStorySettleReqSchema, message);
       const change = player.storyManager.settleArchiveStory(req.ActivityId, req.List, req.Evidences);
-      if (!change) return encodeMsg(NetMsgId.activity_history_story_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_history_story_settle_failed_ack);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(
         NetMsgId.activity_history_story_settle_succeed_ack,
@@ -265,9 +266,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         req.ActivityId
       );
       if (!activity || !activity.apply(req.LevelId, req.Build?.BuildId ?? 0n)) {
-        return encodeMsg(NetMsgId.activity_levels_apply_failed_ack);
+        return session!.encodeMsg(NetMsgId.activity_levels_apply_failed_ack);
       }
-      return encodeMsg(NetMsgId.activity_levels_apply_succeed_ack);
+      return session!.encodeMsg(NetMsgId.activity_levels_apply_succeed_ack);
     },
   });
 
@@ -276,10 +277,10 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const player = session!.player as Player;
       const req = fromBinary(ActivityLevelsSettleReqSchema, message);
       const activity = player.activityManager.getActivity(LevelsActivity, req.ActivityId);
-      if (!activity || !activity.level) return encodeMsg(NetMsgId.activity_levels_settle_failed_ack);
+      if (!activity || !activity.level) return session!.encodeMsg(NetMsgId.activity_levels_settle_failed_ack);
 
       const change = activity.settle(req.Star);
-      if (!change) return encodeMsg(NetMsgId.activity_levels_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_levels_settle_failed_ack);
       const settleData = change.extraData as InstanceSettleData;
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
@@ -306,10 +307,10 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const req = fromBinary(ActivityLevelsSweepReqSchema, message);
       const activity = player.activityManager.getActivity(LevelsActivity, req.ActivityId);
       const data = deps.gameData?.activityLevelsLevelDataTable.get(req.LevelId);
-      if (!activity || !data) return encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
+      if (!activity || !data) return session!.encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
 
       const change = activity.sweep(data, req.Times);
-      if (!change) return encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
       const list = Array.isArray(change.extraData) ? (change.extraData as ItemParamMap[]) : [];
@@ -336,7 +337,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         LoginRewardActivity,
         req.Value
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_login_reward_receive_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_login_reward_receive_failed_ack);
       const change = activity.claim();
       return session!.encodeMessage(
         NetMsgId.activity_login_reward_receive_succeed_ack,
@@ -350,7 +351,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const activity = (session!.player as Player).activityManager.getActivity(MallLoginActivity, req.Value);
-      if (!activity) return encodeMsg(NetMsgId.activity_malllogin_reward_receive_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_malllogin_reward_receive_failed_ack);
       const change = activity.claim();
       return session!.encodeMessage(
         NetMsgId.activity_malllogin_reward_receive_succeed_ack,
@@ -368,7 +369,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         activity.completedLevels.set(req.LevelId, { score: req.Score, stars: req.Star });
         activity.save();
       }
-      return encodeMsg(NetMsgId.activity_penguin_card_level_settle_succeed_ack);
+      return session!.encodeMsg(NetMsgId.activity_penguin_card_level_settle_succeed_ack);
     },
   });
 
@@ -376,9 +377,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(ActivityShopPurchaseReqSchema, message);
       const activity = (session!.player as Player).activityManager.getActivity(ShopActivity, req.ActivityId);
-      if (!activity) return encodeMsg(NetMsgId.activity_shop_purchase_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_shop_purchase_failed_ack);
       const change = activity.buy(req.ShopId, req.GoodsId, req.Number);
-      if (!change) return encodeMsg(NetMsgId.activity_shop_purchase_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_shop_purchase_failed_ack);
       const shop = change.extraData as ActivityShopInfo;
       return session!.encodeMessage(
         NetMsgId.activity_shop_purchase_succeed_ack,
@@ -397,9 +398,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const req = fromBinary(ActivityStoryApplyReqSchema, message);
       const activity = (session!.player as Player).activityManager.getActivity(StoryActivity, req.ActivityId);
       if (!activity || !activity.apply(req.StoryId, req.Build?.BuildId ?? 0n)) {
-        return encodeMsg(NetMsgId.activity_story_apply_failed_ack);
+        return session!.encodeMsg(NetMsgId.activity_story_apply_failed_ack);
       }
-      return encodeMsg(NetMsgId.activity_story_apply_succeed_ack);
+      return session!.encodeMsg(NetMsgId.activity_story_apply_succeed_ack);
     },
   });
 
@@ -408,7 +409,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const player = session!.player as Player;
       const req = fromBinary(ActivityStorySettleReqSchema, message);
       const activity = player.activityManager.getActivity(StoryActivity, req.ActivityId);
-      if (!activity) return encodeMsg(NetMsgId.activity_story_settle_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_story_settle_failed_ack);
       const change = activity.settle(req.List, req.Evidences);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(
@@ -423,14 +424,14 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const group = deps.gameData?.activityTaskGroupDataTable.get(req.Value);
-      if (!group) return encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
+      if (!group) return session!.encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
       const activity = (session!.player as Player).activityManager.getActivity(
         TaskActivity,
         group.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
       const change = activity.claimGroup(group.Id);
-      if (!change) return encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_task_group_reward_receive_succeed_ack,
         ChangeInfoSchema,
@@ -446,14 +447,14 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const group = deps.gameData?.activityTaskGroupDataTable.get(
         task ? task.ActivityTaskGroupId : req.GroupId
       );
-      if (!group) return encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
+      if (!group) return session!.encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
       const activity = (session!.player as Player).activityManager.getActivity(
         TaskActivity,
         group.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
       const change = activity.claimTasks(req.GroupId, req.TabType, req.QuestId);
-      if (!change) return encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_task_reward_receive_succeed_ack,
         ChangeInfoSchema,
@@ -463,8 +464,8 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
   });
 
   handlers.set(NetMsgId.activity_tower_defense_level_apply_req, {
-    handle() {
-      return encodeMsg(NetMsgId.activity_tower_defense_level_apply_succeed_ack);
+    handle(session) {
+      return session!.encodeMsg(NetMsgId.activity_tower_defense_level_apply_succeed_ack);
     },
   });
 
@@ -472,7 +473,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(ActivityTowerDefenseLevelSettleReqSchema, message);
       const activity = (session!.player as Player).activityManager.getFirstActivity(TowerDefenseActivity);
-      if (!activity) return encodeMsg(NetMsgId.activity_tower_defense_level_settle_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_tower_defense_level_settle_failed_ack);
       if (!activity.completedStages.has(req.LevelId)) {
         const change = activity.claimReward(req.LevelId);
         activity.completedStages.set(req.LevelId, req.Star);
@@ -483,7 +484,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
           change.toProto()
         );
       }
-      return encodeMsg(NetMsgId.activity_tower_defense_level_settle_succeed_ack);
+      return session!.encodeMsg(NetMsgId.activity_tower_defense_level_settle_succeed_ack);
     },
   });
 
@@ -495,9 +496,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         req.ActivityId
       );
       if (!activity || !req.Build || !activity.apply(req.Build, req.AffixIds)) {
-        return encodeMsg(NetMsgId.activity_trekker_versus_apply_failed_ack);
+        return session!.encodeMsg(NetMsgId.activity_trekker_versus_apply_failed_ack);
       }
-      return encodeMsg(NetMsgId.activity_trekker_versus_apply_succeed_ack);
+      return session!.encodeMsg(NetMsgId.activity_trekker_versus_apply_succeed_ack);
     },
   });
 
@@ -508,7 +509,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         TrekkerVersusActivity,
         req.Value
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_idle_refresh_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_trekker_versus_idle_refresh_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_trekker_versus_idle_refresh_succeed_ack,
         TrekkerVersusShowSchema,
@@ -524,9 +525,10 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         TrekkerVersusActivity,
         req.Value
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_idle_reward_receive_failed_ack);
+      if (!activity)
+        return session!.encodeMsg(NetMsgId.activity_trekker_versus_idle_reward_receive_failed_ack);
       const rsp = activity.claimIdleRewards();
-      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_idle_reward_receive_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_trekker_versus_idle_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_trekker_versus_idle_reward_receive_succeed_ack,
         ActivityTrekkerVersusIdleRewardReceiveRespSchema,
@@ -542,9 +544,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         TrekkerVersusActivity,
         req.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_rank_boost_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_trekker_versus_rank_boost_failed_ack);
       const rsp = activity.rankBoost(req.Items);
-      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_rank_boost_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_trekker_versus_rank_boost_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_trekker_versus_rank_boost_succeed_ack,
         ActivityTrekkerVersusRankBoostRespSchema,
@@ -557,9 +559,9 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const activity = (session!.player as Player).activityManager.getFirstActivity(TrekkerVersusActivity);
-      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_reward_receive_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_trekker_versus_reward_receive_failed_ack);
       const rsp = activity.claimQuestReward(req.Value);
-      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_reward_receive_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.activity_trekker_versus_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_trekker_versus_reward_receive_succeed_ack,
         ActivityTrekkerVersusRewardReceiveRespSchema,
@@ -575,9 +577,11 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         TrekkerVersusActivity,
         req.ActivityId
       );
-      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_schedule_reward_receive_failed_ack);
+      if (!activity)
+        return session!.encodeMsg(NetMsgId.activity_trekker_versus_schedule_reward_receive_failed_ack);
       const rsp = activity.claimScheduleReward(req.ScheduleType);
-      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_schedule_reward_receive_failed_ack);
+      if (!rsp)
+        return session!.encodeMsg(NetMsgId.activity_trekker_versus_schedule_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.activity_trekker_versus_schedule_reward_receive_succeed_ack,
         ActivityTrekkerVersusScheduleRewardReceiveRespSchema,
@@ -591,7 +595,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
       const player = session!.player as Player;
       const req = fromBinary(ActivityTrekkerVersusSettleReqSchema, message);
       const activity = player.activityManager.getActivity(TrekkerVersusActivity, req.ActivityId);
-      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_settle_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_trekker_versus_settle_failed_ack);
       activity.settle(req.Passed);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(
@@ -606,7 +610,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
     handle(session, message) {
       const req = fromBinary(ActivityTrialRewardReceiveReqSchema, message);
       const activity = (session!.player as Player).activityManager.getActivity(TrialActivity, req.ActivityId);
-      if (!activity) return encodeMsg(NetMsgId.activity_trial_reward_receive_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_trial_reward_receive_failed_ack);
       const change = activity.claimReward(req.GroupId);
       return session!.encodeMessage(
         NetMsgId.activity_trial_reward_receive_succeed_ack,

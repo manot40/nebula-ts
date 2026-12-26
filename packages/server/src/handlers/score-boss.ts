@@ -1,6 +1,6 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import type { Player, ScoreBossModule } from '@nebula/game';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { ChangeInfoSchema, ErrorSchema, ScoreBossLevelSchema } from '@nebula/proto/gen/Public_pb';
 import { ScoreBossApplyReqSchema } from '@nebula/proto/gen/ScoreBossApply_pb';
 import { ScoreBossInfoSchema } from '@nebula/proto/gen/ScoreBossInfoOuterClass_pb';
@@ -27,7 +27,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
           create(ErrorSchema, { Code: result.errorCode })
         );
       }
-      return encodeMsg(NetMsgId.score_boss_apply_succeed_ack);
+      return session!.encodeMsg(NetMsgId.score_boss_apply_succeed_ack);
     },
   });
 
@@ -103,7 +103,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
       const player = session!.player as Player;
       const req = fromBinary(ScoreBossSettleReqSchema, message);
       const ok = await player.scoreBossManager.settle(req.Star, req.Score, req.SkillScore);
-      if (!ok) return encodeMsg(NetMsgId.score_boss_settle_failed_ack);
+      if (!ok) return session!.encodeMsg(NetMsgId.score_boss_settle_failed_ack);
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(

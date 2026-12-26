@@ -1,6 +1,6 @@
 import { fromBinary } from '@bufbuild/protobuf';
 import type { Player } from '@nebula/game';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import {
   SoldierInfoSchema,
   SoldierSeasonInfoSchema,
@@ -23,7 +23,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(SoldierApplyReqSchema, message);
       const rsp = (session!.player as Player).soldierManager.apply(req.SeasonId, req.GradeChallengeId);
-      if (!rsp) return encodeMsg(NetMsgId.soldier_apply_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.soldier_apply_failed_ack);
       return session!.encodeMessage(NetMsgId.soldier_apply_succeed_ack, SoldierApplyRespSchema, rsp);
     },
   });
@@ -44,7 +44,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(StringSchema, message);
       const ok = (session!.player as Player).soldierManager.favoriteReport(req.Value);
-      return encodeMsg(
+      return session!.encodeMsg(
         ok
           ? NetMsgId.soldier_battle_report_favorite_succeed_ack
           : NetMsgId.soldier_battle_report_favorite_failed_ack
@@ -68,7 +68,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(StringSchema, message);
       const ok = (session!.player as Player).soldierManager.unfavoriteReport(req.Value);
-      return encodeMsg(
+      return session!.encodeMsg(
         ok
           ? NetMsgId.soldier_battle_report_unfavorite_succeed_ack
           : NetMsgId.soldier_battle_report_unfavorite_failed_ack
@@ -79,7 +79,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.soldier_give_up_req, {
     handle(session) {
       const rsp = (session!.player as Player).soldierManager.giveUp();
-      if (!rsp) return encodeMsg(NetMsgId.soldier_give_up_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.soldier_give_up_failed_ack);
       return session!.encodeMessage(NetMsgId.soldier_give_up_succeed_ack, SoldierSettleDataRespSchema, rsp);
     },
   });
@@ -87,7 +87,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.soldier_info_req, {
     handle(session) {
       const info = (session!.player as Player).soldierManager.getInfoProto();
-      if (!info) return encodeMsg(NetMsgId.soldier_info_failed_ack);
+      if (!info) return session!.encodeMsg(NetMsgId.soldier_info_failed_ack);
       return session!.encodeMessage(NetMsgId.soldier_info_succeed_ack, SoldierInfoSchema, info);
     },
   });
@@ -96,7 +96,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(SoldierInteractReqSchema, message);
       const rsp = (session!.player as Player).soldierManager.interact(req);
-      if (!rsp) return encodeMsg(NetMsgId.soldier_interact_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.soldier_interact_failed_ack);
       return session!.encodeMessage(NetMsgId.soldier_interact_succeed_ack, SoldierInteractRespSchema, rsp);
     },
   });
@@ -105,7 +105,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(SoldierLearnReqSchema, message);
       (session!.player as Player).soldierManager.learn(req.Season, req.GroupId, req.StepId);
-      return encodeMsg(NetMsgId.soldier_learn_succeed_ack);
+      return session!.encodeMsg(NetMsgId.soldier_learn_succeed_ack);
     },
   });
 
@@ -113,7 +113,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(SoldierPartnerTraceReqSchema, message);
       const ok = (session!.player as Player).soldierManager.setPartnerTrace(req.PartnerType, req.Trace);
-      return encodeMsg(
+      return session!.encodeMsg(
         ok ? NetMsgId.soldier_partner_trace_succeed_ack : NetMsgId.soldier_partner_trace_failed_ack
       );
     },
@@ -131,7 +131,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const seasonId = message.length > 0 ? fromBinary(UI32Schema, message).Value : 1;
       const rsp = (session!.player as Player).soldierManager.receiveSeasonReward(seasonId);
-      if (!rsp) return encodeMsg(NetMsgId.soldier_season_reward_receive_failed_ack);
+      if (!rsp) return session!.encodeMsg(NetMsgId.soldier_season_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.soldier_season_reward_receive_succeed_ack,
         SoldierSeasonRewardReceiveRespSchema,
@@ -143,7 +143,9 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.soldier_step_out_req, {
     handle(session) {
       const ok = (session!.player as Player).soldierManager.stepOut();
-      return encodeMsg(ok ? NetMsgId.soldier_step_out_succeed_ack : NetMsgId.soldier_step_out_failed_ack);
+      return session!.encodeMsg(
+        ok ? NetMsgId.soldier_step_out_succeed_ack : NetMsgId.soldier_step_out_failed_ack
+      );
     },
   });
 
@@ -163,7 +165,7 @@ export function registerSoldierHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const change = (session!.player as Player).soldierManager.unlockTechNode(req.Value);
-      if (!change) return encodeMsg(NetMsgId.soldier_technology_node_unlock_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.soldier_technology_node_unlock_failed_ack);
       return session!.encodeMessage(
         NetMsgId.soldier_technology_node_unlock_succeed_ack,
         ChangeInfoSchema,

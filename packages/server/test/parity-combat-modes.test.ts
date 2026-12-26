@@ -316,6 +316,11 @@ describe('CombatModesParityTest', () => {
     const player = client.player;
     const mgr = player.traceHuntManager;
     const npcBossId = 4007;
+    expect(player.toProto().State?.TraceHunt?.BossRewardCanReceive).toBe(mgr.isHuntComplete());
+    mgr.huntProgress = 10_000;
+    expect(mgr.isHuntComplete()).toBe(true);
+    expect(player.toProto().State?.TraceHunt?.BossRewardCanReceive).toBe(true);
+    mgr.huntProgress = 0;
 
     // Invalid boss fails
     const badBoss = await client.send(

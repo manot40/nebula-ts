@@ -504,6 +504,22 @@ describe('HTTP server + AgentZone integration', () => {
       expect(sameLen.status).toBe(403);
       expect(await sameLen.text()).toBe('{"Code":403,"Msg":"Invalid token"}');
 
+      const emptyToken = await call('');
+      expect(emptyToken.status).toBe(403);
+      expect(await emptyToken.text()).toBe('{"Code":403,"Msg":"Invalid token"}');
+
+      const crossTarget = await call('player-tok', 'give 1 @99999');
+      expect(crossTarget.status).toBe(403);
+
+      const prevAdminKey = config.remoteCommand.serverAdminKey;
+      config.remoteCommand.serverAdminKey = '';
+      try {
+        const emptyAdmin = await call('');
+        expect(emptyAdmin.status).toBe(403);
+      } finally {
+        config.remoteCommand.serverAdminKey = prevAdminKey;
+      }
+
       const playerOk = await call('player-tok', 'status');
       expect(playerOk.status).toBe(200);
       expect(await playerOk.json()).toEqual({ Code: 200, Data: {}, Msg: 'ran status @10042' });

@@ -434,6 +434,9 @@ describe('GM Command System', () => {
     expect(player.level).toBe(15);
     expect(player.exp).toBe(0);
     expect(player.nextPackages.some((p) => p.msgId === NetMsgId.world_class_number_notify)).toBe(true);
+    // Remote/console GM command must flush target writes immediately without requiring afterResponse()
+    const persistedPlayer = await env.gameStore.findOne('players', { _id: player.uid });
+    expect(persistedPlayer?.level).toBe(15);
 
     // /char
     const chDef = [...env.gameData.characterDataTable.values()].find(

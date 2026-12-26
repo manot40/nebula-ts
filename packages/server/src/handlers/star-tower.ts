@@ -1,7 +1,7 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import type { Player, StarTowerBuild, StarTowerGame, StarTowerPotentialPreset } from '@nebula/game';
 import type { GameData, StarTowerBookFateCardQuestDef } from '@nebula/model';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { PotentialPreselectionDeleteReqSchema } from '@nebula/proto/gen/PotentialPreselectionDelete_pb';
 import { PotentialPreselectionImportReqSchema } from '@nebula/proto/gen/PotentialPreselectionImport_pb';
 import { PotentialPreselectionListSchema } from '@nebula/proto/gen/PotentialPreselectionListOuterClass_pb';
@@ -107,11 +107,11 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const presets = new Set<StarTowerPotentialPreset>();
       for (const id of req.Ids) {
         const preset = mgr.getPresetById(id);
-        if (!preset) return encodeMsg(NetMsgId.potential_preselection_delete_failed_ack);
+        if (!preset) return session!.encodeMsg(NetMsgId.potential_preselection_delete_failed_ack);
         presets.add(preset);
       }
       for (const preset of presets) mgr.deletePreset(preset);
-      return encodeMsg(NetMsgId.potential_preselection_delete_succeed_ack);
+      return session!.encodeMsg(NetMsgId.potential_preselection_delete_succeed_ack);
     },
   });
 
@@ -120,7 +120,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const mgr = (session!.player as Player).starTowerManager;
       const req = fromBinary(PotentialPreselectionImportReqSchema, message);
       const preset = mgr.importPreset(req.Name, req.Preference, req.CharPotentials);
-      if (!preset) return encodeMsg(NetMsgId.potential_preselection_import_failed_ack);
+      if (!preset) return session!.encodeMsg(NetMsgId.potential_preselection_import_failed_ack);
       return session!.encodeMessage(
         NetMsgId.potential_preselection_import_succeed_ack,
         PotentialPreselectionSchema,
@@ -146,9 +146,9 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(PotentialPreselectionNameSetReqSchema, message);
       const preset = (session!.player as Player).starTowerManager.getPresetById(req.Id);
-      if (!preset) return encodeMsg(NetMsgId.potential_preselection_name_set_failed_ack);
+      if (!preset) return session!.encodeMsg(NetMsgId.potential_preselection_name_set_failed_ack);
       preset.setName(req.Name);
-      return encodeMsg(NetMsgId.potential_preselection_name_set_succeed_ack);
+      return session!.encodeMsg(NetMsgId.potential_preselection_name_set_succeed_ack);
     },
   });
 
@@ -160,17 +160,17 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const checkOut = new Set<StarTowerPotentialPreset>();
       for (const id of req.CheckInIds) {
         const preset = mgr.getPresetById(id);
-        if (!preset) return encodeMsg(NetMsgId.potential_preselection_preference_set_failed_ack);
+        if (!preset) return session!.encodeMsg(NetMsgId.potential_preselection_preference_set_failed_ack);
         checkIn.add(preset);
       }
       for (const id of req.CheckOutIds) {
         const preset = mgr.getPresetById(id);
-        if (!preset) return encodeMsg(NetMsgId.potential_preselection_preference_set_failed_ack);
+        if (!preset) return session!.encodeMsg(NetMsgId.potential_preselection_preference_set_failed_ack);
         checkOut.add(preset);
       }
       for (const preset of checkIn) preset.setPreference(true);
       for (const preset of checkOut) preset.setPreference(false);
-      return encodeMsg(NetMsgId.potential_preselection_preference_set_succeed_ack);
+      return session!.encodeMsg(NetMsgId.potential_preselection_preference_set_succeed_ack);
     },
   });
 
@@ -178,7 +178,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(PotentialPreselectionUpdateReqSchema, message);
       const preset = (session!.player as Player).starTowerManager.getPresetById(req.Id);
-      if (!preset) return encodeMsg(NetMsgId.potential_preselection_update_failed_ack);
+      if (!preset) return session!.encodeMsg(NetMsgId.potential_preselection_update_failed_ack);
       preset.updatePotentials(req.CharPotentials);
       preset.save();
       return session!.encodeMessage(
@@ -194,7 +194,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(StarTowerApplyReqSchema, message);
       const change = (session!.player as Player).starTowerManager.apply(req);
-      if (!change) return encodeMsg(NetMsgId.star_tower_apply_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_apply_failed_ack);
       const game = change.extraData as StarTowerGame;
       return session!.encodeMessage(
         NetMsgId.star_tower_apply_succeed_ack,
@@ -215,7 +215,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const player = session!.player as Player;
       const ch = player.characters.getCharacterById(req.Value);
       const def = deps.gameData?.charPotentialDataTable.get(req.Value);
-      if (!ch || !def) return encodeMsg(NetMsgId.star_tower_book_char_potential_get_failed_ack);
+      if (!ch || !def) return session!.encodeMsg(NetMsgId.star_tower_book_char_potential_get_failed_ack);
 
       const allIds = [
         ...def.MasterSpecificPotentialIds,
@@ -244,7 +244,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const change = (session!.player as Player).questManager.receiveStarTowerBookEventReward(req.Value);
-      if (!change) return encodeMsg(NetMsgId.star_tower_book_event_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_book_event_reward_receive_failed_ack);
       const received = Array.isArray(change.extraData) ? (change.extraData as number[]) : [];
       return session!.encodeMessage(
         NetMsgId.star_tower_book_event_reward_receive_succeed_ack,
@@ -282,12 +282,12 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       let change;
       if (charId > 0) {
         const ch = player.characters.getCharacterById(charId);
-        if (!ch) return encodeMsg(NetMsgId.star_tower_book_potential_reward_receive_failed_ack);
+        if (!ch) return session!.encodeMsg(NetMsgId.star_tower_book_potential_reward_receive_failed_ack);
         change = ch.claimPotentialBookRewards();
       } else {
         change = player.characters.claimAllPotentialBookRewards();
       }
-      if (!change) return encodeMsg(NetMsgId.star_tower_book_potential_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_book_potential_reward_receive_failed_ack);
       const received = Array.isArray(change.extraData) ? (change.extraData as number[]) : [];
       return session!.encodeMessage(
         NetMsgId.star_tower_book_potential_reward_receive_succeed_ack,
@@ -336,7 +336,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(StarTowerBuildDetailGetReqSchema, message);
       const build = (session!.player as Player).starTowerManager.getBuildById(req.BuildId);
-      if (!build) return encodeMsg(NetMsgId.star_tower_build_detail_get_failed_ack);
+      if (!build) return session!.encodeMsg(NetMsgId.star_tower_build_detail_get_failed_ack);
       return session!.encodeMessage(
         NetMsgId.star_tower_build_detail_get_succeed_ack,
         StarTowerBuildDetailGetRespSchema,
@@ -349,12 +349,12 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(StarTowerBuildDiscardReqSchema, message);
       const build = (session!.player as Player).starTowerManager.getBuildById(req.BuildId);
-      if (!build) return encodeMsg(NetMsgId.star_tower_build_discard_failed_ack);
+      if (!build) return session!.encodeMsg(NetMsgId.star_tower_build_discard_failed_ack);
       if (req.Discard && (build.lock || build.preference)) {
-        return encodeMsg(NetMsgId.star_tower_build_discard_failed_ack);
+        return session!.encodeMsg(NetMsgId.star_tower_build_discard_failed_ack);
       }
       build.setDiscard(req.Discard);
-      return encodeMsg(NetMsgId.star_tower_build_discard_succeed_ack);
+      return session!.encodeMsg(NetMsgId.star_tower_build_discard_succeed_ack);
     },
   });
 
@@ -362,7 +362,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(StarTowerBuildGeneratorReqSchema, message);
       const change = (session!.player as Player).starTowerManager.generateBuild(req);
-      if (!change) return encodeMsg(NetMsgId.star_tower_build_generator_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_build_generator_failed_ack);
       const build = change.extraData as StarTowerBuild;
       return session!.encodeMessage(
         NetMsgId.star_tower_build_generator_succeed_ack,
@@ -379,20 +379,20 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(StarTowerBuildLockUnlockReqSchema, message);
       const build = (session!.player as Player).starTowerManager.getBuildById(req.BuildId);
-      if (!build) return encodeMsg(NetMsgId.star_tower_build_lock_unlock_failed_ack);
+      if (!build) return session!.encodeMsg(NetMsgId.star_tower_build_lock_unlock_failed_ack);
       build.setLock(req.Lock);
-      return encodeMsg(NetMsgId.star_tower_build_lock_unlock_succeed_ack);
+      return session!.encodeMsg(NetMsgId.star_tower_build_lock_unlock_succeed_ack);
     },
   });
 
   handlers.set(NetMsgId.star_tower_build_name_set_req, {
     handle(session, message) {
       const req = fromBinary(StarTowerBuildNameSetReqSchema, message);
-      if (!req.Name) return encodeMsg(NetMsgId.star_tower_build_name_set_failed_ack);
+      if (!req.Name) return session!.encodeMsg(NetMsgId.star_tower_build_name_set_failed_ack);
       const build = (session!.player as Player).starTowerManager.getBuildById(req.BuildId);
-      if (!build) return encodeMsg(NetMsgId.star_tower_build_name_set_failed_ack);
+      if (!build) return session!.encodeMsg(NetMsgId.star_tower_build_name_set_failed_ack);
       build.setName(req.Name);
-      return encodeMsg(NetMsgId.star_tower_build_name_set_succeed_ack);
+      return session!.encodeMsg(NetMsgId.star_tower_build_name_set_succeed_ack);
     },
   });
 
@@ -403,7 +403,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
         req.BuildId,
         req.NoteChange
       );
-      if (!change) return encodeMsg(NetMsgId.star_tower_build_note_modify_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_build_note_modify_failed_ack);
       const build = change.extraData as StarTowerBuild;
       return session!.encodeMessage(
         NetMsgId.star_tower_build_note_modify_succeed_ack,
@@ -423,7 +423,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
         req.BuildId,
         req.PotentialChange
       );
-      if (!change) return encodeMsg(NetMsgId.star_tower_build_potential_modify_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_build_potential_modify_failed_ack);
       const build = change.extraData as StarTowerBuild;
       return session!.encodeMessage(
         NetMsgId.star_tower_build_potential_modify_succeed_ack,
@@ -442,7 +442,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const req = fromBinary(StarTowerBuildPreferenceSetReqSchema, message);
       for (const id of req.CheckInIds) mgr.getBuildById(id)?.setPreference(true);
       for (const id of req.CheckOutIds) mgr.getBuildById(id)?.setPreference(false);
-      return encodeMsg(NetMsgId.star_tower_build_preference_set_succeed_ack);
+      return session!.encodeMsg(NetMsgId.star_tower_build_preference_set_succeed_ack);
     },
   });
 
@@ -451,7 +451,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const player = session!.player as Player;
       const req = fromBinary(StarTowerBuildWhetherSaveReqSchema, message);
       const change = player.starTowerManager.saveBuild(req.Delete, req.BuildName, req.Lock);
-      if (!change) return encodeMsg(NetMsgId.star_tower_build_whether_save_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.star_tower_build_whether_save_failed_ack);
       return session!.encodeMessage(
         NetMsgId.star_tower_build_whether_save_succeed_ack,
         StarTowerBuildWhetherSaveRespSchema,
@@ -466,7 +466,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
   handlers.set(NetMsgId.star_tower_give_up_req, {
     handle(session) {
       const game = (session!.player as Player).starTowerManager.settleGame(false);
-      if (!game) return encodeMsg(NetMsgId.star_tower_give_up_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.star_tower_give_up_failed_ack);
       return session!.encodeMessage(
         NetMsgId.star_tower_give_up_succeed_ack,
         StarTowerGiveUpRespSchema,
@@ -485,7 +485,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
   handlers.set(NetMsgId.star_tower_info_req, {
     handle(session) {
       const game = (session!.player as Player).starTowerManager.game;
-      if (!game) return encodeMsg(NetMsgId.star_tower_info_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.star_tower_info_failed_ack);
       return session!.encodeMessage(
         NetMsgId.star_tower_info_succeed_ack,
         StarTowerInfoSchema,
@@ -497,7 +497,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
   handlers.set(NetMsgId.star_tower_interact_req, {
     handle(session, message) {
       const game = (session!.player as Player).starTowerManager.game;
-      if (!game) return encodeMsg(NetMsgId.star_tower_interact_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.star_tower_interact_failed_ack);
       const req = fromBinary(StarTowerInteractReqSchema, message);
       return session!.encodeMessage(
         NetMsgId.star_tower_interact_succeed_ack,
@@ -527,7 +527,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const player = session!.player as Player;
       const req = fromBinary(TowerBookFateCardRewardReqSchema, message);
       const table = deps.gameData?.starTowerBookFateCardQuestDataTable;
-      if (!table) return encodeMsg(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+      if (!table) return session!.encodeMsg(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
 
       const candidates: StarTowerBookFateCardQuestDef[] = [];
       if (req.QuestId > 0) {
@@ -553,7 +553,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       }
 
       if (newlyClaimed.length === 0) {
-        return encodeMsg(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+        return session!.encodeMsg(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
       }
 
       player.progress.addClaimedFateCardQuests(newlyClaimed);
@@ -597,7 +597,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const change = (session!.player as Player).starTowerManager.unlockGrowthNode(req.Value);
-      if (!change) return encodeMsg(NetMsgId.tower_growth_node_unlock_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.tower_growth_node_unlock_failed_ack);
       return session!.encodeMessage(
         NetMsgId.tower_growth_node_unlock_succeed_ack,
         ChangeInfoSchema,
@@ -611,7 +611,7 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
       const req = fromBinary(UI32Schema, message);
       const data = (session!.player as Player).starTowerManager.getVitaData();
       const change = data.buyEnergy(req.Value);
-      if (!change) return encodeMsg(NetMsgId.tower_vita_energy_buy_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.tower_vita_energy_buy_failed_ack);
       return session!.encodeMessage(
         NetMsgId.tower_vita_energy_buy_succeed_ack,
         TowerVitaEnergyBuyRespSchema,
@@ -640,10 +640,10 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
   handlers.set(NetMsgId.tower_vita_project_name_update_req, {
     handle(session, message) {
       const req = fromBinary(TowerVitaProjectNameUpdateRepSchema, message);
-      if (req.Id <= 0) return encodeMsg(NetMsgId.tower_vita_project_name_update_failed_ack);
+      if (req.Id <= 0) return session!.encodeMsg(NetMsgId.tower_vita_project_name_update_failed_ack);
       const project = (session!.player as Player).starTowerManager.renameVitaProject(req.Id, req.Name);
-      if (!project) return encodeMsg(NetMsgId.tower_vita_project_name_update_failed_ack);
-      return encodeMsg(NetMsgId.tower_vita_project_name_update_succeed_ack);
+      if (!project) return session!.encodeMsg(NetMsgId.tower_vita_project_name_update_failed_ack);
+      return session!.encodeMsg(NetMsgId.tower_vita_project_name_update_succeed_ack);
     },
   });
 
@@ -651,18 +651,18 @@ export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarT
     handle(session, message) {
       const req = fromBinary(TowerVitaProjectSetRepSchema, message);
       if (!(session!.player as Player).starTowerManager.selectVitaProject(req.Id)) {
-        return encodeMsg(NetMsgId.tower_vita_project_set_failed_ack);
+        return session!.encodeMsg(NetMsgId.tower_vita_project_set_failed_ack);
       }
-      return encodeMsg(NetMsgId.tower_vita_project_set_succeed_ack);
+      return session!.encodeMsg(NetMsgId.tower_vita_project_set_succeed_ack);
     },
   });
 
   handlers.set(NetMsgId.tower_vita_project_update_req, {
     handle(session, message) {
       const req = fromBinary(TowerVitaProjectUpdateRepSchema, message);
-      if (!req.Projects) return encodeMsg(NetMsgId.tower_vita_project_update_failed_ack);
+      if (!req.Projects) return session!.encodeMsg(NetMsgId.tower_vita_project_update_failed_ack);
       const project = (session!.player as Player).starTowerManager.updateVitaProject(req.Projects);
-      if (!project) return encodeMsg(NetMsgId.tower_vita_project_update_failed_ack);
+      if (!project) return session!.encodeMsg(NetMsgId.tower_vita_project_update_failed_ack);
       return session!.encodeMessage(
         NetMsgId.tower_vita_project_update_succeed_ack,
         TowerVitaProjectUpdateRepSchema,

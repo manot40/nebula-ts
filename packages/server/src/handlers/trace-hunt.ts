@@ -1,6 +1,6 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import type { Player, TraceHuntLog } from '@nebula/game';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { I32Schema } from '@nebula/proto/gen/Public_pb';
 import { TraceHuntApplyReqSchema } from '@nebula/proto/gen/TraceHuntApply_pb';
 import { TraceHuntBossRewardReceiveRespSchema } from '@nebula/proto/gen/TraceHuntBossRewardReceive_pb';
@@ -25,7 +25,9 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
         req.BossID,
         req.Build?.BuildId ?? 0n
       );
-      return encodeMsg(ok ? NetMsgId.trace_hunt_apply_succeed_ack : NetMsgId.trace_hunt_apply_failed_ack);
+      return session!.encodeMsg(
+        ok ? NetMsgId.trace_hunt_apply_succeed_ack : NetMsgId.trace_hunt_apply_failed_ack
+      );
     },
   });
 
@@ -33,7 +35,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
     handle(session) {
       const manager = (session!.player as Player).traceHuntManager;
       const change = manager.claimReward();
-      if (!change) return encodeMsg(NetMsgId.trace_hunt_boss_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_boss_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.trace_hunt_boss_reward_receive_succeed_ack,
         TraceHuntBossRewardReceiveRespSchema,
@@ -62,7 +64,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       const manager = player.traceHuntManager;
       const req = fromBinary(TraceHuntNpcSettleReqSchema, message);
       const change = manager.settleNpc(req.BossID, req.Difficulty, req.Score, req.Star);
-      if (!change) return encodeMsg(NetMsgId.trace_hunt_npc_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_npc_settle_failed_ack);
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(
@@ -93,7 +95,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       const manager = player.traceHuntManager;
       const req = fromBinary(TraceHuntSettleReqSchema, message);
       const change = manager.settle(req.Score, req.Star);
-      if (!change) return encodeMsg(NetMsgId.trace_hunt_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_settle_failed_ack);
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       const logs = Array.isArray(change.extraData) ? (change.extraData as TraceHuntLog[]) : [];
@@ -116,7 +118,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       const manager = (session!.player as Player).traceHuntManager;
       const req = fromBinary(TraceHuntSweepReqSchema, message);
       const change = manager.sweep(Number(req.OwnerUID), req.BossID, req.BossCreateTime, req.Difficulty);
-      if (!change) return encodeMsg(NetMsgId.trace_hunt_sweep_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_sweep_failed_ack);
       return session!.encodeMessage(
         NetMsgId.trace_hunt_sweep_succeed_ack,
         TraceHuntSweepRespSchema,
@@ -134,7 +136,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       const manager = (session!.player as Player).traceHuntManager;
       const req = fromBinary(I32Schema, message);
       const change = manager.trace(req.Value);
-      if (!change) return encodeMsg(NetMsgId.trace_hunt_trace_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_trace_failed_ack);
 
       const logs = Array.isArray(change.extraData) ? (change.extraData as TraceHuntLog[]) : [];
       return session!.encodeMessage(

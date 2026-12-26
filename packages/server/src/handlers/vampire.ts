@@ -1,6 +1,6 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import type { Player } from '@nebula/game';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { CardInfoSchema, ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import {
   VampireSurvivorApplyReqSchema,
@@ -33,7 +33,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(VampireSurvivorApplyReqSchema, message);
       const game = (session!.player as Player).vampireSurvivorManager.apply(req.Id, req.Builds);
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_apply_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_apply_failed_ack);
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_apply_succeed_ack,
         VampireSurvivorApplyRespSchema,
@@ -50,11 +50,11 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
       const player = session!.player as Player;
       const req = fromBinary(VampireSurvivorAreaChangeReqSchema, message);
       const game = player.vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_area_change_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_area_change_failed_ack);
 
       game.settleArea(req.Time, req.KillCount);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
-      return encodeMsg(NetMsgId.vampire_survivor_area_change_succeed_ack);
+      return session!.encodeMsg(NetMsgId.vampire_survivor_area_change_succeed_ack);
     },
   });
 
@@ -62,10 +62,10 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(VampireSurvivorRewardSelectReqSchema, message);
       const game = (session!.player as Player).vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
 
       const result = game.selectExtraReward(req.Index, req.ReRoll);
-      if (result < 0) return encodeMsg(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
+      if (result < 0) return session!.encodeMsg(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
 
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_extra_reward_select_succeed_ack,
@@ -87,7 +87,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.vampire_survivor_info_req, {
     handle(session) {
       const game = (session!.player as Player).vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_info_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_info_failed_ack);
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_info_succeed_ack,
         VampireSurvivorInfoRespSchema,
@@ -100,7 +100,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(VampireSurvivorQuestRewardReceiveReqSchema, message);
       const change = (session!.player as Player).questManager.claimVampireQuests(req.QuestType, req.QuestIds);
-      if (!change) return encodeMsg(NetMsgId.vampire_survivor_quest_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.vampire_survivor_quest_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_quest_reward_receive_succeed_ack,
         ChangeInfoSchema,
@@ -112,9 +112,9 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.vampire_survivor_restart_req, {
     handle(session) {
       const game = (session!.player as Player).vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_restart_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_restart_failed_ack);
       game.restart();
-      return encodeMsg(NetMsgId.vampire_survivor_restart_succeed_ack);
+      return session!.encodeMsg(NetMsgId.vampire_survivor_restart_succeed_ack);
     },
   });
 
@@ -122,7 +122,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(VampireSurvivorRewardChestReqSchema, message);
       const game = (session!.player as Player).vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_reward_chest_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_reward_chest_failed_ack);
 
       const chest = game.calcRewardChest(req.EventType, req.Number);
       return session!.encodeMessage(
@@ -139,10 +139,10 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(VampireSurvivorRewardSelectReqSchema, message);
       const game = (session!.player as Player).vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_reward_select_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_reward_select_failed_ack);
 
       const cardId = game.selectReward(req.Index, req.ReRoll);
-      if (cardId <= 0) return encodeMsg(NetMsgId.vampire_survivor_reward_select_failed_ack);
+      if (cardId <= 0) return session!.encodeMsg(NetMsgId.vampire_survivor_reward_select_failed_ack);
 
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_reward_select_succeed_ack,
@@ -162,7 +162,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
       const player = session!.player as Player;
       const req = fromBinary(VampireSurvivorSettleReqSchema, message);
       const game = player.vampireSurvivorManager.game;
-      if (!game) return encodeMsg(NetMsgId.vampire_survivor_settle_failed_ack);
+      if (!game) return session!.encodeMsg(NetMsgId.vampire_survivor_settle_failed_ack);
 
       game.settleArea(req.Time, req.KillCount);
       const victory = !req.Defeat;
@@ -206,13 +206,13 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.vampire_talent_reset_req, {
     handle(session) {
       (session!.player as Player).vampireSurvivorManager.resetTalents();
-      return encodeMsg(NetMsgId.vampire_talent_reset_succeed_ack);
+      return session!.encodeMsg(NetMsgId.vampire_talent_reset_succeed_ack);
     },
   });
 
   handlers.set(NetMsgId.vampire_talent_show_req, {
-    handle() {
-      return encodeMsg(NetMsgId.vampire_talent_show_succeed_ack);
+    handle(session) {
+      return session!.encodeMsg(NetMsgId.vampire_talent_show_succeed_ack);
     },
   });
 
@@ -220,7 +220,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
       const ok = (session!.player as Player).vampireSurvivorManager.unlockTalent(req.Value);
-      return encodeMsg(
+      return session!.encodeMsg(
         ok ? NetMsgId.vampire_talent_unlock_succeed_ack : NetMsgId.vampire_talent_unlock_failed_ack
       );
     },

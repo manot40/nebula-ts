@@ -199,6 +199,9 @@ export class CommandManager {
 
     try {
       let commandMessage = await handler.execute(cmdArgs, this.ctx);
+      if (cmdArgs.target !== null) {
+        await cmdArgs.target.flushWrites();
+      }
       if (commandMessage.endsWith('\n')) {
         commandMessage = commandMessage.slice(0, -1);
       }

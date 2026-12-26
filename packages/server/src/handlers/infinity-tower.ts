@@ -1,6 +1,6 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import type { Player } from '@nebula/game';
-import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { InfinityTowerApplyReqSchema } from '@nebula/proto/gen/InfinityTowerApply_pb';
 import { InfinityTowerInfoRespSchema } from '@nebula/proto/gen/InfinityTowerInfo_pb';
 import { InfinityTowerSeasonInfoRespSchema } from '@nebula/proto/gen/InfinityTowerSeasonInfo_pb';
@@ -28,7 +28,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
         req.LevelId,
         req.Build?.BuildId ?? 0n
       );
-      return encodeMsg(
+      return session!.encodeMsg(
         ok ? NetMsgId.infinity_tower_apply_succeed_ack : NetMsgId.infinity_tower_apply_failed_ack
       );
     },
@@ -75,7 +75,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
         req.UseBuild?.BuildId ?? 0n,
         req.UseBuild?.Type ?? 0
       );
-      return encodeMsg(
+      return session!.encodeMsg(
         ok
           ? NetMsgId.infinity_tower_season_level_apply_succeed_ack
           : NetMsgId.infinity_tower_season_level_apply_failed_ack
@@ -88,7 +88,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
       const player = session!.player as Player;
       const req = fromBinary(InfinityTowerSeasonLevelSettleReqSchema, message);
       const change = player.infinityTowerManager.settleSeason(req.SeasonId, req.Score, req.CostSeconds);
-      if (!change) return encodeMsg(NetMsgId.infinity_tower_season_level_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.infinity_tower_season_level_settle_failed_ack);
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
@@ -115,7 +115,8 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
         req.SeasonId,
         req.StageId
       );
-      if (!change) return encodeMsg(NetMsgId.infinity_tower_season_stage_star_reward_receive_failed_ack);
+      if (!change)
+        return session!.encodeMsg(NetMsgId.infinity_tower_season_stage_star_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.infinity_tower_season_stage_star_reward_receive_succeed_ack,
         ChangeInfoSchema,
@@ -128,7 +129,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(InfinityTowerSeasonStarRewardReceiveReqSchema, message);
       const change = (session!.player as Player).infinityTowerManager.claimSeasonStarRewards(req.SeasonId);
-      if (!change) return encodeMsg(NetMsgId.infinity_tower_season_star_reward_receive_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.infinity_tower_season_star_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.infinity_tower_season_star_reward_receive_succeed_ack,
         ChangeInfoSchema,
@@ -145,7 +146,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
       const level = manager.levelId;
       const build = manager.buildId;
       const change = manager.settle(req.Value);
-      if (!change) return encodeMsg(NetMsgId.infinity_tower_settle_failed_ack);
+      if (!change) return session!.encodeMsg(NetMsgId.infinity_tower_settle_failed_ack);
 
       let nextLevel = level + 1;
       if (!manager.apply(nextLevel, build)) nextLevel = 0;

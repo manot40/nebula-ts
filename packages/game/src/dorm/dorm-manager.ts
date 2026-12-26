@@ -251,6 +251,12 @@ export class DormManager {
     this.host.queueWrite(() => this.host.replaceOne('dorm', this.uid, doc));
   }
 
+  async saveNow(): Promise<void> {
+    const doc = this.toDocument();
+    this.queueSave = false;
+    await this.host.replaceOne('dorm', this.uid, doc);
+  }
+
   flushIfQueued(): void {
     if (this.queueSave) {
       this.save();
