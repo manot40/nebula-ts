@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { fromBinary } from '@bufbuild/protobuf';
 import {
   CharGradeDef,
   CharacterDef,
   DiscDef,
+  DropPkgDef,
   EnergyBuyDef,
   GameData,
   ItemDef,
@@ -16,6 +18,7 @@ import {
   TitleDef,
   type GameDoc,
 } from '@nebula/model';
+import { ItemSchema } from '@nebula/proto/gen/Public_pb';
 import {
   FREE_STELLANITE_LUMINA_ITEM_ID,
   ItemParamMap,
@@ -312,5 +315,41 @@ describe('Inventory', () => {
     expect(inv.hasHeadIcon(105)).toBe(true);
     inv.addItem(205, 1);
     expect(inv.hasAvatarFrame(205)).toBe(true);
+  });
+
+  test('aggregates RandomPackage drops before adding items and writing to DB', () => {
+    const gd = new GameData();
+    gd.itemDataTable.add(makeItemDef(700, ItemType.Item));
+    const pkgItem = makeItemDef(850, ItemType.Item, {
+      itemSubType: ItemSubType.RandomPackage,
+      useParams: ItemParamMap.of(2000, 2),
+    });
+    gd.itemDataTable.add(pkgItem);
+
+    const dropPkg = new DropPkgDef();
+    dropPkg.PkgId = 2000;
+    dropPkg.ItemId = 700;
+    dropPkg.onLoad(gd);
+
+    const h = makeHost(gd);
+    const inv = Inventory.createNew(h.host);
+
+    const change = inv.addItem(850, 5);
+    expect(inv.getItemCount(700)).toBe(10);
+
+    const itemWrites = h.writes.filter(
+      (w) =>
+        w.op === 'updateFields' &&
+        typeof w.fields === 'object' &&
+        w.fields !== null &&
+        'items.700' in w.fields
+    );
+    expect(itemWrites.length).toBe(1);
+
+    expect(change.list.length).toBe(1);
+    expect(change.list[0]!.typeUrl).toBe('type.googleapis.com/proto.Item');
+    const proto = fromBinary(ItemSchema, change.list[0]!.value);
+    expect(proto.Tid).toBe(700);
+    expect(proto.Qty).toBe(10);
   });
 });

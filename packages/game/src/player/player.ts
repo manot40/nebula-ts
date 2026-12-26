@@ -98,6 +98,7 @@ import { VampireSurvivorManager } from '../vampire/vampire-survivor-manager';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from '../achievement/achievement-condition';
 import { PlayerProgress } from './player-progress';
+import { WriteBatcher } from './write-batcher';
 import { mapToDoc, num, numArray, numEntries, toBitset, toIntSet, toString2IntMap } from '../doc';
 import { toItemTpls } from '../inventory/item-tpls';
 
@@ -216,7 +217,9 @@ export class Player {
   readonly nextPackages: NetMsgPacket[] = [];
   loaded = false;
   questsLoaded = false;
+  private readonly store: WriteBatcher;
   private writeQueue = new Map<unknown, () => Promise<void>>();
+  private flushTail: Promise<void> = Promise.resolve();
 
   constructor(
     public readonly deps: PlayerDeps,
@@ -225,6 +228,7 @@ export class Player {
     name: string,
     gender: boolean
   ) {
+    this.store = new WriteBatcher(deps.gameStore);
     this.uid = uid;
     this.accountUid = accountUid;
     this.name = name;
@@ -241,7 +245,7 @@ export class Player {
         return getLevel();
       },
       gameData: deps.gameData,
-      gameStore: deps.gameStore,
+      gameStore: this.store,
       inventory: this.inventory,
       queueWrite: (fn, key) => this.queueWrite(fn, key),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
@@ -251,8 +255,8 @@ export class Player {
     this.formations = new FormationManager({
       uid: this.uid,
       queueWrite: (fn) => this.queueWrite(fn),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       getValidPresetId: (presetId, charIds) => {
         if (presetId <= 0n) return 0n;
         const preset = this.starTowerManager.getPresetById(presetId);
@@ -265,9 +269,9 @@ export class Player {
       gameData: deps.gameData,
       unlockInstances: deps.config.serverOptions.unlockInstances,
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
-      addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
+      addToSet: (col, id, field, value) => this.store.addToSet(col, id, field, value),
       hasGrowthNode: (nodeId) => this.starTowerManager.hasGrowthNode(nodeId),
     });
     this.datingManager = new DatingManager(deps.gameData, (cond, prog) => {
@@ -277,8 +281,8 @@ export class Player {
       uid: this.uid,
       hasSession: () => this.hasSession(),
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
       addItems: (items, changes) => this.inventory.addItems(items, changes),
     });
     this.achievementManager = new AchievementManager({
@@ -287,7 +291,7 @@ export class Player {
       getAchievementDef: (id) => deps.gameData.achievementDataTable.get(id),
       getAchievementsByCondition: (cond) => deps.gameData.achievementsByCondition.get(cond),
       queueWrite: (fn, key) => this.queueWrite(fn, key),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       addItems: (items) => this.inventory.addItems(items),
       trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
@@ -298,8 +302,8 @@ export class Player {
       dailyResetHour: deps.config.serverOptions.dailyResetHour,
       hasSession: () => this.hasSession(),
       queueWrite: (fn, key) => this.queueWrite(fn, key),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       addItem: (itemId, count, changes) => this.inventory.addItem(itemId, count, changes),
       addItems: (items, changes) => this.inventory.addItems(items, changes),
@@ -313,9 +317,9 @@ export class Player {
       gameData: deps.gameData,
       unlockAllStoryCGs: deps.config.serverOptions.unlockAllStoryCGs,
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
-      addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
+      addToSet: (col, id, field, value) => this.store.addToSet(col, id, field, value),
       addItems: (items, changes) => this.inventory.addItems(items, changes),
       trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
       getLiveStoryActivity: (chapterId) =>
@@ -337,8 +341,8 @@ export class Player {
     this.gachaManager = new GachaManager({
       uid: this.uid,
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
     });
     this.battlePassManager = new BattlePassManager({
       uid: this.uid,
@@ -347,8 +351,8 @@ export class Player {
       getLevel: () => this.level,
       hasSession: () => this.hasSession(),
       queueWrite: (fn, key) => this.queueWrite(fn, key),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       addItem: (itemId, count, changes) => this.inventory.addItem(itemId, count, changes),
       addItems: (items, changes) => this.inventory.addItems(items, changes),
@@ -359,7 +363,7 @@ export class Player {
       getLastEpochDay: () => this.lastEpochDay,
       isLoaded: () => this.loaded,
       queueWrite: (fn) => this.queueWrite(fn),
-      gameStore: deps.gameStore,
+      gameStore: this.store,
       getCachedPlayerByUid: (uid) => deps.getCachedPlayerByUid?.(uid),
       getPlayer: async (uid) => (deps.getPlayerByUid ? deps.getPlayerByUid(uid) : null),
       addEnergy: (amount, change) => this.addEnergy(amount, change),
@@ -378,7 +382,7 @@ export class Player {
         };
       },
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       addItems: (items, change) => this.inventory.addItems(items, change),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
     });
@@ -388,7 +392,7 @@ export class Player {
       dailyResetHour: deps.config.serverOptions.dailyResetHour,
       hasSession: () => this.hasSession(),
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
       hasQuestsLoaded: () => this.questsLoaded,
@@ -409,7 +413,7 @@ export class Player {
         const friend = await deps.getPlayerByUid?.(uid);
         if (!friend) return null;
         // Offline players come back without managers loaded; saving an unloaded dorm would wipe theirs.
-        friend.dormManager.loadFromDocument(await deps.gameStore.findOne('dorm', { _id: uid }));
+        friend.dormManager.loadFromDocument(await this.store.findOne('dorm', { _id: uid }));
         return friend.dormManager;
       },
     });
@@ -418,7 +422,7 @@ export class Player {
       gameData: deps.gameData,
       progress: this.progress,
       queueWrite: (fn) => this.queueWrite(fn),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
       addItems: (items, change) => this.inventory.addItems(items, change),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
     });
@@ -429,8 +433,8 @@ export class Player {
       getLevel: () => this.level,
       hasBuild: (id) => this.starTowerManager.hasBuild(id),
       queueWrite: (fn) => this.queueWrite(fn),
-      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
-      addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
+      updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
+      addToSet: (col, id, field, value) => this.store.addToSet(col, id, field, value),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
       updateVampireQuests: (levelId, isWin, score, isSeason) =>
@@ -451,7 +455,7 @@ export class Player {
     this.scoreBossManager = new ScoreBossManager({
       uid: this.uid,
       gameData: deps.gameData,
-      gameStore: deps.gameStore,
+      gameStore: this.store,
       getControlId: () => deps.getScoreBossControlId?.() ?? 1,
       getRankPlayerView,
       getBuildById: (id) => this.starTowerManager.getBuildById(id) ?? null,
@@ -461,7 +465,7 @@ export class Player {
     this.starTowerManager = new StarTowerManager({
       uid: this.uid,
       gameData: deps.gameData,
-      gameStore: deps.gameStore,
+      gameStore: this.store,
       progress: this.progress,
       unlockInstances: deps.config.serverOptions.unlockInstances,
       queueWrite: (fn) => this.queueWrite(fn),
@@ -485,7 +489,7 @@ export class Player {
       uid: this.uid,
       gameData: deps.gameData,
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       hasItem: (id, count) => this.inventory.hasItem(id, count),
       addItem: (id, count, change) => this.inventory.addItem(id, count, change),
       addItems: (items, change) => this.inventory.addItems(items, change),
@@ -497,7 +501,7 @@ export class Player {
       gameData: deps.gameData,
       getModuleControlId: () => deps.getTraceHuntControlId?.() ?? 1,
       queueWrite: (fn) => this.queueWrite(fn),
-      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       hasItem: (id, count) => this.inventory.hasItem(id, count),
       addItem: (id, count, change) => this.inventory.addItem(id, count, change),
       removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
@@ -507,7 +511,7 @@ export class Player {
       deps.getJointDrillModule?.() ??
       new JointDrillModule({
         gameData: deps.gameData,
-        gameStore: deps.gameStore,
+        gameStore: this.store,
         config: deps.config,
       });
     const getOrFallbackActivityModule = () =>
@@ -515,7 +519,7 @@ export class Player {
     this.activityManager = new ActivityManager({
       uid: this.uid,
       gameData: deps.gameData,
-      gameStore: deps.gameStore,
+      gameStore: this.store,
       config: deps.config,
       get activityModule() {
         return getOrFallbackActivityModule();
@@ -642,12 +646,11 @@ export class Player {
         return getTitleSuffix();
       },
       queueWrite: (fn: () => Promise<void>) => this.queueWrite(fn),
-      replaceOne: (col: string, id: number, doc: GameDoc) => this.deps.gameStore.replaceOne(col, id, doc),
-      updateFields: (col: string, id: number, fields: GameDoc) =>
-        this.deps.gameStore.updateFields(col, id, fields),
-      unsetField: (col: string, id: number, field: string) => this.deps.gameStore.unsetField(col, id, field),
+      replaceOne: (col: string, id: number, doc: GameDoc) => this.store.replaceOne(col, id, doc),
+      updateFields: (col: string, id: number, fields: GameDoc) => this.store.updateFields(col, id, fields),
+      unsetField: (col: string, id: number, field: string) => this.store.unsetField(col, id, field),
       addToSet: (col: string, id: number, field: string, value: unknown) =>
-        this.deps.gameStore.addToSet(col, id, field, value),
+        this.store.addToSet(col, id, field, value),
       addNextPackage: <Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>) =>
         this.addNextPackage(msgId, schema, message),
       trigger: (cond: number, prog: number, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
@@ -719,7 +722,7 @@ export class Player {
 
   private saveFields(...fields: (keyof Player)[]): void {
     this.queueWrite(() =>
-      this.deps.gameStore.updateFields(
+      this.store.updateFields(
         'players',
         this.uid,
         Object.fromEntries(fields.map((field) => [field, this[field]]))
@@ -727,19 +730,35 @@ export class Player {
     );
   }
 
-  /** Runs every queued write even if one fails, then throws the failures. Failed writes are not retried. */
-  async flushWrites(): Promise<void> {
+  /**
+   * Runs every queued write even if one fails, then throws the failures. Failed writes are not retried.
+   * Flushes run one at a time because they share the batcher; a queued write must not call this.
+   */
+  flushWrites(): Promise<void> {
+    const flush = this.flushTail.then(() => this.runFlush());
+    this.flushTail = flush.catch(() => {});
+    return flush;
+  }
+
+  private async runFlush(): Promise<void> {
     const errors: unknown[] = [];
-    while (this.writeQueue.size > 0) {
-      const batch = this.writeQueue;
-      this.writeQueue = new Map();
-      for (const fn of batch.values()) {
-        try {
-          await fn();
-        } catch (error) {
-          errors.push(error);
+    this.store.beginBatch();
+    try {
+      // hasPending catches direct store writes buffered while a commit was in flight.
+      while (this.writeQueue.size > 0 || this.store.hasPending) {
+        const batch = this.writeQueue;
+        this.writeQueue = new Map();
+        for (const fn of batch.values()) {
+          try {
+            await fn();
+          } catch (error) {
+            errors.push(error);
+          }
         }
+        errors.push(...(await this.store.commit()));
       }
+    } finally {
+      this.store.endBatch();
     }
     if (errors.length === 1) throw errors[0];
     if (errors.length > 1) throw new AggregateError(errors, `${errors.length} queued writes failed`);
@@ -813,20 +832,20 @@ export class Player {
       activityDoc,
       soldierDoc,
     ] = await Promise.all([
-      this.deps.gameStore.findOne('inventory', { _id: this.uid }),
-      this.deps.gameStore.findOne('formations', { _id: this.uid }),
-      this.deps.gameStore.findOne('progress', { _id: this.uid }),
-      this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
-      this.deps.gameStore.findOne('achievements', { _id: this.uid }),
-      this.deps.gameStore.findOne('quests', { _id: this.uid }),
-      this.deps.gameStore.findOne('story', { _id: this.uid }),
-      this.deps.gameStore.findOne('gacha', { _id: this.uid }),
-      this.deps.gameStore.findOne('battlepass', { _id: this.uid }),
-      this.deps.gameStore.findOne('agents', { _id: this.uid }),
-      this.deps.gameStore.findOne('dorm', { _id: this.uid }),
-      this.deps.gameStore.findOne('trace_hunts', { _id: this.uid }),
-      this.deps.gameStore.findOne('activity', { _id: this.uid }),
-      this.deps.gameStore.findOne('soldier', { _id: this.uid }),
+      this.store.findOne('inventory', { _id: this.uid }),
+      this.store.findOne('formations', { _id: this.uid }),
+      this.store.findOne('progress', { _id: this.uid }),
+      this.store.findOne('mailbox', { _id: this.uid }),
+      this.store.findOne('achievements', { _id: this.uid }),
+      this.store.findOne('quests', { _id: this.uid }),
+      this.store.findOne('story', { _id: this.uid }),
+      this.store.findOne('gacha', { _id: this.uid }),
+      this.store.findOne('battlepass', { _id: this.uid }),
+      this.store.findOne('agents', { _id: this.uid }),
+      this.store.findOne('dorm', { _id: this.uid }),
+      this.store.findOne('trace_hunts', { _id: this.uid }),
+      this.store.findOne('activity', { _id: this.uid }),
+      this.store.findOne('soldier', { _id: this.uid }),
       this.friendList.loadFromDatabase(),
       this.starTowerManager.loadFromDatabase(),
     ]);
@@ -877,7 +896,7 @@ export class Player {
     }
     if (honorChanged) {
       this.queueWrite(() =>
-        this.deps.gameStore.updateFields('inventory', this.uid, { honorList: this.inventory.honorList })
+        this.store.updateFields('inventory', this.uid, { honorList: this.inventory.honorList })
       );
     }
 
@@ -892,12 +911,12 @@ export class Player {
       ['resources', 'resourceId'],
     ] as const) {
       if (invDoc[field] !== undefined) continue;
-      const rows = await this.deps.gameStore.findMany(field, { playerUid: this.uid });
+      const rows = await this.store.findMany(field, { playerUid: this.uid });
       if (rows.length === 0) continue;
       invDoc[field] = Object.fromEntries(rows.map((row) => [num(row[idKey]), num(row.count)]));
       this.queueWrite(async () => {
-        await this.deps.gameStore.updateFields('inventory', this.uid, { [field]: this.inventory[field] });
-        await this.deps.gameStore.deleteMany(field, { playerUid: this.uid });
+        await this.store.updateFields('inventory', this.uid, { [field]: this.inventory[field] });
+        await this.store.deleteMany(field, { playerUid: this.uid });
       });
     }
   }
@@ -1057,7 +1076,7 @@ export class Player {
     this.newbieInfo.set(groupId, stepId);
     this.hasNewbieInfoInDoc = true;
     this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, { [`newbieInfo.${groupId}`]: stepId })
+      this.store.updateFields('players', this.uid, { [`newbieInfo.${groupId}`]: stepId })
     );
   }
 
@@ -1098,7 +1117,7 @@ export class Player {
     }
 
     this.queueWrite(() =>
-      this.deps.gameStore.updateFields('players', this.uid, {
+      this.store.updateFields('players', this.uid, {
         level: this.level,
         exp: this.exp,
         ...(oldLevel !== this.level ? { levelRewards: this.levelRewards } : {}),
@@ -1463,7 +1482,7 @@ export class Player {
   }
 
   save(): void {
-    this.queueWrite(() => this.deps.gameStore.replaceOne('players', this.uid, this.toDocument()));
+    this.queueWrite(() => this.store.replaceOne('players', this.uid, this.toDocument()));
   }
 
   // Proto

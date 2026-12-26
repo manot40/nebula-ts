@@ -379,13 +379,15 @@ export class Inventory {
       case ItemType.Item: {
         if (data.itemSubType === ItemSubType.RandomPackage && data.useParams) {
           if (count <= 0) break;
+          const drops = new ItemParamMap();
           for (const [pkgId, pkgQty] of data.useParams.entries()) {
             const total = pkgQty * count;
             for (let i = 0; i < total; i++) {
               const dropId = DropPkgDef.getRandomDrop(pkgId, this.host.gameData);
-              this.addItem(dropId, 1, change);
+              if (dropId > 0) drops.add(dropId, 1);
             }
           }
+          this.addItems(drops, change);
           break;
         }
 

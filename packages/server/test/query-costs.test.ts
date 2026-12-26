@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
-import { AchievementCondition, Friendship } from '@nebula/game';
-import type { GameDoc } from '@nebula/model';
+import { AchievementCondition, Friendship, PlayerChangeInfo } from '@nebula/game';
+import { ItemType, QuestCondition, type GameDoc } from '@nebula/model';
+import { ItemParamMap } from '@nebula/shared';
 import { PacketTestHarness } from './harness';
 
 test('a request writes each whole document once, with its final state', async () => {
@@ -79,4 +80,108 @@ test('gacha history returns the newest pulls oldest-first and bounds the read', 
   const logs = await runtime.gachaModule.getHistories(player.uid, storageId);
   expect(logs?.map((l) => l.time)).toEqual([now - 9, now - 5, now - 1]);
   expect(findMany.mock.calls[0]?.slice(2)).toEqual([2000, { time: -1 }]);
+});
+
+test('multi-item sweep coalesces per-document updates and flushes distinct collections concurrently', async () => {
+  const { runtime, player } = await PacketTestHarness.createClient();
+  await player.flushWrites();
+
+  let active = 0;
+  let peak = 0;
+  const origUpdate = runtime.gameStore.updateFields.bind(runtime.gameStore);
+  const origReplace = runtime.gameStore.replaceOne.bind(runtime.gameStore);
+
+  const updateFields = spyOn(runtime.gameStore, 'updateFields').mockImplementation(
+    async (col: string, id, fields: GameDoc) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      await Promise.resolve();
+      active--;
+      return origUpdate(col, id, fields);
+    }
+  );
+  const replaceOne = spyOn(runtime.gameStore, 'replaceOne').mockImplementation(
+    async (col: string, id, doc: GameDoc) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      await Promise.resolve();
+      active--;
+      return origReplace(col, id, doc);
+    }
+  );
+
+  const items = new ItemParamMap();
+  let picked = 0;
+  for (const def of runtime.gameData.itemDataTable) {
+    if (def.itemType === ItemType.Item) {
+      items.add(def.Id, 4);
+      if (++picked === 4) break;
+    }
+  }
+  expect(picked).toBe(4);
+
+  const change = new PlayerChangeInfo();
+  player.consumeEnergy(20, change);
+  player.addExp(20, change);
+  player.inventory.addItems(items, change);
+  player.trigger(QuestCondition.DailyInstanceClearTotal, 1);
+  player.trigger(QuestCondition.BattleTotal, 1);
+  await player.flushWrites();
+
+  const invUpdates = updateFields.mock.calls.filter(([col]) => col === 'inventory');
+  const playerUpdates = updateFields.mock.calls.filter(([col]) => col === 'players');
+  const questUpdates = updateFields.mock.calls.filter(([col]) => col === 'quests');
+
+  expect(invUpdates).toHaveLength(1);
+  expect(playerUpdates).toHaveLength(1);
+  expect(questUpdates.length).toBeLessThanOrEqual(1);
+  expect(peak).toBeGreaterThan(1);
+
+  updateFields.mockRestore();
+  replaceOne.mockRestore();
+});
+
+test('a direct save during a flush commit reaches the store before the flush ends', async () => {
+  const { runtime, player } = await PacketTestHarness.createClient();
+  await player.flushWrites();
+
+  const update = runtime.gameStore.updateFields.bind(runtime.gameStore);
+  let saved = false;
+  spyOn(runtime.gameStore, 'updateFields').mockImplementation(async (col, id, fields) => {
+    if (!saved) {
+      saved = true;
+      await player.dormManager.saveNow();
+    }
+    await update(col, id, fields);
+  });
+  const replaceOne = spyOn(runtime.gameStore, 'replaceOne');
+
+  player.queueWrite(() => player['store'].updateFields('players', player.uid, { level: 7 }));
+  await player.flushWrites();
+
+  expect(saved).toBe(true);
+  expect(replaceOne.mock.calls.map(([col]) => col)).toContain('dorm');
+});
+
+test('overlapping flushes run one at a time and a failed flush does not block the next', async () => {
+  const { player } = await PacketTestHarness.createClient();
+  await player.flushWrites();
+
+  const order: string[] = [];
+  player.queueWrite(async () => {
+    order.push('first start');
+    await Bun.sleep(5);
+    order.push('first end');
+    throw new Error('boom');
+  });
+  const first = player.flushWrites().catch((error: Error) => error.message);
+  await Bun.sleep(1);
+  player.queueWrite(async () => {
+    order.push('second');
+  });
+  const second = player.flushWrites();
+
+  expect(await first).toBe('boom');
+  await second;
+  expect(order).toEqual(['first start', 'first end', 'second']);
 });
