@@ -65,7 +65,13 @@ function createStubCommandManager(): CommandManager {
 }
 
 export async function main(args: readonly string[] = process.argv.slice(2)): Promise<void> {
-  const config = loadConfig();
+  let config: AppConfig;
+  try {
+    config = loadConfig();
+  } catch (error) {
+    createLogger('Config').error('Invalid configuration', error);
+    process.exit(1);
+  }
   const log = await createBootLogger(config);
 
   log.info(`Starting Nebula ${GAME_VERSION}`);
@@ -93,10 +99,20 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   await patchList.reload();
 
   const gameStore = createGameStore(db.gameDb);
-  const { gameData, counts } = await loadGameData({
-    resourceDir: config.resourceDir,
-  });
-  log.child('GameData').info(`Loaded ${counts.length} game data tables`);
+  const gameDataLog = log.child('GameData');
+  let loadedGameData: Awaited<ReturnType<typeof loadGameData>>;
+  try {
+    loadedGameData = await loadGameData({
+      resourceDir: config.resourceDir,
+    });
+  } catch (error) {
+    gameDataLog.error('Failed to load game data', error);
+    await log.flush();
+    await log.close();
+    process.exit(1);
+  }
+  const { gameData, counts } = loadedGameData;
+  gameDataLog.info(`Loaded ${counts.length} game data tables`);
 
   const gameContext = new GameContext<GameSession>({
     dailyResetHour: config.serverOptions.dailyResetHour,

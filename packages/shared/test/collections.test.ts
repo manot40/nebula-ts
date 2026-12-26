@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod/v4';
 import {
   Bitset,
   EMPTY_ITEM_PARAM_MAP,
@@ -206,6 +207,21 @@ describe('logger', () => {
     const child = log.child('Child');
     child.error('child error');
     expect(sink.entries[1]!.scope).toBe('Child');
+
+    const parsed = z
+      .object({
+        NEBULA_DB_ACCOUNT_URL: z.string({ error: 'NEBULA_DB_ACCOUNT_URL is required' }),
+        PORT: z.number(),
+      })
+      .safeParse({ PORT: 'bad' });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      log.error('Invalid configuration', parsed.error);
+      const formatted = sink.entries[2]!.message;
+      expect(formatted).toContain('  - NEBULA_DB_ACCOUNT_URL is required');
+      expect(formatted).toContain('  - PORT: ');
+      expect(formatted).not.toContain('"code"');
+    }
 
     await log.flush();
     await log.close();

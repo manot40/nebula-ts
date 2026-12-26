@@ -1,5 +1,6 @@
 import { mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { ZodError } from 'zod/v4';
 import { bytesToHex } from './bytes';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -61,9 +62,25 @@ export function stripAnsi(value: string): string {
   return value.replace(ANSI_PATTERN, '');
 }
 
+function formatZodError(error: ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const issuePath = issue.path.join('.');
+      const text =
+        issuePath.length === 0 || issue.message.startsWith(issuePath)
+          ? issue.message
+          : `${issuePath}: ${issue.message}`;
+      return `  - ${text}`;
+    })
+    .join('\n');
+}
+
 function formatValue(value: unknown): string {
   if (typeof value === 'string') {
     return value;
+  }
+  if (value instanceof ZodError) {
+    return `\n${formatZodError(value)}`;
   }
   if (value instanceof Error) {
     return value.stack ?? `${value.name}: ${value.message}`;
@@ -94,8 +111,8 @@ function formatMessage(message: string, args: readonly unknown[]): string {
   });
 
   if (argIndex < args.length) {
-    const rest = args.slice(argIndex).map(formatValue);
-    formatted += ` ${rest.join(' ')}`;
+    const rest = args.slice(argIndex).map(formatValue).join(' ');
+    formatted += rest.startsWith('\n') ? rest : ` ${rest}`;
   }
 
   return formatted;
