@@ -3,10 +3,14 @@ import type { ActivityDef, GameDoc, JointDrillControlDef, JointDrillLevelData } 
 import { NetMsgId } from '@nebula/proto';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import {
+  ActivityJointDrillSchema,
   JointDrillBossHpSchema,
   JointDrillCharSchema,
   JointDrillLevelSchema,
+  JointDrillMetaSchema,
   JointDrillTeamSchema,
+  Mode1MetaSchema,
+  Mode2MetaSchema,
   type JointDrillBossHp,
   type JointDrillTeam,
 } from '@nebula/proto/gen/PublicJointDrill_pb';
@@ -103,11 +107,11 @@ export class JointDrillActivity extends GameActivity {
   }
 
   isForceOpen(): boolean {
-    return this.manager.host.config.serverOptions.finaleEchoingForceOpen;
+    return this.manager.host.config.raid.forceOpen;
   }
 
   isUnlockAll(): boolean {
-    return this.manager.host.config.serverOptions.finaleEchoingUnlockAll;
+    return this.manager.host.config.raid.unlockAll;
   }
 
   override getStartTime(): number {
@@ -640,8 +644,7 @@ export class JointDrillActivity extends GameActivity {
 
   encodeActivityMsg(msg: ActivityMsg): void {
     const control = this.getControl();
-    const meta = {
-      $typeName: 'proto.JointDrillMeta' as const,
+    const meta = create(JointDrillMetaSchema, {
       StartTime: BigInt(this.inProgress() ? this.runStartTime : 0),
       TotalScore: this.totalScore,
       ...(this.inProgress() && this.level
@@ -652,30 +655,7 @@ export class JointDrillActivity extends GameActivity {
             Teams: this.teams.map((t) => this.encodeTeam(t)),
           }
         : {}),
-    };
-
-    const mode = control?.isMode2()
-      ? {
-          case: 'Mode2' as const,
-          value: {
-            $typeName: 'proto.Mode2Meta' as const,
-            BossHps: this.bossHps
-              ? [...this.bossHps.entries()].map(([Id, Hp]) => create(JointDrillBossHpSchema, { Id, Hp }))
-              : [],
-            BossHpMaxes: this.bossHpMaxes
-              ? [...this.bossHpMaxes.entries()].map(([Id, Hp]) => create(JointDrillBossHpSchema, { Id, Hp }))
-              : [],
-            ...(this.record ? { Record: this.record } : {}),
-          },
-        }
-      : {
-          case: 'Mode1' as const,
-          value: {
-            $typeName: 'proto.Mode1Meta' as const,
-            ...(this.bossHpMax > 0n ? { BossHp: this.bossHp, BossHpMax: this.bossHpMax } : {}),
-            ...(this.record ? { Record: this.record } : {}),
-          },
-        };
+    });
 
     const passedLevels = this.isUnlockAll()
       ? this.getLevelIds().map((levelId) =>
@@ -687,15 +667,28 @@ export class JointDrillActivity extends GameActivity {
 
     const quests = [...this.quests.values()].sort((a, b) => a.order - b.order);
 
-    msg.Activity = {
-      case: 'JointDrill',
-      value: {
-        $typeName: 'proto.ActivityJointDrill',
-        Meta: meta,
-        Mode: mode,
-        PassedLevels: passedLevels,
-        Quests: quests.map((q) => q.toProto(this.id, this.totalScore)),
-      },
-    };
+    msg.JointDrill = create(ActivityJointDrillSchema, {
+      Meta: meta,
+      ...(control?.isMode2()
+        ? {
+            Mode2: create(Mode2MetaSchema, {
+              BossHps: this.bossHps
+                ? [...this.bossHps.entries()].map(([Id, Hp]) => create(JointDrillBossHpSchema, { Id, Hp }))
+                : [],
+              BossHpMaxes: this.bossHpMaxes
+                ? [...this.bossHpMaxes.entries()].map(([Id, Hp]) => create(JointDrillBossHpSchema, { Id, Hp }))
+                : [],
+              ...(this.record ? { Record: this.record } : {}),
+            }),
+          }
+        : {
+            Mode1: create(Mode1MetaSchema, {
+              ...(this.bossHpMax > 0n ? { BossHp: this.bossHp, BossHpMax: this.bossHpMax } : {}),
+              ...(this.record ? { Record: this.record } : {}),
+            }),
+          }),
+      PassedLevels: passedLevels,
+      Quests: quests.map((q) => q.toProto(this.id, this.totalScore)),
+    });
   }
 }

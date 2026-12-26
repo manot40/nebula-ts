@@ -75,7 +75,7 @@ export class VampireSurvivorGame {
     this.rewards = [];
     this.rewardLevel++;
     const random = this.getRandom();
-    if (random.size === 0) return;
+    if (random.size() === 0) return;
     const first = random.next();
     if (first !== undefined) this.rewards.push(first);
     const second = random.next();
@@ -132,7 +132,7 @@ export class VampireSurvivorGame {
     const chest: number[] = [];
     for (let i = 0; i < 2; i++) {
       const random = this.getRandom();
-      if (random.size === 0) break;
+      if (random.size() === 0) break;
       const cardId = random.next();
       if (cardId === undefined) break;
       this.cards.add(cardId);

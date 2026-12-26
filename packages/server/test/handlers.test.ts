@@ -23,7 +23,7 @@ describe('handler registry', () => {
     expect(requiresSession(ike)).toBe(false);
     expect(requiresPlayer(ike)).toBe(false);
 
-    const dummy = handlers.get(NetMsgId.player_ping_req) ?? handlers.get(NetMsgId.gm_req);
+    const dummy = handlers.get(NetMsgId.player_ping_req);
     expect(dummy).toBeDefined();
     expect(requiresSession(dummy!)).toBe(true);
     expect(requiresPlayer(dummy!)).toBe(true);

@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { ActivityDef, GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import {
+  ActivityShopSchema,
   BoughtGoodsSchema,
   ResidentShopSchema,
   type ResidentShop,
@@ -100,12 +101,8 @@ export class ShopActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'Shop',
-      value: {
-        $typeName: 'proto.ActivityShop',
-        Shops: [...this.shops.entries()].map(([id, shop]) => shop.toProto(id)),
-      },
-    };
+    msg.Shop = create(ActivityShopSchema, {
+      Shops: [...this.shops.entries()].map(([id, shop]) => shop.toProto(id)),
+    });
   }
 }

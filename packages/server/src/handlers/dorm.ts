@@ -146,7 +146,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
         const dorm = await manager.getFriendDorm(uid);
         friends.push(
           create(DormFriendDetailSchema, {
-            Uid: BigInt(uid),
+            uid: BigInt(uid),
             LikeNum: dorm ? dorm.likeNum : 0,
             CollectionValue: dorm ? dorm.getCollectionValue() : 0,
             IsLike: manager.hasLikedFriend(uid),
@@ -369,7 +369,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(DormRewardReceiveReqSchema, message);
-      const change = (session!.player as Player).dormManager.receiveRewards(req.RewardIds);
+      const change = (session!.player as Player).dormManager.receiveRewards(req.rewardIds);
       if (!change) return encodeMsg(NetMsgId.dorm_reward_receive_failed_ack);
       return session!.encodeMessage(NetMsgId.dorm_reward_receive_succeed_ack, ChangeInfoSchema, change.toProto());
     },
@@ -469,7 +469,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
         NetMsgId.quest_dorm_reward_receive_succeed_ack,
         QuestDormRewardReceiveSucceedAckSchema,
         create(QuestDormRewardReceiveSucceedAckSchema, {
-          ChangeInfo: change.toProto(),
+          changeInfo: change.toProto(),
           TaskGroup: create(UI32VSchema, {
             Value: dorm.questGroupState,
             Version: dorm.questGroup,

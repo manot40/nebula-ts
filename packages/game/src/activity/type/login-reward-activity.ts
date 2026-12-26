@@ -1,5 +1,7 @@
+import { create } from '@bufbuild/protobuf';
 import type { ActivityDef, GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
+import { ActivityLoginSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
@@ -71,14 +73,10 @@ export class LoginRewardActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'Login',
-      value: {
-        $typeName: 'proto.ActivityLogin',
-        ActivityId: this.id,
-        Actual: this.actual,
-        Receive: this.receive,
-      },
-    };
+    msg.Login = create(ActivityLoginSchema, {
+      ActivityId: this.id,
+      Actual: this.actual,
+      Receive: this.receive,
+    });
   }
 }

@@ -16,10 +16,13 @@ import {
 import {
   VampireSurvivorRewardSelectReqSchema,
   VampireSurvivorRewardSelectRespSchema,
+  VampireSurvivorRewardSelectResp_SuccessSchema,
 } from '@nebula/proto/gen/VampireSurvivorRewardSelect_pb';
 import {
   VampireSurvivorSettleReqSchema,
   VampireSurvivorSettleRespSchema,
+  VampireSurvivorSettleResp_DefeatDataSchema,
+  VampireSurvivorSettleResp_VictoryDataSchema,
 } from '@nebula/proto/gen/VampireSurvivorSettle_pb';
 import { VampireTalentDetailRespSchema } from '@nebula/proto/gen/VampireTalentDetail_pb';
 import type { HandlerRegistry } from './registry';
@@ -69,13 +72,13 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
         VampireSurvivorRewardSelectRespSchema,
         req.ReRoll
           ? create(VampireSurvivorRewardSelectRespSchema, {
-              Card: { case: 'Pkg', value: game.getExtraRewardProto() },
+              Pkg: game.getExtraRewardProto(),
             })
           : create(VampireSurvivorRewardSelectRespSchema, {
-              Card: {
-                case: 'Resp',
-                value: { FateCardId: result, Reward: game.getRewardProto() },
-              },
+              Resp: create(VampireSurvivorRewardSelectResp_SuccessSchema, {
+                FateCardId: result,
+                Reward: game.getRewardProto(),
+              }),
             })
       );
     },
@@ -148,10 +151,10 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
         NetMsgId.vampire_survivor_reward_select_succeed_ack,
         VampireSurvivorRewardSelectRespSchema,
         create(VampireSurvivorRewardSelectRespSchema, {
-          Card: {
-            case: 'Resp',
-            value: { FateCardId: cardId, Reward: game.getRewardProto() },
-          },
+          Resp: create(VampireSurvivorRewardSelectResp_SuccessSchema, {
+            FateCardId: cardId,
+            Reward: game.getRewardProto(),
+          }),
         })
       );
     },
@@ -175,16 +178,15 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
         VampireSurvivorSettleRespSchema,
         victory
           ? create(VampireSurvivorSettleRespSchema, {
-              Result: {
-                case: 'Victory',
-                value: { FinalScore: score, Infos: game.areas.map((a) => a.toProto()) },
-              },
+              Victory: create(VampireSurvivorSettleResp_VictoryDataSchema, {
+                FinalScore: score,
+                Infos: game.areas.map((a) => a.toProto()),
+              }),
             })
           : create(VampireSurvivorSettleRespSchema, {
-              Result: {
-                case: 'Defeat',
-                value: { FinalScore: score },
-              },
+              Defeat: create(VampireSurvivorSettleResp_DefeatDataSchema, {
+                FinalScore: score,
+              }),
             })
       );
     },

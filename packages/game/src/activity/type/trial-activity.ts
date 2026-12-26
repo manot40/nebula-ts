@@ -1,5 +1,7 @@
+import { create } from '@bufbuild/protobuf';
 import type { ActivityDef, GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
+import { ActivityTrialSchema } from '@nebula/proto/gen/Public_pb';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { PlayerChangeInfo } from '../../player/player-change-info';
@@ -42,12 +44,8 @@ export class TrialActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'Trial',
-      value: {
-        $typeName: 'proto.ActivityTrial',
-        CompletedGroupIds: [...this.completed],
-      },
-    };
+    msg.Trial = create(ActivityTrialSchema, {
+      CompletedGroupIds: [...this.completed],
+    });
   }
 }

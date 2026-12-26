@@ -1,5 +1,7 @@
+import { create } from '@bufbuild/protobuf';
 import type { ActivityDef, GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
+import { ActivityMallLoginSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap, getCurrentServerTime, getResetEpochDay } from '@nebula/shared';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
@@ -81,15 +83,11 @@ export class MallLoginActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'MallLogin',
-      value: {
-        $typeName: 'proto.ActivityMallLogin',
-        ActivityId: this.id,
-        Active: this.active,
-        LoginDays: this.loginDays,
-        Received: this.received,
-      },
-    };
+    msg.MallLogin = create(ActivityMallLoginSchema, {
+      ActivityId: this.id,
+      active: this.active,
+      LoginDays: this.loginDays,
+      Received: this.received,
+    });
   }
 }

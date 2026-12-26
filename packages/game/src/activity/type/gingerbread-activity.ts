@@ -18,6 +18,7 @@ import {
   type ActivityGingerBreadTakeResp,
 } from '@nebula/proto/gen/ActivityGingerbreadTake_pb';
 import {
+  ActivityGingerBreadSchema,
   GingerBreadBookSchema,
   GingerBreadItemSchema,
   GingerBreadPlateSchema,
@@ -142,7 +143,7 @@ export class GingerbreadActivity extends GameActivity {
       if (def.ActivityId !== this.id) continue;
       if (questId !== 0 && def.Id !== questId) continue;
       if (this.rewardReceived.has(def.Id)) continue;
-      if (this.score < def.TargetScore) continue;
+      if (this.score < def.targetScore) continue;
 
       this.manager.host.addItem(def.RewardId, def.RewardQty, change);
       this.rewardReceived.add(def.Id);
@@ -207,13 +208,9 @@ export class GingerbreadActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'GingerBread',
-      value: {
-        $typeName: 'proto.ActivityGingerBread',
-        Score: this.score,
-        RewardReceived: [...this.rewardReceived],
-      },
-    };
+    msg.GingerBread = create(ActivityGingerBreadSchema, {
+      Score: this.score,
+      RewardReceived: [...this.rewardReceived],
+    });
   }
 }

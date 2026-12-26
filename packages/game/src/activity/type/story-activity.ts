@@ -3,6 +3,7 @@ import { QuestCondition, type ActivityDef, type GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import type { ActivityStorySettle } from '@nebula/proto/gen/ActivityStorySettleOuterClass_pb';
 import {
+  ActivityStoryChapterSchema,
   ActivityStoryChoiceSchema,
   ActivityStorySchema,
   UseBuildSchema,
@@ -149,14 +150,10 @@ export class StoryActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'StoryChapter',
-      value: {
-        $typeName: 'proto.ActivityStoryChapter',
-        Build: create(UseBuildSchema, { BuildId: this.buildId, Type: 1 }),
-        Evidences: [...this.evidences],
-        Stories: [...this.stories.values()].map((s) => s.toProto()),
-      },
-    };
+    msg.StoryChapter = create(ActivityStoryChapterSchema, {
+      Build: create(UseBuildSchema, { BuildId: this.buildId, Type: 1 }),
+      Evidences: [...this.evidences],
+      Stories: [...this.stories.values()].map((s) => s.toProto()),
+    });
   }
 }

@@ -1,7 +1,8 @@
+import { create } from '@bufbuild/protobuf';
 import { QuestCondition, type ActivityDef, type GameDoc } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
-import { ActivityQuestSchema } from '@nebula/proto/gen/Public_pb';
+import { ActivityQuestSchema, ActivityTaskSchema, QuestsSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
 import type { ActivityManager } from '../activity-manager';
 import { ActivityTaskQuest } from '../activity-task-quest';
@@ -159,16 +160,11 @@ export class TaskActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'Task',
-      value: {
-        $typeName: 'proto.ActivityTask',
-        GroupIds: [...this.completedGroups],
-        ActivityTasks: {
-          $typeName: 'proto.Quests',
-          List: [...this.quests.values()].map((q) => q.toProto()),
-        },
-      },
-    };
+    msg.Task = create(ActivityTaskSchema, {
+      GroupIds: [...this.completedGroups],
+      ActivityTasks: create(QuestsSchema, {
+        List: [...this.quests.values()].map((q) => q.toProto()),
+      }),
+    });
   }
 }

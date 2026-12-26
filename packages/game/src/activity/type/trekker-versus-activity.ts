@@ -26,6 +26,7 @@ import {
 } from '@nebula/proto/gen/ActivityTrekkerVersusScheduleRewardReceive_pb';
 import {
   ActivityQuestSchema,
+  ActivityTrekkerVersusSchema,
   ActivityTrekkerVersus_HistoryResultSchema,
   BuildType,
   ItemTplSchema,
@@ -273,7 +274,7 @@ export class TrekkerVersusActivity extends GameActivity {
     const control = this.getControl();
     const cost = new ItemParamMap();
     for (const item of items) {
-      if (item.Id > 0 && item.Count > 0) cost.add(item.Id, item.Count);
+      if (item.Tid > 0 && item.Qty > 0) cost.add(item.Tid, item.Qty);
     }
     if (!control || cost.size === 0 || !this.manager.host.hasItems(cost)) return null;
 
@@ -392,7 +393,7 @@ export class TrekkerVersusActivity extends GameActivity {
   override onLogin(): void {
     this.updateDuels();
     const control = this.getControl();
-    if (control && this.today() >= this.startDay + control.ShowDays) {
+    if (control && this.today() >= this.startDay + control.showDays) {
       this.sendTitle();
     }
   }
@@ -487,26 +488,22 @@ export class TrekkerVersusActivity extends GameActivity {
 
   encodeActivityMsg(msg: ActivityMsg): void {
     this.updateDuels();
-    msg.Activity = {
-      case: 'TrekkerVersus',
-      value: {
-        $typeName: 'proto.ActivityTrekkerVersus',
-        DayNum: this.getDayNum(),
-        Level: this.level,
-        Exp: this.exp,
-        Build: create(UseBuildSchema, { BuildId: this.buildId, Type: this.buildType }),
-        Show: this.getShowProto(),
-        HotValueRewardIds: [...this.hotValueRewardIds],
-        DuelRewardIds: [...this.duelRewardIds],
-        Results: this.duelHotValues.map((SelfHotValue, i) =>
-          create(ActivityTrekkerVersus_HistoryResultSchema, {
-            TargetId: this.getDuelTargetId(i + 1),
-            SelfHotValue,
-            RivalHotValue: this.getRivalHotValue(i + 1),
-          })
-        ),
-        Quests: [...this.quests.values()].map((q) => q.toProto(this.id)),
-      },
-    };
+    msg.TrekkerVersus = create(ActivityTrekkerVersusSchema, {
+      DayNum: this.getDayNum(),
+      Level: this.level,
+      Exp: this.exp,
+      Build: create(UseBuildSchema, { BuildId: this.buildId, Type: this.buildType }),
+      Show: this.getShowProto(),
+      HotValueRewardIds: [...this.hotValueRewardIds],
+      DuelRewardIds: [...this.duelRewardIds],
+      Results: this.duelHotValues.map((SelfHotValue, i) =>
+        create(ActivityTrekkerVersus_HistoryResultSchema, {
+          TargetId: this.getDuelTargetId(i + 1),
+          SelfHotValue,
+          RivalHotValue: this.getRivalHotValue(i + 1),
+        })
+      ),
+      Quests: [...this.quests.values()].map((q) => q.toProto(this.id)),
+    });
   }
 }

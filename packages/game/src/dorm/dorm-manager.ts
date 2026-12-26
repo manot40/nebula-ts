@@ -1122,7 +1122,7 @@ export class DormManager {
       VisitTotalNum: this.visitTotalNum,
       RestNameTime: BigInt(this.dormNameRestTime),
       TaskGroup: create(UI32VSchema, { Value: this.questGroupState, Version: this.questGroup }),
-      RewardIds: rewardIds,
+      rewardIds: rewardIds,
       AchievementList: achievementList,
       ...(this.defaultRoomId > 0 ? { DefaultRoomId: this.defaultRoomId } : {}),
       RoleSkinList: roleSkinList,

@@ -332,7 +332,7 @@ export class StoryManager {
     this.completedSets.clear();
     this.evidences.clear();
     this.options.clear();
-    this.archiveChapters = {};
+    this.archiveChapters.clear();
 
     if (!doc) {
       this.save();

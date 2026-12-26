@@ -28,7 +28,7 @@ export class TraceHuntLog {
   toProto(): TraceHuntLogEntry {
     return create(TraceHuntLogEntrySchema, {
       Tid: this.id,
-      Args: [...this.args],
+      args: [...this.args],
     });
   }
 }

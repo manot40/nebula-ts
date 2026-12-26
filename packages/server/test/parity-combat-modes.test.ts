@@ -125,14 +125,14 @@ describe('CombatModesParityTest', () => {
     const selfResp = await client.send(
       NetMsgId.trace_hunt_sweep_req,
       TraceHuntSweepReqSchema,
-      create(TraceHuntSweepReqSchema, { OwnerUID: player.uid, BossID: 1001, Difficulty: 1 })
+      create(TraceHuntSweepReqSchema, { OwnerUID: BigInt(player.uid), BossID: 1001, Difficulty: 1 })
     );
     expect(selfResp.msgId).toBe(NetMsgId.trace_hunt_sweep_failed_ack);
 
     const badBossResp = await client.send(
       NetMsgId.trace_hunt_sweep_req,
       TraceHuntSweepReqSchema,
-      create(TraceHuntSweepReqSchema, { OwnerUID: 0, BossID: 999999, Difficulty: 1 })
+      create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 999999, Difficulty: 1 })
     );
     expect(badBossResp.msgId).toBe(NetMsgId.trace_hunt_sweep_failed_ack);
     expect(mgr.bosses.get(999999)).toBeUndefined();
@@ -141,7 +141,7 @@ describe('CombatModesParityTest', () => {
     const ok = await client.send(
       NetMsgId.trace_hunt_sweep_req,
       TraceHuntSweepReqSchema,
-      create(TraceHuntSweepReqSchema, { OwnerUID: 0, BossID: 1001, Difficulty: 1 })
+      create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 1001, Difficulty: 1 })
     );
     expect(ok.msgId).toBe(NetMsgId.trace_hunt_sweep_succeed_ack);
     const rsp = ok.parse(TraceHuntSweepRespSchema);
@@ -159,7 +159,7 @@ describe('CombatModesParityTest', () => {
         await client.send(
           NetMsgId.trace_hunt_sweep_req,
           TraceHuntSweepReqSchema,
-          create(TraceHuntSweepReqSchema, { OwnerUID: 0, BossID: 1001, Difficulty: 1 })
+          create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 1001, Difficulty: 1 })
         )
       ).msgId
     ).toBe(NetMsgId.trace_hunt_sweep_succeed_ack);
@@ -168,7 +168,7 @@ describe('CombatModesParityTest', () => {
         await client.send(
           NetMsgId.trace_hunt_sweep_req,
           TraceHuntSweepReqSchema,
-          create(TraceHuntSweepReqSchema, { OwnerUID: 0, BossID: 1001, Difficulty: 1 })
+          create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 1001, Difficulty: 1 })
         )
       ).msgId
     ).toBe(NetMsgId.trace_hunt_sweep_failed_ack);

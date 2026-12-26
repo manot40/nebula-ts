@@ -40,7 +40,7 @@ export class JointDrillModule {
   constructor(private readonly deps: JointDrillModuleDeps) {}
 
   resolveSeason(nowSec: number = getCurrentServerTime()): number {
-    const configured = this.deps.config.serverOptions.finaleEchoingSeasonId;
+    const configured = this.deps.config.raid.seasonId;
     if (configured > 0) {
       const seasonId = configured < 10000 ? JOINT_DRILL_SEASON_ID_PREFIX + configured : configured;
       if (
@@ -80,14 +80,14 @@ export class JointDrillModule {
     const data = this.deps.gameData.activityDataTable.get(seasonId);
     const control = this.deps.gameData.jointDrillControlDataTable.get(seasonId);
     if (!data || !control || data.startTimeSec <= 0) return 0;
-    return data.startTimeSec + control.drillStartTime;
+    return data.startTimeSec + control.DrillStartTime;
   }
 
   getChallengeEnd(seasonId: number): number {
     const start = this.getChallengeStart(seasonId);
     const control = this.deps.gameData.jointDrillControlDataTable.get(seasonId);
     if (start <= 0 || !control) return 0;
-    return start + control.drillDurationTime;
+    return start + control.DrillDurationTime;
   }
 
   isSeasonEnded(seasonId: number, nowSec: number = getCurrentServerTime()): boolean {
@@ -109,7 +109,7 @@ export class JointDrillModule {
   }
 
   async checkSeasonPayout(player: JointDrillPayoutPlayer): Promise<void> {
-    if (this.deps.gameData.jointDrillControlDataTable.size === 0) return;
+    if (this.deps.gameData.jointDrillControlDataTable.size() === 0) return;
 
     const cached = player.getCachedRankEntry?.() ?? null;
     let entry: JointDrillRankEntry | null = cached?.entry ?? null;

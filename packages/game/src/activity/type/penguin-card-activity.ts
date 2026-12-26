@@ -3,6 +3,7 @@ import type { ActivityDef, GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import {
   ActivityPenguinCardLevelSchema,
+  ActivityPenguinCardSchema,
   ActivityQuestSchema,
 } from '@nebula/proto/gen/Public_pb';
 import type { ActivityManager } from '../activity-manager';
@@ -58,17 +59,13 @@ export class PenguinCardActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'PenguinCard',
-      value: {
-        $typeName: 'proto.ActivityPenguinCard',
-        Levels: [...this.completedLevels.entries()].map(([Id, data]) =>
-          create(ActivityPenguinCardLevelSchema, { Id, Score: data.score, Star: data.stars })
-        ),
-        Quests: [...this.completedQuests.keys()].map((Id) =>
-          create(ActivityQuestSchema, { ActivityId: this.id, Id, Status: 2 })
-        ),
-      },
-    };
+    msg.PenguinCard = create(ActivityPenguinCardSchema, {
+      Levels: [...this.completedLevels.entries()].map(([Id, data]) =>
+        create(ActivityPenguinCardLevelSchema, { Id, Score: data.score, Star: data.stars })
+      ),
+      Quests: [...this.completedQuests.keys()].map((Id) =>
+        create(ActivityQuestSchema, { ActivityId: this.id, Id, Status: 2 })
+      ),
+    });
   }
 }

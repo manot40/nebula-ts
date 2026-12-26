@@ -286,10 +286,12 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Activi
         create(ActivityLevelsSettleRespSchema, {
           Exp: settleData.exp,
           ChangeInfo: change.toProto(),
-          Fixed: [...settleData.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
-          First: [...settleData.firstRewards.entries()].map(([Tid, Qty]) =>
-            create(ItemTplSchema, { Tid, Qty })
-          ),
+          Fixed: settleData.rewards
+            ? [...settleData.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
+            : [],
+          First: settleData.firstRewards
+            ? [...settleData.firstRewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty }))
+            : [],
         })
       );
     },

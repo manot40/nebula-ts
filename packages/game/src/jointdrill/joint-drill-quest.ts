@@ -16,7 +16,7 @@ export class JointDrillQuest {
   constructor(data?: JointDrillQuestDef) {
     if (!data) return;
     this.id = data.Id;
-    this.goal = data.Goal;
+    this.goal = data.getGoal();
     this.order = data.Order;
   }
 

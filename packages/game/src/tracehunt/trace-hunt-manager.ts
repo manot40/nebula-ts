@@ -271,7 +271,7 @@ export class TraceHuntManager {
   }
 
   getMaxLevel(): number {
-    return this.host.gameData.traceHuntLevelDataTable.size;
+    return this.host.gameData.traceHuntLevelDataTable.size();
   }
 
   addExp(amount: number): void {
@@ -294,7 +294,7 @@ export class TraceHuntManager {
   }
 
   getHuntCost(): TraceHuntSelfHuntExtraCostDef | undefined {
-    const times = Math.max(this.huntCount, this.host.gameData.traceHuntSelfHuntExtraCostDataTable.size);
+    const times = Math.max(this.huntCount, this.host.gameData.traceHuntSelfHuntExtraCostDataTable.size());
     return this.host.gameData.traceHuntSelfHuntExtraCostDataTable.get(times);
   }
 

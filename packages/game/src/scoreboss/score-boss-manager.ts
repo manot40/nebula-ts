@@ -49,11 +49,11 @@ export class ScoreBossManager {
   apply(levelId: number, buildId: bigint): { ok: true } | { ok: false; errorCode: number } {
     const control = this.getControlData();
     if (!control || !control.LevelGroup.includes(levelId)) {
-      return { ok: false, errorCode: PlayerErrorCode.ErrScoreBossNotAvailable };
+      return { ok: false, errorCode: PlayerErrorCode.ErrScoreBossNotOpen };
     }
     const build = this.host.getBuildById(buildId);
     if (!build) {
-      return { ok: false, errorCode: PlayerErrorCode.ErrBuildNotExist };
+      return { ok: false, errorCode: PlayerErrorCode.ErrRglBuildNotFound };
     }
     this.levelId = levelId;
     this.buildId = buildId;
@@ -106,11 +106,11 @@ export class ScoreBossManager {
     let shouldSave = false;
 
     for (const data of claims) {
-      if (starCount >= data.StarNeed && !this.ranking.claimedRewards.has(data.Id)) {
+      if (starCount >= data.StarNeed && !this.ranking.claimedRewards.has(data.getId())) {
         if (data.RewardItemId1 > 0 && data.RewardNum1 > 0) {
           rewards.add(data.RewardItemId1, data.RewardNum1);
         }
-        this.ranking.claimedRewards.add(data.Id);
+        this.ranking.claimedRewards.add(data.getId());
         shouldSave = true;
       }
     }

@@ -4,6 +4,7 @@ import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import {
   ActivityQuestSchema,
   ActivityTowerDefenseLevelSchema,
+  ActivityTowerDefenseSchema,
 } from '@nebula/proto/gen/Public_pb';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
@@ -54,17 +55,13 @@ export class TowerDefenseActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'TowerDefense',
-      value: {
-        $typeName: 'proto.ActivityTowerDefense',
-        Levels: [...this.completedStages.entries()].map(([Id, Star]) =>
-          create(ActivityTowerDefenseLevelSchema, { Id, Star })
-        ),
-        Quests: [...this.completedStages.keys()].map((Id) =>
-          create(ActivityQuestSchema, { ActivityId: this.id, Id, Status: 2 })
-        ),
-      },
-    };
+    msg.TowerDefense = create(ActivityTowerDefenseSchema, {
+      Levels: [...this.completedStages.entries()].map(([Id, Star]) =>
+        create(ActivityTowerDefenseLevelSchema, { Id, Star })
+      ),
+      Quests: [...this.completedStages.keys()].map((Id) =>
+        create(ActivityQuestSchema, { ActivityId: this.id, Id, Status: 2 })
+      ),
+    });
   }
 }

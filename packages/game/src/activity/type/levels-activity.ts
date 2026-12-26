@@ -6,7 +6,12 @@ import {
   type GameDoc,
 } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
-import { ActivityLevelSchema, UseBuildSchema, type ActivityLevel } from '@nebula/proto/gen/Public_pb';
+import {
+  ActivityLevelSchema,
+  ActivityLevelsSchema,
+  UseBuildSchema,
+  type ActivityLevel,
+} from '@nebula/proto/gen/Public_pb';
 import { EXP_ITEM_ID, ItemParamMap } from '@nebula/shared';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
@@ -64,18 +69,18 @@ export class LevelsActivity extends GameActivity {
     if (this.manager.host.getEnergy() < this.level.EnergyConsume) return null;
 
     const settleData = new InstanceSettleData();
-    settleData.win = star > 0;
-    settleData.first = settleData.win && !this.levels.has(this.level.Id);
+    settleData.isWin = star > 0;
+    settleData.isFirst = settleData.isWin && !this.levels.has(this.level.Id);
 
     const change = new PlayerChangeInfo();
-    if (settleData.win) {
+    if (settleData.isWin) {
       settleData.exp = this.level.EnergyConsume;
       this.manager.host.consumeEnergy(settleData.exp, change);
       settleData.generateRewards(this.level);
 
       this.manager.host.addItem(EXP_ITEM_ID, settleData.exp, change);
-      this.manager.host.addItems(settleData.rewards, change);
-      this.manager.host.addItems(settleData.firstRewards, change);
+      if (settleData.rewards) this.manager.host.addItems(settleData.rewards, change);
+      if (settleData.firstRewards) this.manager.host.addItems(settleData.firstRewards, change);
 
       let info = this.levels.get(this.level.Id);
       if (!info) {
@@ -154,12 +159,8 @@ export class LevelsActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
-    msg.Activity = {
-      case: 'Levels',
-      value: {
-        $typeName: 'proto.ActivityLevels',
-        Levels: [...this.levels.entries()].map(([id, level]) => level.toProto(id)),
-      },
-    };
+    msg.Levels = create(ActivityLevelsSchema, {
+      levels: [...this.levels.entries()].map(([id, level]) => level.toProto(id)),
+    });
   }
 }
