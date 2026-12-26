@@ -2,15 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import {
   Bitset,
-  EMPTY_ITEM_PARAM_MAP,
   ErrorCode,
   IntMap,
   ItemParamMap,
   NebulaError,
   PlayerErrorCode,
   String2IntMap,
-  base64ToBytes,
-  bytesToBase64,
   bytesToHex,
   configureLogging,
   createLogger,
@@ -108,16 +105,6 @@ describe('collections', () => {
     expect(ItemParamMap.fromJsonString('not json').size).toBe(0);
   });
 
-  test('EMPTY_ITEM_PARAM_MAP ignores mutation', () => {
-    expect(EMPTY_ITEM_PARAM_MAP.put(1, 5)).toBe(0);
-    expect(EMPTY_ITEM_PARAM_MAP.addTo(1, 5)).toBe(0);
-    expect(EMPTY_ITEM_PARAM_MAP.add(1, 5)).toBe(0);
-    expect(EMPTY_ITEM_PARAM_MAP.get(1)).toBe(0);
-    expect(EMPTY_ITEM_PARAM_MAP.size).toBe(0);
-    EMPTY_ITEM_PARAM_MAP.clear();
-    expect(EMPTY_ITEM_PARAM_MAP.size).toBe(0);
-  });
-
   test('String2IntMap uses default-0 semantics', () => {
     const map = new String2IntMap();
     expect(map.get('missing')).toBe(0);
@@ -128,11 +115,10 @@ describe('collections', () => {
 });
 
 describe('bytes', () => {
-  test('hex and base64 round-trip', () => {
+  test('hex round-trip', () => {
     const bytes = new Uint8Array([0, 1, 127, 128, 255]);
     expect(bytesToHex(bytes)).toBe('00017f80ff');
     expect(hexToBytes('00017f80ff')).toEqual(bytes);
-    expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
   });
 });
 

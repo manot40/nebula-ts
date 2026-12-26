@@ -270,7 +270,7 @@ export class GachaDef extends BaseDef {
       return;
     }
 
-    const isNewbieBanner = gameData.gachaNewbieDataTable.containsKey(this.Id);
+    const isNewbieBanner = gameData.gachaNewbieDataTable.has(this.Id);
     if (!isNewbieBanner && !this.containsAllowedCoinItem(storage.CostId)) {
       this.markInvalid();
       return;

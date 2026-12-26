@@ -15,7 +15,7 @@ import type { HttpContext } from './context';
 import { serverTypeRunsGame, serverTypeRunsLogin } from './context';
 
 type BunServer = Server<undefined>;
-type RouteResponse = Response | Promise<Response>;
+type RouteHandler = (request: Request, server: BunServer) => Response | Promise<Response>;
 
 function notFoundResponse(): Response {
   return new Response('{}', {
@@ -24,21 +24,16 @@ function notFoundResponse(): Response {
   });
 }
 
-function timed<Args extends unknown[]>(
-  ctx: HttpContext,
-  name: string,
-  handler: (...args: Args) => RouteResponse
-): (...args: Args) => RouteResponse {
+function timed(ctx: HttpContext, name: string, handler: RouteHandler): RouteHandler {
   if (!ctx.config.logOptions.httpDebug) {
     return handler;
   }
   const log = ctx.log.child('Server');
-  return async (...args) => {
+  return async (request, server) => {
     const start = performance.now();
-    const response = await handler(...args);
-    const request = args[0] instanceof Request ? args[0] : undefined;
+    const response = await handler(request, server);
     const elapsed = (performance.now() - start).toFixed(2);
-    log.info(`${request?.method ?? '?'} ${name} -> ${response.status} (${elapsed}ms)`);
+    log.info(`${request.method} ${name} -> ${response.status} (${elapsed}ms)`);
     return response;
   };
 }
@@ -79,111 +74,36 @@ async function serveStatic(request: Request, ctx: HttpContext): Promise<Response
 
 export function createHttpServer(ctx: HttpContext) {
   const agentZone = createAgentZoneHandler(ctx);
-  const loginOnly =
-    <Args extends unknown[]>(handler: (...args: Args) => RouteResponse) =>
-    (...args: Args): RouteResponse =>
-      serverTypeRunsLogin(ctx.serverType) ? handler(...args) : notFoundResponse();
-  const gameOnly =
-    <Args extends unknown[]>(handler: (...args: Args) => RouteResponse) =>
-    (...args: Args): RouteResponse =>
-      serverTypeRunsGame(ctx.serverType) ? handler(...args) : notFoundResponse();
+  const login = (request: Request) => handleUserLogin(request, ctx);
+  const setData = (request: Request) => handleUserSetData(request, ctx);
+  const runsLogin = serverTypeRunsLogin(ctx.serverType);
+  const runsGame = serverTypeRunsGame(ctx.serverType);
 
-  const routes = {
-    '/common/config': {
-      POST: timed(
-        ctx,
-        '/common/config',
-        loginOnly((request: Request) => handleCommonConfig(request, ctx))
-      ),
-    },
-    '/common/client-code': {
-      POST: timed(
-        ctx,
-        '/common/client-code',
-        loginOnly(() => handleCommonClientCode())
-      ),
-    },
-    '/common/version': {
-      POST: timed(
-        ctx,
-        '/common/version',
-        loginOnly(() => handleCommonVersion())
-      ),
-    },
-    '/user/detail': {
-      POST: timed(
-        ctx,
-        '/user/detail',
-        loginOnly((request: Request) => handleUserLogin(request, ctx))
-      ),
-    },
-    '/user/login': {
-      POST: timed(
-        ctx,
-        '/user/login',
-        loginOnly((request: Request) => handleUserLogin(request, ctx))
-      ),
-    },
-    '/user/quick-login': {
-      POST: timed(
-        ctx,
-        '/user/quick-login',
-        loginOnly((request: Request) => handleUserLogin(request, ctx))
-      ),
-    },
-    '/user/set': {
-      POST: timed(
-        ctx,
-        '/user/set',
-        loginOnly((request: Request) => handleUserSetData(request, ctx))
-      ),
-    },
-    '/user/set-info': {
-      POST: timed(
-        ctx,
-        '/user/set-info',
-        loginOnly((request: Request) => handleUserSetData(request, ctx))
-      ),
-    },
-    '/user/send-sms': {
-      POST: timed(
-        ctx,
-        '/user/send-sms',
-        loginOnly(() => handleOkEmpty())
-      ),
-    },
-    '/yostar/get-auth': {
-      POST: timed(
-        ctx,
-        '/yostar/get-auth',
-        loginOnly((request: Request) => handleGetAuth(request, ctx))
-      ),
-    },
-    '/yostar/send-code': {
-      POST: timed(
-        ctx,
-        '/yostar/send-code',
-        loginOnly(() => handleOkEmpty())
-      ),
-    },
-    '/meta/serverlist.html': {
-      GET: timed(
-        ctx,
-        '/meta/serverlist.html',
-        loginOnly(() => handleMetaServerlist(ctx))
-      ),
-    },
-    '/agent-zone-1/': {
-      POST: timed(
-        ctx,
-        '/agent-zone-1/',
-        gameOnly((request: Request, server: BunServer) => agentZone.handle(request, server))
-      ),
-    },
-    '/api/command': {
-      POST: timed(ctx, '/api/command', (request: Request) => handleRemoteCommand(request, ctx)),
-    },
-  };
+  const route = (
+    method: 'GET' | 'POST',
+    path: string,
+    enabled: boolean,
+    handler: RouteHandler
+  ): [string, Partial<Record<'GET' | 'POST', RouteHandler>>] => [
+    path,
+    { [method]: timed(ctx, path, enabled ? handler : notFoundResponse) },
+  ];
+  const routes = Object.fromEntries([
+    route('POST', '/common/config', runsLogin, (request) => handleCommonConfig(request, ctx)),
+    route('POST', '/common/client-code', runsLogin, handleCommonClientCode),
+    route('POST', '/common/version', runsLogin, handleCommonVersion),
+    route('POST', '/user/detail', runsLogin, login),
+    route('POST', '/user/login', runsLogin, login),
+    route('POST', '/user/quick-login', runsLogin, login),
+    route('POST', '/user/set', runsLogin, setData),
+    route('POST', '/user/set-info', runsLogin, setData),
+    route('POST', '/user/send-sms', runsLogin, handleOkEmpty),
+    route('POST', '/yostar/get-auth', runsLogin, (request) => handleGetAuth(request, ctx)),
+    route('POST', '/yostar/send-code', runsLogin, handleOkEmpty),
+    route('GET', '/meta/serverlist.html', runsLogin, () => handleMetaServerlist(ctx)),
+    route('POST', '/agent-zone-1/', runsGame, agentZone.handle),
+    route('POST', '/api/command', true, (request) => handleRemoteCommand(request, ctx)),
+  ]);
 
   return Bun.serve({
     hostname: ctx.config.httpServer.bindAddress,

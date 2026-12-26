@@ -55,8 +55,6 @@ export class GameSession implements GameSessionContext {
   ipAddress = '';
   platform = -1;
 
-  // 0 = AES-GCM, 1 = ChaCha20-Poly1305
-  encryptMethod = 0;
   clientPublicKey: Uint8Array | null = null;
   serverPublicKey: Uint8Array | null = null;
   serverPrivateKey: Uint8Array | null = null;
@@ -143,8 +141,6 @@ export class GameSession implements GameSessionContext {
       throw new Error('ECDH keys are not initialized');
     }
     this.key = generateKey(this.clientPublicKey, this.serverPublicKey, this.serverPrivateKey);
-    // Prefer native OpenSSL AES-GCM (0); ChaCha20 (1) remains supported for decrypt/parity.
-    this.encryptMethod = 0;
   }
 
   generateToken(): string {

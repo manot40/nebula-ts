@@ -6,7 +6,6 @@ import { NilSchema } from '../src/gen/Public_pb';
 import {
   NetMsgId,
   appendNextPackageField,
-  createQueuedPacketFromBytes,
   createQueuedPacketFromMessage,
   decodeMsg,
   decodeMsgId,
@@ -104,7 +103,7 @@ describe('PacketHelper framing', () => {
     expect(message.NextPackage).toEqual(bytes);
   });
 
-  test('queued packets chain via message objects or raw bytes', () => {
+  test('queued packets chain via message objects', () => {
     const next = encodeMsg(NetMsgId.ike_failed_ack);
 
     const messagePacket = createQueuedPacketFromMessage(
@@ -119,24 +118,6 @@ describe('PacketHelper framing', () => {
     const pong = fromBinary(PongSchema, decoded.payload);
     expect(pong.ServerTs).toBe(55n);
     expect(pong.NextPackage).toEqual(next);
-
-    const bytesPacket = createQueuedPacketFromBytes(
-      NetMsgId.player_ping_succeed_ack,
-      toBinary(PongSchema, create(PongSchema, { ServerTs: 77n }))
-    );
-    const framedBytes = bytesPacket.toByteArray(next);
-    const decodedBytes = decodeMsg(framedBytes);
-    const pongBytes = fromBinary(PongSchema, decodedBytes.payload);
-    expect(pongBytes.ServerTs).toBe(77n);
-    expect(pongBytes.NextPackage).toEqual(next);
-
-    const noChain = createQueuedPacketFromBytes(
-      NetMsgId.player_ping_succeed_ack,
-      toBinary(PongSchema, create(PongSchema, { ServerTs: 99n })),
-      false
-    );
-    expect(noChain.supportsNextPackage).toBe(false);
-    expect(fromBinary(PongSchema, decodeMsg(noChain.toByteArray(next)).payload).NextPackage.length).toBe(0);
   });
 });
 

@@ -12,14 +12,6 @@ export class DataTable<T extends BaseDef> implements Iterable<T> {
     this.map.set(key, res);
   }
 
-  contains(id: number): boolean {
-    return this.map.has(id);
-  }
-
-  containsKey(id: number): boolean {
-    return this.map.has(id);
-  }
-
   has(id: number): boolean {
     return this.map.has(id);
   }

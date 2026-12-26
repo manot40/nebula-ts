@@ -233,7 +233,6 @@ describe('GameSession', () => {
     expect(session.serverPublicKey![0]).toBe(0x04);
     expect(session.serverPrivateKey!.length).toBe(32);
     expect(session.key!.length).toBe(32);
-    expect([0, 1]).toContain(session.encryptMethod);
 
     session.token = null;
     session.lastActiveTime = 0;

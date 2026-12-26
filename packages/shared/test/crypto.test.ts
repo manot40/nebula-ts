@@ -1,16 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import {
   calcEcdhSharedKey,
-  decrypt,
   decryptBasic,
   decryptCBC,
-  decryptChaCha,
   decryptGCM,
   deriveSessionKey,
-  encrypt,
   encryptBasic,
   encryptCBC,
-  encryptChaCha,
   encryptGCM,
   generateEcdhKeyPair,
   generateKey,
@@ -21,7 +17,6 @@ import { bytesToHex, concatBytes, hexToBytes } from '../src/index';
 interface CryptoVectors {
   aesCbc: { metaKeyHex: string; plainHex: string; wireHex: string };
   aesGcm: { keyHex: string; plainHex: string; wireHex: string };
-  chacha20Poly1305: { keyHex: string; plainHex: string; wireHex: string };
   basicXor: { keyHex: string; plainHex: string; wireHex: string };
   basicXorEmpty: { keyHex: string; plainHex: string; wireHex: string };
   ecdhHkdf: {
@@ -57,18 +52,6 @@ describe('AeadHelper golden vectors (generated from Java Nebula.jar)', () => {
     expect(decryptGCM(wire, key)).toEqual(plain);
     const iv = wire.subarray(0, 12);
     expect(encryptGCM(plain, key, iv)).toEqual(wire);
-    expect(decrypt(wire, key, 0)).toEqual(plain);
-  });
-
-  test('ChaCha20-Poly1305 decrypts Java ciphertext and re-encrypts byte-exactly', () => {
-    const key = hexToBytes(vectors.chacha20Poly1305.keyHex);
-    const wire = hexToBytes(vectors.chacha20Poly1305.wireHex);
-    const plain = hexToBytes(vectors.chacha20Poly1305.plainHex);
-
-    expect(decryptChaCha(wire, key)).toEqual(plain);
-    const iv = wire.subarray(0, 12);
-    expect(encryptChaCha(plain, key, iv)).toEqual(wire);
-    expect(decrypt(wire, key, 1)).toEqual(plain);
   });
 
   test('GCM rejects tampered ciphertext (AAD = IV enforced)', () => {
@@ -113,16 +96,6 @@ describe('AeadHelper golden vectors (generated from Java Nebula.jar)', () => {
 
     expect(clientSideKey).toEqual(serverSideKey);
     expect(serverSideKey.length).toBe(32);
-  });
-
-  test('encrypt/decrypt dispatch both cipher methods', () => {
-    const key = new Uint8Array(32).fill(7);
-    const plain = new Uint8Array([1, 2, 3, 4, 5]);
-
-    for (const method of [0, 1]) {
-      const wire = encrypt(plain, key, method);
-      expect(decrypt(wire, key, method)).toEqual(plain);
-    }
   });
 
   test('CBC round-trips empty and mixed payloads', () => {

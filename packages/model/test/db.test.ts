@@ -2,20 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import { Int32, Long, type Db } from 'mongodb';
 import { loadConfig } from '@nebula/shared';
 import {
-  ACCOUNT_COLLECTIONS,
   DatabaseClient,
   DatabaseCounter,
   MongoAccountStore,
   PLAYER_COLLECTIONS,
-  PLAYER_COLLECTION_NAMES,
   createSessionKey,
   deletePlayerCollections,
 } from '../src/index';
 
 describe('PLAYER_COLLECTIONS registry', () => {
   test('covers all per-player collections without duplicates', () => {
-    expect(new Set(PLAYER_COLLECTION_NAMES).size).toBe(PLAYER_COLLECTIONS.length);
-    expect(PLAYER_COLLECTION_NAMES).toEqual([
+    expect(PLAYER_COLLECTIONS.map((spec) => spec.name)).toEqual([
       'players',
       'inventory',
       'formations',
@@ -42,7 +39,6 @@ describe('PLAYER_COLLECTIONS registry', () => {
       'gacha_history',
       'friendships',
     ]);
-    expect(ACCOUNT_COLLECTIONS).toEqual({ accounts: 'accounts', counters: 'counters' });
   });
 
   test('deletePlayerCollections issues Java-equivalent cleanup filters', async () => {

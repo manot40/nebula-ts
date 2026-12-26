@@ -1,14 +1,6 @@
 import type { Server } from 'bun';
 import { decodeMsgId, getMsgIdName } from '@nebula/proto';
-import {
-  KeyedLock,
-  decrypt,
-  decryptBasic,
-  decryptGCM,
-  encrypt,
-  encryptBasic,
-  encryptGCM,
-} from '@nebula/shared';
+import { KeyedLock, decryptBasic, decryptGCM, encryptBasic, encryptGCM } from '@nebula/shared';
 import type { HttpContext } from '../context';
 import { createHandlerRegistry } from '../handlers/registry';
 import { requiresPlayer, requiresSession } from '../handlers/types';
@@ -61,7 +53,6 @@ export function createAgentZoneHandler(ctx: HttpContext): {
       let session: GameSession | null = null;
       let sessionKey = ctx.crypto.garbleKey;
       let hasKey3 = false;
-      let encryptMethod = 0;
 
       const token = request.headers.get('x-token');
       if (token !== null) {
@@ -70,7 +61,6 @@ export function createAgentZoneHandler(ctx: HttpContext): {
           return agentEmpty(500);
         }
         sessionKey = session.key;
-        encryptMethod = session.encryptMethod;
         hasKey3 = true;
       }
 
@@ -86,12 +76,11 @@ export function createAgentZoneHandler(ctx: HttpContext): {
         let offset = 0;
 
         if (hasKey3) {
-          message = decrypt(message, sessionKey, encryptMethod);
           offset = 10;
         } else {
           message = decryptBasic(message, sessionKey);
-          message = decryptGCM(message, sessionKey);
         }
+        message = decryptGCM(message, sessionKey);
 
         msgId = decodeMsgId(message.subarray(offset, offset + 2));
         offset += 2;
@@ -139,11 +128,8 @@ export function createAgentZoneHandler(ctx: HttpContext): {
 
         log.packet('SEND', decodeMsgId(result), result.subarray(2));
 
-        let encrypted: Uint8Array;
-        if (hasKey3) {
-          encrypted = encrypt(result, sessionKey, encryptMethod);
-        } else {
-          encrypted = encryptGCM(result, sessionKey);
+        let encrypted = encryptGCM(result, sessionKey);
+        if (!hasKey3) {
           encrypted = encryptBasic(encrypted, sessionKey);
         }
 

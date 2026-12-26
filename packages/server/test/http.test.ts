@@ -11,12 +11,10 @@ import { GameContext } from '@nebula/game';
 import {
   calcEcdhSharedKey,
   createLogger,
-  decrypt,
   decryptBasic,
   decryptCBC,
   decryptGCM,
   deriveSessionKey,
-  encrypt,
   encryptBasic,
   encryptGCM,
   generateEcdhKeyPair,
@@ -466,7 +464,7 @@ describe('HTTP server + AgentZone integration', () => {
 
     const response = fromBinary(IKERespSchema, packet.payload);
     expect(response.Token.length).toBe(88);
-    expect([0, 1]).toContain(response.Cipher);
+    expect(response.Cipher).toBe(0);
     expect(response.PubKey.length).toBe(65);
     expect(response.PubKey[0]).toBe(0x04);
     expect(Math.abs(Number(response.ServerTs) - Math.floor(Date.now() / 1000))).toBeLessThan(10);
@@ -483,7 +481,7 @@ describe('HTTP server + AgentZone integration', () => {
     const authFrame = encodeMsg(NetMsgId.ike_req);
     const prefixed = new Uint8Array(10 + authFrame.length);
     prefixed.set(authFrame, 10);
-    const authBody = encrypt(prefixed, clientSessionKey, response.Cipher);
+    const authBody = encryptGCM(prefixed, clientSessionKey);
 
     const authenticated = await fetch(`${baseUrl}/agent-zone-1/`, {
       method: 'POST',
@@ -493,11 +491,7 @@ describe('HTTP server + AgentZone integration', () => {
     expect(authenticated.status).toBe(200);
     expect(authenticated.headers.get('server')).toBe('agent');
 
-    const authPlain = decrypt(
-      new Uint8Array(await authenticated.arrayBuffer()),
-      clientSessionKey,
-      response.Cipher
-    );
+    const authPlain = decryptGCM(new Uint8Array(await authenticated.arrayBuffer()), clientSessionKey);
     const authPacket = decodeMsg(authPlain);
     expect(authPacket.msgId).toBe(NetMsgId.ike_failed_ack);
     expect(authPacket.payload.length).toBe(0);

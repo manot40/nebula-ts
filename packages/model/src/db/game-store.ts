@@ -50,7 +50,7 @@ function encodeId(id: GameDocId): Int32 | Long | string | OpaqueBsonId {
   return id;
 }
 
-function toBsonValue(value: unknown): unknown {
+export function toBsonValue(value: unknown): unknown {
   if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'string') {
     return value;
   }
@@ -110,7 +110,7 @@ function toBsonValue(value: unknown): unknown {
   return value;
 }
 
-function fromBsonValue(value: unknown): unknown {
+export function fromBsonValue(value: unknown): unknown {
   if (value === null || value === undefined || typeof value !== 'object') {
     return value;
   }

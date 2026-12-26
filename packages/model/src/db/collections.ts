@@ -1,10 +1,5 @@
 import { Int32, type Db } from 'mongodb';
 
-export const ACCOUNT_COLLECTIONS = {
-  accounts: 'accounts',
-  counters: 'counters',
-} as const;
-
 export type PlayerCollectionCleanup = 'uid' | 'playerUid' | 'friendship';
 
 export interface PlayerCollectionSpec {
@@ -43,8 +38,6 @@ export const PLAYER_COLLECTIONS: readonly PlayerCollectionSpec[] = [
   { name: 'gacha_history', cleanup: 'playerUid' },
   { name: 'friendships', cleanup: 'friendship' },
 ];
-
-export const PLAYER_COLLECTION_NAMES: readonly string[] = PLAYER_COLLECTIONS.map((spec) => spec.name);
 
 export async function deletePlayerCollections(gameDb: Db, uid: number): Promise<void> {
   const uidValue = new Int32(uid);

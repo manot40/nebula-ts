@@ -135,23 +135,3 @@ export function createQueuedPacketFromMessage<Desc extends DescMessage>(
     },
   };
 }
-
-export function createQueuedPacketFromBytes(
-  msgId: number,
-  payload: Uint8Array,
-  supportsNextPackage = true
-): NetMsgPacket {
-  return {
-    msgId,
-    supportsNextPackage,
-    encodePayload(nextPackage?: Uint8Array): Uint8Array {
-      if (nextPackage && supportsNextPackage) {
-        return appendNextPackageField(payload, nextPackage);
-      }
-      return payload;
-    },
-    toByteArray(nextPackage?: Uint8Array): Uint8Array {
-      return encodeMsg(msgId, this.encodePayload(nextPackage));
-    },
-  };
-}

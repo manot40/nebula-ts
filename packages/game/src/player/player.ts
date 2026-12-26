@@ -985,7 +985,7 @@ export class Player {
   setMusicList(ids: readonly number[]): boolean {
     if (ids.length > MAX_MUSIC_LIST_SIZE) return false;
     for (const id of ids) {
-      if (this.deps.gameData.discDataTable.contains(id) && !this.characters.hasDisc(id)) return false;
+      if (this.deps.gameData.discDataTable.has(id) && !this.characters.hasDisc(id)) return false;
     }
     this.musicList = [...ids];
     this.music = this.musicList.length > 0 ? this.musicList[0]! : 0;

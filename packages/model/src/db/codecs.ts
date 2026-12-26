@@ -1,5 +1,5 @@
 import { Int32, Long } from 'mongodb';
-import { Bitset, IntMap, ItemParamMap, String2IntMap, type ItemParam } from '@nebula/shared';
+import type { Bitset, IntMap, String2IntMap } from '@nebula/shared';
 
 const INT32_MIN = -2_147_483_648;
 const INT32_MAX = 2_147_483_647;
@@ -91,36 +91,10 @@ export function decodeInt64Number(value: unknown): number {
   return asNumber;
 }
 
-function expectArray(value: unknown, label: string): unknown[] {
-  if (!Array.isArray(value)) {
-    throw new Error(`Expected a BSON array for ${label}`);
-  }
-  return value;
-}
-
-function expectRecord(value: unknown, label: string): Record<string, unknown> {
-  if (!isRecord(value)) {
-    throw new Error(`Expected a BSON document for ${label}`);
-  }
-  return value;
-}
-
-function parseIntegerMapKey(key: string): number {
-  if (!/^[+-]?\d+$/.test(key)) {
-    throw new Error(`Invalid integer map key: ${key}`);
-  }
-  return assertInt32(Number(key));
-}
-
 // Bitset (BitsetCodec): array of Int64 words
 
 export function encodeBitset(bitset: Bitset): Long[] {
   return bitset.getData().map((word) => Long.fromBigInt(word));
-}
-
-export function decodeBitset(value: unknown): Bitset {
-  const array = expectArray(value, 'bitset');
-  return new Bitset(array.map((entry) => decodeInt64(entry)));
 }
 
 // IntMap (Int2IntMapCodec): document of decimal integer keys -> Int32
@@ -133,28 +107,6 @@ export function encodeIntMap(map: IntMap): Record<string, Int32> {
   return out;
 }
 
-export function decodeIntMap(value: unknown): IntMap {
-  const record = expectRecord(value, 'int map');
-  const map = new IntMap();
-  for (const [key, entry] of Object.entries(record)) {
-    map.set(parseIntegerMapKey(key), decodeInt32(entry));
-  }
-  return map;
-}
-
-// ItemParamMap (ItemParamMapCodec): identical shape to Int2IntMap
-
-export const encodeItemParamMap: (map: ItemParamMap) => Record<string, Int32> = encodeIntMap;
-
-export function decodeItemParamMap(value: unknown): ItemParamMap {
-  const record = expectRecord(value, 'item param map');
-  const map = new ItemParamMap();
-  for (const [key, entry] of Object.entries(record)) {
-    map.set(parseIntegerMapKey(key), decodeInt32(entry));
-  }
-  return map;
-}
-
 // String2IntMap (String2IntMapCodec): document of string keys -> Int32
 
 export function encodeString2IntMap(map: String2IntMap): Record<string, Int32> {
@@ -163,52 +115,4 @@ export function encodeString2IntMap(map: String2IntMap): Record<string, Int32> {
     out[key] = encodeInt32(value);
   }
   return out;
-}
-
-export function decodeString2IntMap(value: unknown): String2IntMap {
-  const record = expectRecord(value, 'string map');
-  const map = new String2IntMap();
-  for (const [key, entry] of Object.entries(record)) {
-    map.set(key, decodeInt32(entry));
-  }
-  return map;
-}
-
-// IntList (IntListCodec): array of Int32
-
-export function encodeIntList(list: readonly number[]): Int32[] {
-  return list.map((value) => encodeInt32(value));
-}
-
-export function decodeIntList(value: unknown): number[] {
-  return expectArray(value, 'int list').map((entry) => decodeInt32(entry));
-}
-
-// IntSet (IntSetCodec): array of Int32
-
-export function encodeIntSet(set: ReadonlySet<number>): Int32[] {
-  return Array.from(set, (value) => encodeInt32(value));
-}
-
-export function decodeIntSet(value: unknown): Set<number> {
-  return new Set(expectArray(value, 'int set').map((entry) => decodeInt32(entry)));
-}
-
-// ItemParam entities (ItemParam.java) use short Gson field names (Tid/Qty).
-
-export interface ItemParamDocument {
-  Tid: number;
-  Qty: number;
-}
-
-export function encodeItemParam(item: ItemParam): ItemParamDocument {
-  return { Tid: assertInt32(item.id), Qty: assertInt32(item.count) };
-}
-
-export function decodeItemParam(value: unknown): ItemParam {
-  const record = expectRecord(value, 'item param');
-  return {
-    id: decodeInt32(record.Tid),
-    count: decodeInt32(record.Qty),
-  };
 }

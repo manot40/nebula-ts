@@ -1,6 +1,5 @@
 /** Core constants ported from emu.nebula.GameConstants. */
 export const GAME_VERSION = '2.3.0';
-export const UTC_TIME_ZONE = 'UTC';
 export const PROTO_BASE_TYPE_URL = 'type.googleapis.com/proto.';
 
 export const INTRO_GUIDE_ID = 1;
@@ -11,7 +10,6 @@ export const GOLD_ITEM_ID = 1;
 export const STELLANITE_DUST_ITEM_ID = 2;
 export const PAID_STELLANITE_LUMINA_ITEM_ID = 3;
 export const FREE_STELLANITE_LUMINA_ITEM_ID = 4;
-export const ENERGY_BUY_ITEM_ID = STELLANITE_DUST_ITEM_ID;
 export const EXP_ITEM_ID = 21;
 export const WEEKLY_ENTRY_ITEM_ID = 28;
 export const TOWER_EXPRESS_PASS_ID = 30;
@@ -45,10 +43,7 @@ export const MAX_BUILDS = 100;
 export const MAX_PRESETS = 50;
 export const MAX_VITA_PROJECTS = 5;
 
-export const MAX_GACHA_HISTORY_SAVE_RETRIES = 2;
-
 export const MAX_FRIENDSHIPS = 50;
-export const MAX_PENDING_FRIENDSHIPS = 30;
 
 // Battle Pass
 export const BATTLE_PASS_ID = 1;
@@ -87,20 +82,14 @@ export const TRACE_HUNT_MAX_TRACE_PROGRESS = 10_000;
 export const TRACE_HUNT_MAX_HUNT_PROGRESS = 10_000;
 
 // Dorm
-export const DORM_MAX_PRESET_NUM = 20;
 export const DORM_DEFAULT_PRESET_NUM = 10;
-export const DORM_MAX_ROOM_NUM = 4;
-export const DORM_INVITATION_ROLE_NORMAL_NUM = 3;
-export const DORM_INVITATION_ROLE_RAND_NUM = 1;
 export const DORM_ROLE_INTERACTION_MAX_NUM = 5;
 export const DORM_ROLE_INTERACTION_DROP_ID = 4002;
 export const DORM_ROLE_FAVORABILITY = 300;
 export const DORM_ROLE_AFFINITY_GIFT_MAX_NUM = 5;
-export const DORM_ROLE_AFFINITY_GIFT_DAILY_NUM = 1;
 export const DORM_NAME_RESET_TIME_LIMIT = 604_800;
 export const DORM_LIKE_LIMIT = 3;
 export const DORM_BLOCKS_CONVERT_PROP = 1;
-export const DORM_DEFAULT_ROOM_ID = 701001;
 export const DORM_MAX_NAME_LENGTH = 20;
 
 // Joint Drill

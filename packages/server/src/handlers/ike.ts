@@ -30,7 +30,7 @@ export function createIkeHandler(deps: IkeHandlerDependencies): NetHandler {
 
       const response = create(IKERespSchema, {
         Token: newSession.token ?? '',
-        Cipher: newSession.encryptMethod,
+        Cipher: 0, // AES-GCM; Java also offers ChaCha20 (1), which is far slower here
         ServerTs: BigInt(getCurrentServerTime()),
         PubKey: newSession.serverPublicKey ?? new Uint8Array(0),
       });

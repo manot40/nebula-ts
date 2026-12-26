@@ -200,7 +200,7 @@ export class CharacterSkillUpgradeDef extends BaseDef {
     if (this.GoldQty > 0) this.materials.add(GOLD_ITEM_ID, this.GoldQty);
 
     this.upgradeId = this.Group * 100 + this.AdvanceNum;
-    while (gameData.characterSkillUpgradeDataTable.containsKey(this.upgradeId)) {
+    while (gameData.characterSkillUpgradeDataTable.has(this.upgradeId)) {
       this.upgradeId += 1;
     }
   }

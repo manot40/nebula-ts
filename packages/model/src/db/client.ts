@@ -10,7 +10,6 @@ export interface IndexSpec {
 export const ACCOUNT_INDEXES: readonly IndexSpec[] = [
   { collection: 'accounts', key: { email: 1 } },
   { collection: 'accounts', key: { loginToken: 1 } },
-  { collection: 'accounts', key: { gameToken: 1 } },
 ];
 
 export const GAME_INDEXES: readonly IndexSpec[] = [

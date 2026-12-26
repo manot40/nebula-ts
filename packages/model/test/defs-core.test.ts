@@ -95,7 +95,7 @@ describe('DataTable', () => {
     table.add(b);
 
     expect(table.size()).toBe(2);
-    expect(table.contains(10)).toBe(true);
+    expect(table.has(10)).toBe(true);
     expect(table.has(10)).toBe(true);
     expect(table.get(10)).toBe(a);
     expect(table.get(20, 3)).toBe(b);

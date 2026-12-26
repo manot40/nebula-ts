@@ -172,36 +172,6 @@ export class ItemParamMap extends IntMap {
   }
 }
 
-export const EMPTY_ITEM_PARAM_MAP: ItemParamMap = new (class extends ItemParamMap {
-  override set(): this {
-    return this;
-  }
-
-  override put(): number {
-    return 0;
-  }
-
-  override addTo(): number {
-    return 0;
-  }
-
-  override delete(): boolean {
-    return false;
-  }
-
-  override clear(): void {
-    // no-op
-  }
-
-  override clone(): ItemParamMap {
-    return new ItemParamMap();
-  }
-
-  override multiply(): ItemParamMap {
-    return new ItemParamMap();
-  }
-})();
-
 /** String keyed map with fastutil `Object2IntMap` default-0 semantics. */
 export class String2IntMap implements Iterable<[string, number]> {
   private readonly map = new Map<string, number>();
