@@ -1,3 +1,4 @@
+export * from './console';
 export * from './context';
 export * from './handlers/ike';
 export * from './handlers/registry';

@@ -1,4 +1,3 @@
-import { createInterface } from 'node:readline/promises';
 import { getMsgIdName } from '@nebula/proto';
 import {
   createAccountStore,
@@ -21,25 +20,62 @@ import {
   type Logger,
   type LogSink,
 } from '@nebula/shared';
+import { startServerConsole, type ServerConsole } from './console';
 import { ServerType, serverTypeRunsGame, type HttpContext } from './context';
 import { createHttpServer } from './http';
 import { createGameModules } from './modules';
 import { PatchListManager } from './patchlist';
 
-export function parseServerType(args: readonly string[]): ServerType {
-  let serverType = ServerType.BOTH;
-  for (const arg of args) {
-    if (arg === '-login') {
-      serverType = ServerType.LOGIN;
-    } else if (arg === '-game') {
-      serverType = ServerType.GAME;
-    }
-  }
-  return serverType;
+export interface CliOptions {
+  readonly serverType: ServerType;
+  readonly noHandbook: boolean;
 }
 
-async function createBootLogger(config: AppConfig): Promise<Logger> {
-  const sinks: LogSink[] = [new ConsoleLogSink()];
+export interface ConsoleGateOptions {
+  readonly stdinIsTTY: boolean;
+  readonly stdoutIsTTY: boolean;
+  readonly noHandbook: boolean;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
+export function parseCliArgs(args: readonly string[]): CliOptions {
+  let serverType = ServerType.BOTH;
+  let noHandbook = false;
+  for (const arg of args) {
+    if (arg === '--login') {
+      serverType = ServerType.LOGIN;
+    } else if (arg === '--game') {
+      serverType = ServerType.GAME;
+    } else if (arg === '--nohandbook' || arg === '--skiphandbook') {
+      noHandbook = true;
+    }
+  }
+  return { serverType, noHandbook };
+}
+
+export function parseServerType(args: readonly string[]): ServerType {
+  return parseCliArgs(args).serverType;
+}
+
+export function shouldStartConsole(options: ConsoleGateOptions): boolean {
+  if (!options.stdinIsTTY || !options.stdoutIsTTY) {
+    return false;
+  }
+  if (options.noHandbook) {
+    return false;
+  }
+  const env = options.env;
+  if (env?.['TERM'] === 'dumb') {
+    return false;
+  }
+  if (env?.['CI'] === 'true' || env?.['CI'] === '1') {
+    return false;
+  }
+  return true;
+}
+
+async function createBootLogger(config: AppConfig, writeLine: (line: string) => void): Promise<Logger> {
+  const sinks: LogSink[] = [new ConsoleLogSink(writeLine)];
   try {
     const fileSink = new FileLogSink({ dir: './logs', file: 'latest.log' });
     await fileSink.init();
@@ -58,6 +94,10 @@ async function createBootLogger(config: AppConfig): Promise<Logger> {
 }
 
 export async function main(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  let writeConsoleLine = (line: string): void => {
+    process.stdout.write(`${line}\n`);
+  };
+
   let config: AppConfig;
   try {
     config = loadConfig();
@@ -65,7 +105,9 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     createLogger('Config').error('Invalid configuration', error);
     process.exit(1);
   }
-  const log = await createBootLogger(config);
+  const log = await createBootLogger(config, (line) => {
+    writeConsoleLine(line);
+  });
 
   log.info(`Starting Nebula ${GAME_VERSION}`);
 
@@ -73,7 +115,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   const dataVersion = config.customDataVersion > 0 ? config.customDataVersion : region.dataVersion;
   log.info(`Game version: ${GAME_VERSION}.${dataVersion} (${region.name.toUpperCase()})`);
 
-  const serverType = parseServerType(args);
+  const { serverType, noHandbook } = parseCliArgs(args);
 
   const crypto = regionKeys(config.region);
   const dbLog = log.child('Database');
@@ -151,29 +193,14 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   }
 
   let shuttingDown = false;
-  let rl: ReturnType<typeof createInterface> | null = null;
-  if (process.stdin.isTTY) {
-    rl = createInterface({ input: process.stdin, output: process.stdout });
-    void (async () => {
-      try {
-        while (!shuttingDown && rl) {
-          const line = (await rl.question('')).trim();
-          if (!line) continue;
-          const result = await commandManager.invoke(null, line);
-          log.info(result.message);
-        }
-      } catch {
-        // Readline closed during shutdown.
-      }
-    })();
-  }
+  let serverConsole: ServerConsole | null = null;
 
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) {
       return;
     }
     shuttingDown = true;
-    rl?.close();
+    await serverConsole?.close();
     log.info(`Shutting down (${signal})`);
     modules.gameContext.stop();
     try {
@@ -190,12 +217,31 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     await log.close();
   };
 
-  process.on('SIGINT', () => {
-    void shutdown('SIGINT').then(() => process.exit(0));
-  });
-  process.on('SIGTERM', () => {
-    void shutdown('SIGTERM').then(() => process.exit(0));
-  });
+  const triggerShutdown = (signal: string): void => {
+    void shutdown(signal).then(() => process.exit(0));
+  };
+
+  if (
+    shouldStartConsole({
+      stdinIsTTY: process.stdin.isTTY,
+      stdoutIsTTY: process.stdout.isTTY,
+      noHandbook,
+      env: process.env,
+    })
+  ) {
+    serverConsole = await startServerConsole({
+      commandManager,
+      log,
+      onSigint: () => triggerShutdown('SIGINT'),
+      getOnlineUids: () => [...modules.playerModule.getCachedPlayers().keys()],
+    });
+    writeConsoleLine = (line) => {
+      serverConsole?.writeLine(line);
+    };
+  }
+
+  process.on('SIGINT', () => triggerShutdown('SIGINT'));
+  process.on('SIGTERM', () => triggerShutdown('SIGTERM'));
 }
 
 if (import.meta.main) {
