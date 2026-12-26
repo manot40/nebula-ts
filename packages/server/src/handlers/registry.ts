@@ -21,6 +21,7 @@ import { registerDormHandlers } from './dorm';
 import { registerFriendHandlers } from './friends';
 import { registerGachaHandlers } from './gacha';
 import { createIkeHandler } from './ike';
+import { registerInfinityTowerHandlers } from './infinity-tower';
 import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
 import { registerMailHandlers } from './mail';
@@ -30,6 +31,7 @@ import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
 import { registerStoryHandlers } from './story';
 import { registerTutorialHandlers } from './tutorial';
+import { registerVampireHandlers } from './vampire';
 import type { NetHandler } from './types';
 
 export type HandlerRegistry = Map<number, NetHandler>;
@@ -104,6 +106,8 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   });
   registerDiscHandlers(handlers);
   registerDormHandlers(handlers);
+  registerInfinityTowerHandlers(handlers);
+  registerVampireHandlers(handlers);
   registerDatingPhoneHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });

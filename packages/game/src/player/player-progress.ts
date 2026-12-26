@@ -74,6 +74,14 @@ export class PlayerProgress {
   // Preserved verbatim for Tier 3 round-trip compatibility
   private extraFields: GameDoc = {};
 
+  getExtraField(key: string): unknown {
+    return this.extraFields[key];
+  }
+
+  setExtraField(key: string, value: unknown): void {
+    this.extraFields[key] = value;
+  }
+
   getTowerNpcLevel(npcId: number): number | undefined {
     const npcs = this.extraFields.towerNpcs;
     if (!npcs || typeof npcs !== 'object' || Array.isArray(npcs)) return undefined;

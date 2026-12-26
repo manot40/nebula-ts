@@ -78,12 +78,14 @@ import { DormManager } from '../dorm/dorm-manager';
 import { FormationManager } from '../formation/formation-manager';
 import { FriendList } from '../friends/friend-list';
 import { GachaManager } from '../gacha/gacha-manager';
+import { InfinityTowerManager } from '../infinitytower/infinity-tower-manager';
 import { InstanceManager } from '../instance/instance-manager';
 import { Inventory } from '../inventory/inventory';
 import { matchesShopCondition } from '../inventory/shop-condition';
 import { Mailbox } from '../mail/mailbox';
 import { QuestManager } from '../quest/quest-manager';
 import { StoryManager } from '../story/story-manager';
+import { VampireSurvivorManager } from '../vampire/vampire-survivor-manager';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from './player-manager';
 import { PlayerProgress } from './player-progress';
@@ -205,6 +207,8 @@ export class Player {
   readonly friendList: FriendList;
   readonly agentManager: AgentManager;
   readonly dormManager: DormManager;
+  readonly infinityTowerManager: InfinityTowerManager;
+  readonly vampireSurvivorManager: VampireSurvivorManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -403,6 +407,29 @@ export class Player {
         const friend = deps.getCachedPlayerByUid?.(uid) ?? (await deps.getPlayerByUid?.(uid)) ?? null;
         return friend ? friend.dormManager : null;
       },
+    });
+    this.infinityTowerManager = new InfinityTowerManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      progress: this.progress,
+      queueWrite: (fn) => this.queueWrite(fn),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      addItems: (items, change) => this.inventory.addItems(items, change),
+      trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+    });
+    this.vampireSurvivorManager = new VampireSurvivorManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      progress: this.progress,
+      getLevel: () => this.level,
+      hasBuild: () => false,
+      queueWrite: (fn) => this.queueWrite(fn),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+      updateVampireQuests: (levelId, isWin, score, isSeason) =>
+        this.questManager.updateVampireQuests(levelId, isWin, score, isSeason),
     });
   }
 
