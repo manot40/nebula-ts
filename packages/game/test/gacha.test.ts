@@ -9,6 +9,7 @@ import {
 } from '@nebula/model';
 import { WeightedList } from '@nebula/shared';
 import { GachaRollEngine } from '../src/gacha/gacha-roll-engine';
+import { GachaManager } from '../src/gacha/gacha-manager';
 import { NewbieGachaState } from '../src/gacha/newbie-gacha-state';
 import { GachaMode } from '../src/gacha/gacha-mode';
 import { GachaRewardResolver } from '../src/gacha/gacha-reward-resolver';
@@ -185,5 +186,51 @@ describe('NewbieGachaState', () => {
     expect(state.markReceived(1)).toBe(true);
     expect(state.canSpin()).toBe(false);
     expect(state.canObtain(1)).toBe(false);
+  });
+});
+
+describe('GachaManager legacy pity migration', () => {
+  test('derives storage pityStates from legacy banner-embedded counters when pityStates is absent', () => {
+    let saved = false;
+    const bannerA = new GachaDef();
+    bannerA.Id = 1001;
+    bannerA.StorageId = 10;
+    const bannerB = new GachaDef();
+    bannerB.Id = 1002;
+    bannerB.StorageId = 10;
+    const fakeGameData = {
+      gachaDataTable: new Map([
+        [1001, bannerA],
+        [1002, bannerB],
+      ]),
+    };
+
+    const manager = new GachaManager({
+      uid: 10001,
+      queueWrite: (fn) => {
+        saved = true;
+        void fn();
+      },
+      replaceOne: async () => {},
+      updateFields: async () => {},
+    });
+
+    manager.loadFromDocument(
+      {
+        _id: 10001,
+        banners: {
+          '1001': { id: 1001, total: 35, missTimesA: 22, missTimesUpA: 35, missTimesB: 4 },
+          '1002': { id: 1002, total: 10, missTimesA: 30, missTimesUpA: 12, missTimesB: 7 },
+        },
+      },
+      fakeGameData as never
+    );
+
+    const pity = manager.findPityState(10);
+    expect(pity).toBeDefined();
+    expect(pity?.missTimesA).toBe(30);
+    expect(pity?.missTimesUpA).toBe(35);
+    expect(pity?.missTimesB).toBe(7);
+    expect(saved).toBe(true);
   });
 });

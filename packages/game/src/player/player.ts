@@ -79,6 +79,7 @@ import { FriendList } from '../friends/friend-list';
 import { GachaManager } from '../gacha/gacha-manager';
 import { InstanceManager } from '../instance/instance-manager';
 import { Inventory } from '../inventory/inventory';
+import { matchesShopCondition } from '../inventory/shop-condition';
 import { Mailbox } from '../mail/mailbox';
 import { QuestManager } from '../quest/quest-manager';
 import { StoryManager } from '../story/story-manager';
@@ -543,8 +544,8 @@ export class Player {
           this.inventory.getMallPackagePurchaseCount(data.IdString),
           getCurrentServerTime(),
           this.deps.config.serverOptions.showAllSkinInMall,
-          true,
-          true
+          matchesShopCondition(this.level, data.ListCondType, data.listCondParams),
+          matchesShopCondition(this.level, data.OrderCondType, data.orderCondParams)
         ),
     };
   }
@@ -630,7 +631,7 @@ export class Player {
     this.progress.loadFromDocument(progDoc);
     this.mailbox.loadFromDocument(mailDoc);
     this.storyManager.loadFromDocument(storyDoc);
-    this.gachaManager.loadFromDocument(gachaDoc);
+    this.gachaManager.loadFromDocument(gachaDoc, this.deps.gameData);
     this.battlePassManager.loadFromDocument(bpDoc);
     this.agentManager.loadFromDocument(agentDoc);
     this.achievementManager.loadFromDocument(achDoc);
@@ -1226,8 +1227,8 @@ export class Player {
           this.inventory.getMallPackagePurchaseCount(def.IdString),
           getCurrentServerTime(),
           this.deps.config.serverOptions.showAllSkinInMall,
-          true,
-          true
+          matchesShopCondition(this.level, def.ListCondType, def.listCondParams),
+          matchesShopCondition(this.level, def.OrderCondType, def.orderCondParams)
         )
       ) {
         return true;

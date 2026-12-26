@@ -1,5 +1,6 @@
-import type { GachaDef, GachaNewbieDef, GameDoc } from '@nebula/model';
+import type { GachaDef, GachaNewbieDef, GameData, GameDoc } from '@nebula/model';
 import { GachaBannerInfo } from './gacha-banner-info';
+import { deriveLegacyPityStates } from './gacha-data-migration';
 import { GachaHistoryLog } from './gacha-history-log';
 import { GachaPityState } from './gacha-pity-state';
 import { NewbieGachaState } from './newbie-gacha-state';
@@ -108,7 +109,7 @@ export class GachaManager {
     );
   }
 
-  loadFromDocument(doc: GameDoc | null): void {
+  loadFromDocument(doc: GameDoc | null, gameData?: GameData): void {
     this.banners.clear();
     this.pityStates.clear();
     this.newbieStates.clear();
@@ -132,6 +133,18 @@ export class GachaManager {
         if (Number.isInteger(storageId) && value && typeof value === 'object' && !Array.isArray(value)) {
           this.pityStates.set(storageId, GachaPityState.fromDocument(value as GameDoc));
         }
+      }
+    }
+    if (this.pityStates.size === 0 && doc.banners && gameData) {
+      const derived = deriveLegacyPityStates(doc.banners, gameData);
+      if (derived) {
+        for (const [k, value] of Object.entries(derived)) {
+          const storageId = Number(k);
+          if (Number.isInteger(storageId) && value && typeof value === 'object' && !Array.isArray(value)) {
+            this.pityStates.set(storageId, GachaPityState.fromDocument(value as GameDoc));
+          }
+        }
+        this.save();
       }
     }
     if (doc.newbieStates && typeof doc.newbieStates === 'object' && !Array.isArray(doc.newbieStates)) {

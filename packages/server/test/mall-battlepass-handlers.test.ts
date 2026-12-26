@@ -5,9 +5,10 @@ import { BattlePassLevelBuyRespSchema } from '@nebula/proto/gen/BattlePassLevelB
 import { MallGemListSchema } from '@nebula/proto/gen/MallGemListOuterClass_pb';
 import { OrderInfoSchema } from '@nebula/proto/gen/MallGemOrder_pb';
 import { CollectRespSchema, ErrorSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
+import { MallPackageListSchema } from '@nebula/proto/gen/MallPackageListOuterClass_pb';
 import { ResidentShopGetReqSchema, ResidentShopGetRespSchema } from '@nebula/proto/gen/ResidentShopGet_pb';
 import { ResidentShopPurchaseReqSchema } from '@nebula/proto/gen/ResidentShopPurchase_pb';
-import { PlayerErrorCode } from '@nebula/shared';
+import { PlayerErrorCode, getCurrentServerTime } from '@nebula/shared';
 import { PacketTestHarness, create } from './harness';
 
 describe('mall, shop & battle pass handlers', () => {
@@ -118,5 +119,51 @@ describe('mall, shop & battle pass handlers', () => {
     expect((await client.sendEmpty(NetMsgId.client_event_report_req)).msgId).toBe(
       NetMsgId.client_event_report_succeed_ack
     );
+  });
+
+  test('mall package list/order and resident shop purchase enforce ShopCondition', async () => {
+    const client = await PacketTestHarness.createClient();
+    const { gameData } = client.runtime;
+    const now = getCurrentServerTime();
+
+    const gatedPkg = [...gameData.mallPackageDataTable].find(
+      (p) =>
+        p.ListCondType === 71 &&
+        p.listCondParams !== null &&
+        p.listCondParams.length > 0 &&
+        p.listCondParams[0]! > client.player.level &&
+        p.isVisible(now, client.runtime.config.serverOptions.showAllSkinInMall, true)
+    );
+    if (gatedPkg) {
+      const listResp = await client.sendEmpty(NetMsgId.mall_package_list_req);
+      expect(listResp.msgId).toBe(NetMsgId.mall_package_list_succeed_ack);
+      expect(listResp.parse(MallPackageListSchema).List.some((p) => p.Id === gatedPkg.IdString)).toBe(false);
+
+      const orderResp = await client.send(
+        NetMsgId.mall_package_order_req,
+        OrderInfoSchema,
+        create(OrderInfoSchema, { Id: gatedPkg.IdString })
+      );
+      expect(orderResp.msgId).toBe(NetMsgId.mall_package_order_failed_ack);
+    }
+
+    const gatedGoods = [...gameData.residentGoodsDataTable].find((g) => {
+      const shop = gameData.residentShopDataTable.get(g.ShopId);
+      return g.AppearCondType === 85 && shop !== undefined && shop.isVisible(now);
+    });
+    if (gatedGoods) {
+      if (gatedGoods.CurrencyItemId > 0) {
+        client.player.inventory.addItem(gatedGoods.CurrencyItemId, 1_000_000);
+      }
+      const blocked = await client.send(
+        NetMsgId.resident_shop_purchase_req,
+        ResidentShopPurchaseReqSchema,
+        create(ResidentShopPurchaseReqSchema, { GoodsId: gatedGoods.Id, Number: 1 })
+      );
+      expect(blocked.msgId).toBe(NetMsgId.resident_shop_purchase_failed_ack);
+    }
+
+    // Ensure at least one real condition-gated entry was exercised.
+    expect(gatedPkg !== undefined || gatedGoods !== undefined).toBe(true);
   });
 });

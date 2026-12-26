@@ -1,5 +1,11 @@
 import { create } from '@bufbuild/protobuf';
-import type { MallLoginActivityLike, PayModule } from '@nebula/game';
+import {
+  matchesResidentGoodsAppear,
+  matchesShopCondition,
+  type MallLoginActivityLike,
+  type PayModule,
+  type Player,
+} from '@nebula/game';
 import { QuestCondition, type GameData } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import {
@@ -36,7 +42,6 @@ import {
   javaStringHashCode,
   type AppConfig,
 } from '@nebula/shared';
-import type { Player } from '@nebula/game';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
 
@@ -155,7 +160,8 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ma
       const list = [];
       if (deps.gameData) {
         for (const data of deps.gameData.mallPackageDataTable) {
-          if (!data.isVisible(now, showAllSkins(), true)) continue;
+          const listMatches = matchesShopCondition(player.level, data.ListCondType, data.listCondParams);
+          if (!data.isVisible(now, showAllSkins(), listMatches)) continue;
           const bought = player.inventory.getMallPackagePurchaseCount(data.IdString);
           list.push(
             create(PackageInfoSchema, {
@@ -185,7 +191,13 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ma
 
       const now = getCurrentServerTime();
       const bought = player.inventory.getMallPackagePurchaseCount(data.IdString);
-      const canBuy = data.canPurchase(bought, now, showAllSkins(), true, true);
+      const canBuy = data.canPurchase(
+        bought,
+        now,
+        showAllSkins(),
+        matchesShopCondition(player.level, data.ListCondType, data.listCondParams),
+        matchesShopCondition(player.level, data.OrderCondType, data.orderCondParams)
+      );
 
       if (data.isCashPackage()) {
         const order = deps.payModule?.createPackageOrder(player, data, canBuy) ?? null;
@@ -392,6 +404,17 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ma
       const shopData = deps.gameData?.residentShopDataTable.get(data.ShopId);
       const now = getCurrentServerTime();
       if (!shopData || !shopData.isVisible(now)) {
+        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+      }
+      if (
+        deps.gameData &&
+        !matchesResidentGoodsAppear(
+          deps.gameData,
+          player.inventory.shopBuyCount,
+          data.AppearCondType,
+          data.appearCondParams
+        )
+      ) {
         return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
       }
       const bought = player.inventory.shopBuyCount.get(data.Id);
