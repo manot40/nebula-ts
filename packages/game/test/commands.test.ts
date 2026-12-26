@@ -424,7 +424,7 @@ describe('GM Command System', () => {
     // /give
     const giveRes = await env.manager.invoke(null, `/give 1 x500 @${player.uid}`);
     expect(giveRes.message).toBe('Give command success, check your mail');
-    expect(player.mailbox.list.length).toBe(1);
+    expect(player.mailbox.list.length).toBe(2); // welcome mail + this one
 
     // /level
     const badLevel = await env.manager.invoke(null, `/level 9999 @${player.uid}`);

@@ -331,12 +331,7 @@ export class QuestManager {
     table: ActivityQuestTable,
     questId: number
   ): PlayerChangeInfo | null {
-    let claimList = this.getClaimable(type, 0);
-    if (questId > 0) {
-      // Java parity: a quest claimed by id is not checked for completion.
-      const q = this.getQuest(type, questId);
-      claimList = q && !q.claimed ? [q] : [];
-    }
+    const claimList = this.getClaimable(type, questId);
     if (claimList.length === 0) return null;
 
     const change = new PlayerChangeInfo();

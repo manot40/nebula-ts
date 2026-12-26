@@ -96,6 +96,9 @@ export class PlayerModule {
 
       const player = Player.createNew(this.playerDeps(), uid, account, name, gender);
       await player.flushWrites();
+      // Saved last: if a write above fails, no player document exists and creation can be retried.
+      player.save();
+      await player.flushWrites();
       this.addToCache(player);
       return player;
     });

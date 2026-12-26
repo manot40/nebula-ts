@@ -548,6 +548,7 @@ export class Player {
     });
   }
 
+  /** The caller saves the player document itself, once the writes queued here have succeeded. */
   static createNew(
     deps: PlayerDeps,
     uid: number,
@@ -574,7 +575,7 @@ export class Player {
     }
     p.formations.save();
     p.progress.save();
-    p.mailbox.save();
+    p.mailbox.sendWelcomeMail(deps.config.serverOptions.welcome);
     p.achievementManager.save();
     p.storyManager.save();
     p.gachaManager.save();
@@ -584,7 +585,6 @@ export class Player {
     p.traceHuntManager.initNew();
     p.activityManager.init();
     p.questManager.initAllNewPlayer();
-    p.save();
     p.loaded = true;
     return p;
   }
@@ -725,14 +725,22 @@ export class Player {
     );
   }
 
+  /** Runs every queued write even if one fails, then throws the failures. Failed writes are not retried. */
   async flushWrites(): Promise<void> {
+    const errors: unknown[] = [];
     while (this.writeQueue.size > 0) {
       const batch = this.writeQueue;
       this.writeQueue = new Map();
       for (const fn of batch.values()) {
-        await fn();
+        try {
+          await fn();
+        } catch (error) {
+          errors.push(error);
+        }
       }
     }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, `${errors.length} queued writes failed`);
   }
 
   // Session

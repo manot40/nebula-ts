@@ -119,7 +119,7 @@ export class Mailbox implements Iterable<GameMail> {
       | undefined
   ): void {
     if (!welcomeMail) return;
-    const mail = new GameMail(welcomeMail.title, welcomeMail.sender, welcomeMail.content);
+    const mail = new GameMail(welcomeMail.sender, welcomeMail.title, welcomeMail.content);
     for (const param of welcomeMail.attachments) {
       mail.addAttachment(param.id, param.count);
     }

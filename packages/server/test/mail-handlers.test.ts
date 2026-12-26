@@ -11,6 +11,7 @@ describe('mail handlers', () => {
   test('send sets State.Mail.New, list/read/pin/recv/remove round-trip cleanly', async () => {
     const client = await PacketTestHarness.createClient();
     const player = client.player;
+    player.mailbox.list = []; // drop the welcome mail
     const mail = new GameMail('System', 'Welcome', 'Enjoy your stay');
     mail.addAttachment(1, 100);
     player.mailbox.sendMail(mail);

@@ -207,14 +207,14 @@ export class GameDisc {
   }
 
   limitBreak(count: number): PlayerChangeInfo | null {
-    if (count <= 0) return null;
-    const materials = ItemParamMap.of(this.data.TransformItemId, count);
+    const stars = Math.min(count, 5 - this.star);
+    if (stars <= 0) return null;
+    const materials = ItemParamMap.of(this.data.TransformItemId, stars);
     if (!this.parent.inventory.hasItems(materials)) return null;
 
     const change = this.parent.inventory.removeItems(materials);
-    const oldStar = this.star;
-    this.star = Math.min(this.star + count, 5);
-    if (this.star !== oldStar) this.save();
+    this.star += stars;
+    this.save();
     return change.setSuccess(true);
   }
 
