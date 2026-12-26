@@ -718,3 +718,91 @@ export class ActivityMailBindControlDef extends BaseDef {
     if (this.Reward1Tid > 0 && this.Reward1Qty > 0) this.rewards.add(this.Reward1Tid, this.Reward1Qty);
   }
 }
+
+function parseRewardRecord(raw: string): ItemParamMap {
+  const map = new ItemParamMap();
+  const parsed = raw ? safeJsonDecode<Record<string, number>>(raw) : null;
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    for (const [k, v] of Object.entries(parsed)) {
+      const id = Number(k);
+      if (Number.isInteger(id) && id > 0 && typeof v === 'number' && v > 0) map.add(id, v);
+    }
+  }
+  return map;
+}
+
+export class CookieLevelDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+  FirstCompletionScore = 0;
+  FirstCompletionReward1Tid = 0;
+  FirstCompletionReward1Qty = 0;
+  FirstCompletionReward2Tid = 0;
+  FirstCompletionReward2Qty = 0;
+
+  firstRewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.firstRewards = new ItemParamMap();
+    if (this.FirstCompletionReward1Tid > 0 && this.FirstCompletionReward1Qty > 0)
+      this.firstRewards.add(this.FirstCompletionReward1Tid, this.FirstCompletionReward1Qty);
+    if (this.FirstCompletionReward2Tid > 0 && this.FirstCompletionReward2Qty > 0)
+      this.firstRewards.add(this.FirstCompletionReward2Tid, this.FirstCompletionReward2Qty);
+  }
+}
+
+export class BdConvertDef extends BaseDef {
+  Id = 0;
+  OptionList: number[] = [];
+  RewardGroup = 0;
+  ScoreItemId = 0;
+  ScoreItemLimit = 0;
+
+  optionSet = new Set<number>();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.optionSet = new Set(this.OptionList ?? []);
+  }
+}
+
+export class BdConvertContentDef extends BaseDef {
+  Id = 0;
+  MaxSub = 0;
+  BasicReward = '';
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = parseRewardRecord(this.BasicReward);
+  }
+}
+
+export class BdConvertRewardGroupDef extends BaseDef {
+  Id = 0;
+  GroupId = 0;
+  CompleteCond = 0;
+  CompleteCondParams: number[] = [];
+  Rewards = '';
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = parseRewardRecord(this.Rewards);
+  }
+}

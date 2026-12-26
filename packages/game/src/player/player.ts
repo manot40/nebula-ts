@@ -538,6 +538,7 @@ export class Player {
       hasItem: (id, count) => this.inventory.hasItem(id, count),
       hasItems: (items) => this.inventory.hasItems(items),
       getResourceCount: (id) => this.inventory.getResourceCount(id),
+      getItemCount: (id) => this.inventory.getItemCount(id),
       addItem: (id, count, change) => this.inventory.addItem(id, count, change),
       addItems: (items, change) => this.inventory.addItems(items, change),
       removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),

@@ -11,6 +11,8 @@ import { ActivityType } from './activity-type';
 import type { GameActivity } from './game-activity';
 import { AdvertiseActivity } from './type/advertise-activity';
 import { AvgActivity } from './type/avg-activity';
+import { BdConvertActivity } from './type/bd-convert-activity';
+import { CookieActivity } from './type/cookie-activity';
 import { DoubleActivity } from './type/double-activity';
 import { FollowSocialMediaActivity } from './type/follow-social-media-activity';
 import { GingerbreadActivity } from './type/gingerbread-activity';
@@ -47,6 +49,7 @@ export interface ActivityManagerHost {
   hasItem(id: number, count: number): boolean;
   hasItems(items: ItemParamMap): boolean;
   getResourceCount(id: number): number;
+  getItemCount(id: number): number;
   addItem(id: number, count: number, change?: PlayerChangeInfo): PlayerChangeInfo;
   addItems(items: ItemParamMap, change?: PlayerChangeInfo): PlayerChangeInfo;
   removeItem(id: number, count: number, change?: PlayerChangeInfo): PlayerChangeInfo;
@@ -178,6 +181,10 @@ export class ActivityManager {
         return new DoubleActivity(this, data);
       case ActivityType.MailBind:
         return new MailBindActivity(this, data);
+      case ActivityType.Cookie:
+        return new CookieActivity(this, data);
+      case ActivityType.BDConvert:
+        return new BdConvertActivity(this, data);
       case ActivityType.MallLogin:
         return new MallLoginActivity(this, data);
       case ActivityType.SignIn:

@@ -1,6 +1,8 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import {
   AvgActivity,
+  BdConvertActivity,
+  CookieActivity,
   DoubleActivity,
   FollowSocialMediaActivity,
   GingerbreadActivity,
@@ -25,6 +27,7 @@ import { ActivityArchiveStoryApplyReqSchema } from '@nebula/proto/gen/ActivityAr
 import { ActivityArchiveStoryChapterPassReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryChapterPass_pb';
 import { ActivityArchiveStorySettleReqSchema } from '@nebula/proto/gen/ActivityArchiveStorySettle_pb';
 import { ActivityAvgRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityAvgRewardReceive_pb';
+import { ActivityCookieSettleReqSchema } from '@nebula/proto/gen/ActivityCookieSettle_pb';
 import { ActivityRespSchema } from '@nebula/proto/gen/ActivityDetail_pb';
 import { ActivityDoubleQuestRewardReqSchema } from '@nebula/proto/gen/ActivityDoubleQuestRewardReceive_pb';
 import {
@@ -85,6 +88,12 @@ import {
   ActivityTrekkerVersusSettleRespSchema,
 } from '@nebula/proto/gen/ActivityTrekkerVersusSettle_pb';
 import { ActivityTrialRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityTrialRewardReceive_pb';
+import { BuildConvertDetailListGetRespSchema } from '@nebula/proto/gen/BuildConvertDetailListGet_pb';
+import { BuildConvertGroupRewardReceiveRespSchema } from '@nebula/proto/gen/BuildConvertGroupRewardReceive_pb';
+import {
+  BuildConvertSubmitReqSchema,
+  BuildConvertSubmitRespSchema,
+} from '@nebula/proto/gen/BuildConvertSubmit_pb';
 import {
   ActivityStoryChapterSchema,
   ChangeInfoSchema,
@@ -95,7 +104,7 @@ import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
-/** Registers all 41 Activity packet handlers. */
+/** Registers all 45 Activity packet handlers. */
 export function registerActivityHandlers(handlers: HandlerRegistry, deps: HandlerRegistryDependencies): void {
   handlers.set(NetMsgId.activity_archive_story_apply_req, {
     handle(session, message) {
@@ -160,6 +169,89 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
         NetMsgId.activity_avg_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_cookie_settle_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityCookieSettleReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(CookieActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_cookie_settle_failed_ack);
+      const change = activity.settle(req.LevelId, req.Score);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_cookie_settle_failed_ack);
+      if (!change.isEmpty()) {
+        return session!.encodeMessage(
+          NetMsgId.activity_cookie_settle_succeed_ack,
+          ChangeInfoSchema,
+          change.toProto()
+        );
+      }
+      return session!.encodeMsg(NetMsgId.activity_cookie_settle_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.build_convert_detail_list_get_req, {
+    handle(session) {
+      const details = [...getPlayer(session).starTowerManager.getBuilds().values()].map((b) => b.toProto());
+      return session!.encodeMessage(
+        NetMsgId.build_convert_detail_list_get_succeed_ack,
+        BuildConvertDetailListGetRespSchema,
+        create(BuildConvertDetailListGetRespSchema, { Details: details })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.build_convert_submit_req, {
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = fromBinary(BuildConvertSubmitReqSchema, message);
+      const activity = player.activityManager.getActivity(BdConvertActivity, req.ActivityId);
+      if (!activity || req.BuildIds.length === 0) {
+        return session!.encodeMsg(NetMsgId.build_convert_submit_failed_ack);
+      }
+      const uniqueIds = new Set(req.BuildIds);
+      if (uniqueIds.size !== req.BuildIds.length) {
+        return session!.encodeMsg(NetMsgId.build_convert_submit_failed_ack);
+      }
+      const res = activity.submit(req.ContentId, req.BuildIds.length, (change) => {
+        for (const id of req.BuildIds) {
+          const b = player.starTowerManager.getBuildById(id);
+          if (!b || b.lock) return false;
+        }
+        for (const id of req.BuildIds) {
+          player.starTowerManager.deleteBuild(id, change);
+        }
+        return true;
+      });
+      if (!res) return session!.encodeMsg(NetMsgId.build_convert_submit_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.build_convert_submit_succeed_ack,
+        BuildConvertSubmitRespSchema,
+        create(BuildConvertSubmitRespSchema, {
+          Change: res.change.toProto(),
+          AwardItems: toItemTpls(res.awards),
+          Number: res.number,
+        })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.build_convert_group_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = getPlayer(session).activityManager.getActivity(BdConvertActivity, req.Value);
+      if (!activity) return session!.encodeMsg(NetMsgId.build_convert_group_reward_receive_failed_ack);
+      const res = activity.claimGroupRewards();
+      if (!res) return session!.encodeMsg(NetMsgId.build_convert_group_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.build_convert_group_reward_receive_succeed_ack,
+        BuildConvertGroupRewardReceiveRespSchema,
+        create(BuildConvertGroupRewardReceiveRespSchema, {
+          Ids: res.ids,
+          Change: res.change.toProto(),
+          AwardItems: toItemTpls(res.awards),
+        })
       );
     },
   });

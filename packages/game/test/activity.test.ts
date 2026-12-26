@@ -65,6 +65,7 @@ describe('ActivityModule & ActivityManager', () => {
       hasItem: (id, qty) => bag.get(id) >= qty,
       hasItems: (items) => [...items.entries()].every(([id, qty]) => bag.get(id) >= qty),
       getResourceCount: (id) => bag.get(id),
+      getItemCount: (id) => bag.get(id),
       addItem: (id, qty, change = new PlayerChangeInfo()) => {
         if (qty > 0) bag.add(id, qty);
         return change;

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { StarTowerBuild } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { ActivityAvgRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityAvgRewardReceive_pb';
+import { ActivityCookieSettleReqSchema } from '@nebula/proto/gen/ActivityCookieSettle_pb';
 import { ActivityRespSchema } from '@nebula/proto/gen/ActivityDetail_pb';
 import { ActivityDoubleQuestRewardReqSchema } from '@nebula/proto/gen/ActivityDoubleQuestRewardReceive_pb';
 import { ActivityPenguinCardEndlessLevelSaveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardEndlessLevelSave_pb';
@@ -10,6 +12,12 @@ import { ActivityPeriodicRewardReqSchema } from '@nebula/proto/gen/ActivityPerio
 import { ActivityShareRewardReqSchema } from '@nebula/proto/gen/ActivityShareRewardReceive_pb';
 import { ActivityTowerDefenseLevelSettleReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseLevelSettle_pb';
 import { ActivityTowerDefenseQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseQuestRewardReceive_pb';
+import { BuildConvertDetailListGetRespSchema } from '@nebula/proto/gen/BuildConvertDetailListGet_pb';
+import { BuildConvertGroupRewardReceiveRespSchema } from '@nebula/proto/gen/BuildConvertGroupRewardReceive_pb';
+import {
+  BuildConvertSubmitReqSchema,
+  BuildConvertSubmitRespSchema,
+} from '@nebula/proto/gen/BuildConvertSubmit_pb';
 import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { PacketTestHarness } from './harness';
 
@@ -256,18 +264,16 @@ describe('ActivityParityTest', () => {
     expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem + 50);
 
     // Duplicate & invalid channel fail
-    const dup1 = await client.send(
-      NetMsgId.activity_share_reward_receive_req,
-      ActivityShareRewardReqSchema,
-      { ActivityId: 211001, ChannelId: 1 }
-    );
+    const dup1 = await client.send(NetMsgId.activity_share_reward_receive_req, ActivityShareRewardReqSchema, {
+      ActivityId: 211001,
+      ChannelId: 1,
+    });
     expect(dup1.msgId).toBe(NetMsgId.activity_share_reward_receive_failed_ack);
 
-    const bad = await client.send(
-      NetMsgId.activity_share_reward_receive_req,
-      ActivityShareRewardReqSchema,
-      { ActivityId: 211001, ChannelId: 99 }
-    );
+    const bad = await client.send(NetMsgId.activity_share_reward_receive_req, ActivityShareRewardReqSchema, {
+      ActivityId: 211001,
+      ChannelId: 99,
+    });
     expect(bad.msgId).toBe(NetMsgId.activity_share_reward_receive_failed_ack);
 
     const getShareState = async () =>
@@ -518,5 +524,147 @@ describe('ActivityParityTest', () => {
     const hs = list.find((a) => a.Id === 1110002);
     expect(hs).toBeDefined();
     expect(hs!.HistoryStoryChapter).toBeDefined();
+  });
+
+  test('cookie settle grants first-clear reward on threshold, tracks maxScore, and persists', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [400001]);
+
+    const getCookie = async () =>
+      (await client.send(NetMsgId.activity_detail_req))
+        .parse(ActivityRespSchema)
+        .List.find((a) => a.Id === 400001)?.Cookie;
+
+    const beforeItem = client.player.inventory.getItemCount(73102);
+    const beforeGem = client.player.inventory.getResourceCount(2);
+
+    // Below FirstCompletionScore (40): updates MaxScore only, no reward
+    expect(
+      (
+        await client.send(NetMsgId.activity_cookie_settle_req, ActivityCookieSettleReqSchema, {
+          ActivityId: 400001,
+          LevelId: 1001,
+          Score: 20,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_cookie_settle_succeed_ack);
+    expect(client.player.inventory.getItemCount(73102)).toBe(beforeItem);
+    expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem);
+    expect((await getCookie())?.Levels.find((l) => l.LevelId === 1001)?.FirstComplete).toBe(false);
+    expect((await getCookie())?.Levels.find((l) => l.LevelId === 1001)?.MaxScore).toBe(20);
+
+    // Meets threshold (60 >= 40): grants first-clear reward once
+    expect(
+      (
+        await client.send(NetMsgId.activity_cookie_settle_req, ActivityCookieSettleReqSchema, {
+          ActivityId: 400001,
+          LevelId: 1001,
+          Score: 60,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_cookie_settle_succeed_ack);
+    expect(client.player.inventory.getItemCount(73102)).toBe(beforeItem + 300);
+    expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem + 50);
+
+    // Replay with higher score: updates MaxScore, no duplicate reward
+    expect(
+      (
+        await client.send(NetMsgId.activity_cookie_settle_req, ActivityCookieSettleReqSchema, {
+          ActivityId: 400001,
+          LevelId: 1001,
+          Score: 80,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_cookie_settle_succeed_ack);
+    expect(client.player.inventory.getItemCount(73102)).toBe(beforeItem + 300);
+    expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem + 50);
+
+    // Invalid level fails
+    expect(
+      (
+        await client.send(NetMsgId.activity_cookie_settle_req, ActivityCookieSettleReqSchema, {
+          ActivityId: 400001,
+          LevelId: 999999,
+          Score: 100,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_cookie_settle_failed_ack);
+
+    await client.relog();
+    const lv = (await getCookie())?.Levels.find((l) => l.LevelId === 1001);
+    expect(lv?.MaxScore).toBe(80);
+    expect(lv?.FirstComplete).toBe(true);
+  });
+
+  test('bdConvert lists builds, submits builds up to MaxSub, claims group rewards, and persists', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [500001]);
+
+    const b1 = new StarTowerBuild(client.player.starTowerManager);
+    const b2 = new StarTowerBuild(client.player.starTowerManager);
+    client.player.starTowerManager.addBuild(b1);
+    client.player.starTowerManager.addBuild(b2);
+
+    const detailList = await client.send(NetMsgId.build_convert_detail_list_get_req);
+    expect(detailList.msgId).toBe(NetMsgId.build_convert_detail_list_get_succeed_ack);
+    const detailIds = detailList.parse(BuildConvertDetailListGetRespSchema).Details.map((d) => d.Brief?.Id);
+    expect(detailIds).toContain(b1.uid);
+    expect(detailIds).toContain(b2.uid);
+
+    // Early group reward claim fails (0 score)
+    expect(
+      (await client.send(NetMsgId.build_convert_group_reward_receive_req, UI32Schema, { Value: 500001 }))
+        .msgId
+    ).toBe(NetMsgId.build_convert_group_reward_receive_failed_ack);
+
+    const beforeScore = client.player.inventory.getItemCount(73201);
+    const submitResp = await client.send(NetMsgId.build_convert_submit_req, BuildConvertSubmitReqSchema, {
+      ActivityId: 500001,
+      ContentId: 101,
+      BuildIds: [b1.uid],
+    });
+    expect(submitResp.msgId).toBe(NetMsgId.build_convert_submit_succeed_ack);
+    const submitted = submitResp.parse(BuildConvertSubmitRespSchema);
+    expect(submitted.Number).toBe(1);
+    expect(submitted.AwardItems.length).toBeGreaterThan(0);
+    expect(client.player.starTowerManager.getBuildById(b1.uid)).toBeUndefined();
+    expect(client.player.inventory.getItemCount(73201)).toBe(beforeScore + 600);
+
+    // Exceeding MaxSub (1) fails
+    expect(
+      (
+        await client.send(NetMsgId.build_convert_submit_req, BuildConvertSubmitReqSchema, {
+          ActivityId: 500001,
+          ContentId: 101,
+          BuildIds: [b2.uid],
+        })
+      ).msgId
+    ).toBe(NetMsgId.build_convert_submit_failed_ack);
+
+    // Claim group rewards for score 600 -> 101 (200), 102 (400), 103 (600)
+    const claimGroup = await client.send(NetMsgId.build_convert_group_reward_receive_req, UI32Schema, {
+      Value: 500001,
+    });
+    expect(claimGroup.msgId).toBe(NetMsgId.build_convert_group_reward_receive_succeed_ack);
+    const claimed = claimGroup.parse(BuildConvertGroupRewardReceiveRespSchema);
+    expect(claimed.Ids).toContain(101);
+    expect(claimed.Ids).toContain(102);
+    expect(claimed.Ids).toContain(103);
+    expect(claimed.AwardItems.length).toBeGreaterThan(0);
+
+    // Re-claim fails
+    expect(
+      (await client.send(NetMsgId.build_convert_group_reward_receive_req, UI32Schema, { Value: 500001 }))
+        .msgId
+    ).toBe(NetMsgId.build_convert_group_reward_receive_failed_ack);
+
+    await client.relog();
+    const bd = (await client.send(NetMsgId.activity_detail_req))
+      .parse(ActivityRespSchema)
+      .List.find((a) => a.Id === 500001)?.BdConvert;
+    expect(bd?.Contents.find((c) => c.Id === 101)?.Num).toBe(1);
+    expect(bd?.Quests.find((q) => q.Id === 101)?.Status).toBe(2);
+    expect(bd?.Quests.find((q) => q.Id === 102)?.Status).toBe(2);
+    expect(client.player.starTowerManager.getBuildById(b1.uid)).toBeUndefined();
   });
 });

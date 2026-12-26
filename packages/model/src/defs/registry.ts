@@ -18,6 +18,10 @@ import {
   ActivityStoryDef,
   ActivityTaskDef,
   ActivityTaskGroupDef,
+  BdConvertContentDef,
+  BdConvertDef,
+  BdConvertRewardGroupDef,
+  CookieLevelDef,
   FollowSocialMediaControlDef,
   FollowSocialMediaLinkConfigDef,
   GingerbreadControlDef,
@@ -691,6 +695,18 @@ export const DEF_REGISTRY: readonly DefTableSpec<GameData, BaseDef>[] = [
   }),
   makeDefSpec('ActivityMailBindControl.json', ActivityMailBindControlDef, {
     getTable: (gd) => gd.activityMailBindControlDataTable,
+  }),
+  makeDefSpec('CookieLevel.json', CookieLevelDef, {
+    getTable: (gd) => gd.cookieLevelDataTable,
+  }),
+  makeDefSpec('BdConvert.json', BdConvertDef, {
+    getTable: (gd) => gd.bdConvertDataTable,
+  }),
+  makeDefSpec('BdConvertContent.json', BdConvertContentDef, {
+    getTable: (gd) => gd.bdConvertContentDataTable,
+  }),
+  makeDefSpec('BdConvertRewardGroup.json', BdConvertRewardGroupDef, {
+    getTable: (gd) => gd.bdConvertRewardGroupDataTable,
   }),
   makeDefSpec('TrialControl.json', TrialControlDef, { getTable: (gd) => gd.trialControlDataTable }),
   makeDefSpec('TrialGroup.json', TrialGroupDef, { getTable: (gd) => gd.trialGroupDataTable }),

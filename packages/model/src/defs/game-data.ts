@@ -28,6 +28,10 @@ import type {
   ActivityStoryDef,
   ActivityTaskDef,
   ActivityTaskGroupDef,
+  BdConvertContentDef,
+  BdConvertDef,
+  BdConvertRewardGroupDef,
+  CookieLevelDef,
   FollowSocialMediaControlDef,
   FollowSocialMediaLinkConfigDef,
   GingerbreadControlDef,
@@ -428,6 +432,10 @@ export class GameData {
   readonly activityDoubleDataTable = new DataTable<ActivityDoubleDef>();
   readonly activityDoubleQuestDataTable = new DataTable<ActivityDoubleQuestDef>();
   readonly activityMailBindControlDataTable = new DataTable<ActivityMailBindControlDef>();
+  readonly cookieLevelDataTable = new DataTable<CookieLevelDef>();
+  readonly bdConvertDataTable = new DataTable<BdConvertDef>();
+  readonly bdConvertContentDataTable = new DataTable<BdConvertContentDef>();
+  readonly bdConvertRewardGroupDataTable = new DataTable<BdConvertRewardGroupDef>();
   readonly soldierGradeChallengeDataTable = new DataTable<SoldierGradeChallengeDef>();
   readonly soldierSeasonDataTable = new DataTable<SoldierSeasonDef>();
   readonly soldierNodePlanDataTable = new DataTable<SoldierNodePlanDef>();

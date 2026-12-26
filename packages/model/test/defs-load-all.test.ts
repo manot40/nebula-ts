@@ -4,11 +4,11 @@ import { DEF_REGISTRY, GameData } from '../src/defs';
 import { testLoad } from './support';
 
 describe('GameData full real-data load', () => {
-  test('registers all 211 defs and loads every table from resources/bin + defs', async () => {
-    expect(DEF_REGISTRY.length).toBe(211);
+  test('registers all 215 defs and loads every table from resources/bin + defs', async () => {
+    expect(DEF_REGISTRY.length).toBe(215);
 
     const { gameData, counts } = await testLoad();
-    expect(counts.length).toBe(211);
+    expect(counts.length).toBe(215);
 
     // Every registered table with data loaded cleanly with zero errors.
     expect(gameData.characterDataTable.size()).toBeGreaterThan(0);
