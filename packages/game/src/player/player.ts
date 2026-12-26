@@ -74,6 +74,7 @@ import { AgentManager } from '../agent/agent-manager';
 import { BattlePassManager } from '../battlepass/battle-pass-manager';
 import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
+import { DormManager } from '../dorm/dorm-manager';
 import { FormationManager } from '../formation/formation-manager';
 import { FriendList } from '../friends/friend-list';
 import { GachaManager } from '../gacha/gacha-manager';
@@ -203,6 +204,7 @@ export class Player {
   readonly battlePassManager: BattlePassManager;
   readonly friendList: FriendList;
   readonly agentManager: AgentManager;
+  readonly dormManager: DormManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -377,6 +379,31 @@ export class Player {
       addItems: (items, change) => this.inventory.addItems(items, change),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
     });
+    this.dormManager = new DormManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      dailyResetHour: deps.config.serverOptions.dailyResetHour,
+      hasSession: () => this.hasSession(),
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+      hasItem: (id, count) => this.inventory.hasItem(id, count),
+      getItemCount: (id) => this.inventory.getItemCount(id),
+      addItem: (id, count, change) => this.inventory.addItem(id, count, change),
+      addItems: (items, change) => this.inventory.addItems(items, change),
+      removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
+      getCharacterById: (charId) => this.characters.getCharacterById(charId),
+      getQuest: (type, id) => this.questManager.getQuest(type, id),
+      addQuest: (quest) => this.questManager.addQuest(quest),
+      saveQuest: (quest) => this.questManager.saveQuest(quest),
+      saveQuests: () => this.questManager.save(),
+      syncQuest: (quest) => this.questManager.syncQuest(quest),
+      getFriendDorm: async (uid) => {
+        const friend = deps.getCachedPlayerByUid?.(uid) ?? (await deps.getPlayerByUid?.(uid)) ?? null;
+        return friend ? friend.dormManager : null;
+      },
+    });
   }
 
   static createNew(
@@ -411,6 +438,7 @@ export class Player {
     p.gachaManager.save();
     p.battlePassManager.battlePass.initNew();
     p.agentManager.save();
+    p.dormManager.initNew();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -533,6 +561,13 @@ export class Player {
       setUpdateCharHandbook: (v: boolean) => {
         this.characters.updateCharHandbook = v;
       },
+      unlockDormRoom: (id: number, change: PlayerChangeInfo) => {
+        this.dormManager.unlockRoom(id, change);
+      },
+      getDormFurnitureCount: (id: number) => this.dormManager.getFurnitureCount(id),
+      addDormFurniture: (id: number, amount: number) => {
+        this.dormManager.addFurniture(id, amount);
+      },
       canPurchaseMallShop: (data: MallShopDef, count: number) =>
         data.canPurchase(this.inventory.mallBuyCount.get(data.IdString), count, getCurrentServerTime()),
       getResidentGoodsStock: (data: ResidentGoodsDef) =>
@@ -611,7 +646,7 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc, bpDoc, agentDoc] =
+    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc, bpDoc, agentDoc, dormDoc] =
       await Promise.all([
         this.deps.gameStore.findOne('inventory', { _id: this.uid }),
         this.deps.gameStore.findOne('formations', { _id: this.uid }),
@@ -623,6 +658,7 @@ export class Player {
         this.deps.gameStore.findOne('gacha', { _id: this.uid }),
         this.deps.gameStore.findOne('battlepass', { _id: this.uid }),
         this.deps.gameStore.findOne('agents', { _id: this.uid }),
+        this.deps.gameStore.findOne('dorm', { _id: this.uid }),
         this.friendList.loadFromDatabase(),
       ]);
 
@@ -636,6 +672,7 @@ export class Player {
     this.agentManager.loadFromDocument(agentDoc);
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
+    this.dormManager.loadFromDocument(dormDoc);
 
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
@@ -684,6 +721,7 @@ export class Player {
   }
 
   async afterResponse(): Promise<void> {
+    this.dormManager.flushIfQueued();
     await this.flushWrites();
   }
 
@@ -1135,6 +1173,7 @@ export class Player {
     }
     this.questManager.resetDailyQuests(resetWeekly);
     this.battlePassManager.battlePass.resetDailyQuests(resetWeekly);
+    this.dormManager.resetDailies();
     this.onResetDailiesHook?.(resetWeekly, resetMonthly);
   }
 
@@ -1399,7 +1438,7 @@ export class Player {
       DailyMallRewardStatus: this.questManager.hasDailyMallReward(),
       MusicInfo: BigInt(this.music),
       Achievements: new Uint8Array(64),
-      Dorm: {},
+      Dorm: this.dormManager.getDormHotProto(),
       Acc: create(AccInfoSchema, {
         NickName: this.name,
         Signature: this.signature,
@@ -1445,7 +1484,7 @@ export class Player {
         ScoreBoss: {},
         CharAffinityRewards: [],
         TraceHunt: { BossRewardCanReceive: false },
-        DormStateFlag: 0,
+        DormStateFlag: this.dormManager.getState(),
         Soldier: {},
         StarTowerBook: { CharIds: bookCharIds },
       }),

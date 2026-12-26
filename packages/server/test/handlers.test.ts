@@ -23,17 +23,29 @@ describe('handler registry', () => {
     expect(requiresSession(ike)).toBe(false);
     expect(requiresPlayer(ike)).toBe(false);
 
-    const dummy = handlers.get(NetMsgId.dorm_info_list_req)!;
+    const dummy = handlers.get(NetMsgId.player_ping_req) ?? handlers.get(NetMsgId.gm_req);
     expect(dummy).toBeDefined();
-    expect(requiresSession(dummy)).toBe(true);
-    expect(requiresPlayer(dummy)).toBe(true);
-    expect(dummy.handle(null, new Uint8Array(0))).toEqual(encodeMsg(NetMsgId.dorm_info_list_failed_ack));
+    expect(requiresSession(dummy!)).toBe(true);
+    expect(requiresPlayer(dummy!)).toBe(true);
 
-    const dorm = handlers.get(NetMsgId.dorm_info_list_req)!;
-    const result = await dorm.handle(null, new Uint8Array(0));
-    const decoded = decodeMsg(result!);
-    expect(decoded.msgId).toBe(NetMsgId.dorm_info_list_failed_ack);
-    expect(decoded.payload.length).toBe(0);
+    const enumRecord = NetMsgId as unknown as Record<string, unknown>;
+    const unimplementedEntry = Object.entries(enumRecord).find(
+      ([name, value]) =>
+        typeof value === 'number' &&
+        name.endsWith('_req') &&
+        name.startsWith('activity_tower_defense_') &&
+        typeof enumRecord[`${name.slice(0, -3)}failed_ack`] === 'number'
+    );
+    if (unimplementedEntry) {
+      const [reqName, reqId] = unimplementedEntry as [string, number];
+      const failedAckId = enumRecord[`${reqName.slice(0, -3)}failed_ack`] as number;
+      const fallback = handlers.get(reqId)!;
+      expect(fallback.handle(null, new Uint8Array(0))).toEqual(encodeMsg(failedAckId));
+      const result = await fallback.handle(null, new Uint8Array(0));
+      const decoded = decodeMsg(result!);
+      expect(decoded.msgId).toBe(failedAckId);
+      expect(decoded.payload.length).toBe(0);
+    }
   });
 
   test('every *_req opcode without a real handler has a matching failed_ack fallback', () => {

@@ -17,6 +17,7 @@ import { registerBattlePassHandlers } from './battlepass';
 import { registerCharacterHandlers } from './character';
 import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
+import { registerDormHandlers } from './dorm';
 import { registerFriendHandlers } from './friends';
 import { registerGachaHandlers } from './gacha';
 import { createIkeHandler } from './ike';
@@ -102,6 +103,7 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });
   registerDiscHandlers(handlers);
+  registerDormHandlers(handlers);
   registerDatingPhoneHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });
