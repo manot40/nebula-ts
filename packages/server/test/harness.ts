@@ -12,7 +12,7 @@ import {
   type GameDocId,
   type GameStore,
 } from '@nebula/model';
-import { BanModule, GameContext, PlayerModule, TutorialModule, type Player } from '@nebula/game';
+import { BanModule, GachaModule, GameContext, PlayerModule, TutorialModule, type Player } from '@nebula/game';
 import {
   Bitset,
   IntMap,
@@ -300,6 +300,7 @@ export interface HarnessRuntime {
   readonly playerModule: PlayerModule;
   readonly banModule: BanModule;
   readonly tutorialModule: TutorialModule;
+  readonly gachaModule: GachaModule;
   readonly handlers: HandlerRegistry;
 }
 
@@ -404,6 +405,7 @@ export const PacketTestHarness = {
       log,
     });
     const tutorialModule = new TutorialModule({ gameData: cachedGameData });
+    const gachaModule = new GachaModule(cachedGameData, gameStore);
 
     const handlers = createHandlerRegistry({
       gameContext,
@@ -413,6 +415,7 @@ export const PacketTestHarness = {
       playerModule,
       banModule,
       tutorialModule,
+      gachaModule,
       commandManager: {
         invoke(_sender: unknown, command: string) {
           return { message: `ran ${command}` };
@@ -430,6 +433,7 @@ export const PacketTestHarness = {
       playerModule,
       banModule,
       tutorialModule,
+      gachaModule,
       handlers,
     };
   },

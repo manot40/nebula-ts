@@ -7,7 +7,7 @@ import {
   loadGameData,
   type DatabaseClient,
 } from '@nebula/model';
-import { BanModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
+import { BanModule, GachaModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
 import {
   ConsoleLogSink,
   FileLogSink,
@@ -108,6 +108,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     gameData,
     config,
   });
+  const gachaModule = new GachaModule(gameData, gameStore);
   const banModule = new BanModule({
     gameStore,
     getPlayer: (uid) => playerModule.getPlayer(uid),
@@ -132,6 +133,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     playerModule,
     banModule,
     tutorialModule,
+    gachaModule,
   };
 
   const server = createHttpServer(ctx);

@@ -71,6 +71,7 @@ import { AchievementManager } from '../achievement/achievement-manager';
 import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
 import { FormationManager } from '../formation/formation-manager';
+import { GachaManager } from '../gacha/gacha-manager';
 import { InstanceManager } from '../instance/instance-manager';
 import { Inventory } from '../inventory/inventory';
 import { Mailbox } from '../mail/mailbox';
@@ -190,6 +191,7 @@ export class Player {
   readonly questManager: QuestManager;
   readonly storyManager: StoryManager;
   readonly instanceManager: InstanceManager;
+  readonly gachaManager: GachaManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -316,6 +318,12 @@ export class Player {
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
       getWeekBossLog: () => this.progress.weekBossLog,
     });
+    this.gachaManager = new GachaManager({
+      uid: this.uid,
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+    });
   }
 
   static createNew(
@@ -347,6 +355,7 @@ export class Player {
     p.mailbox.save();
     p.achievementManager.save();
     p.storyManager.save();
+    p.gachaManager.save();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -532,7 +541,7 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc] = await Promise.all([
+    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc] = await Promise.all([
       this.deps.gameStore.findOne('inventory', { _id: this.uid }),
       this.deps.gameStore.findOne('formations', { _id: this.uid }),
       this.deps.gameStore.findOne('progress', { _id: this.uid }),
@@ -540,6 +549,7 @@ export class Player {
       this.deps.gameStore.findOne('achievements', { _id: this.uid }),
       this.deps.gameStore.findOne('quests', { _id: this.uid }),
       this.deps.gameStore.findOne('story', { _id: this.uid }),
+      this.deps.gameStore.findOne('gacha', { _id: this.uid }),
     ]);
 
     this.inventory.loadFromDocument(invDoc);
@@ -547,6 +557,7 @@ export class Player {
     this.progress.loadFromDocument(progDoc);
     this.mailbox.loadFromDocument(mailDoc);
     this.storyManager.loadFromDocument(storyDoc);
+    this.gachaManager.loadFromDocument(gachaDoc);
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
 

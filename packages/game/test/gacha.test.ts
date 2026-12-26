@@ -1,0 +1,161 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  GachaATypeProbDef,
+  GachaDef,
+  GachaPackageType,
+  GachaPkgDef,
+  GachaStorageDef,
+  ItemType,
+} from '@nebula/model';
+import { WeightedList } from '@nebula/shared';
+import { GachaRollEngine } from '../src/gacha/gacha-roll-engine';
+import { NewbieGachaState } from '../src/gacha/newbie-gacha-state';
+import { GachaMode } from '../src/gacha/gacha-mode';
+import { GachaRewardResolver } from '../src/gacha/gacha-reward-resolver';
+import { ItemAcquireMap } from '../src/inventory/item-acquire-map';
+
+describe('GachaMode', () => {
+  test('maps modes to exact pull amounts', () => {
+    expect(GachaMode.getAmountByMode(0)).toBe(10);
+    expect(GachaMode.getAmountByMode(1)).toBe(1);
+    expect(GachaMode.getAmountByMode(2)).toBe(10);
+    expect(GachaMode.getAmountByMode(99)).toBeNull();
+  });
+});
+
+describe('GachaRollEngine', () => {
+  function setupFakeGachaData() {
+    const storage = new GachaStorageDef();
+    storage.Id = 1;
+    storage.ATypeGroup = 1;
+    storage.AUpGuaranteeTimes = 10;
+    storage.BTypeProb = 1000;
+    storage.BGuaranteeTimes = 5;
+
+    const banner = new GachaDef();
+    banner.Id = 1001;
+    banner.StorageId = 1;
+    banner.ATypeUpPkg = 901;
+    banner.packageA.add(100, { type: GachaPackageType.A_UP, id: 901 });
+    banner.packageA.add(100, { type: GachaPackageType.A, id: 902 });
+    banner.packageB.add(100, { type: GachaPackageType.B, id: 903 });
+    banner.packageC.add(100, { type: GachaPackageType.C, id: 904 });
+
+    const gameData = {
+      gachaStorageDataTable: new Map([[1, storage]]),
+      gachaTypeDataTable: new Map(),
+      gachaNewbieDataTable: new Map(),
+      gachaATypeProbByGroupAndTimes: new Map([
+        [
+          1,
+          new Map([
+            [0, 200],
+            [8, 5000],
+            [9, 10000],
+          ]),
+        ],
+      ]),
+      gachaPackages: new Map([
+        [901, (() => { const w = new WeightedList<number>(); w.add(1, 5001); return w; })()],
+        [902, (() => { const w = new WeightedList<number>(); w.add(1, 5002); return w; })()],
+        [903, (() => { const w = new WeightedList<number>(); w.add(1, 4001); return w; })()],
+        [904, (() => { const w = new WeightedList<number>(); w.add(1, 3001); return w; })()],
+      ]),
+    };
+
+    // Sanity check GachaATypeProbDef / GachaPkgDef helpers work with this context
+    expect(GachaATypeProbDef.getProb(1, 8, 200, gameData as never)).toBe(5000);
+    expect(GachaPkgDef.getPackageById(901, gameData as never)?.next()).toBe(5001);
+
+    return { banner, gameData: gameData as never };
+  }
+
+  test('applies soft pity ramp, hard pity A_UP guarantee, and B-guarantee debt', () => {
+    const { banner, gameData } = setupFakeGachaData();
+
+    // Soft pity at missTimesA=8 -> chanceA=5000; roll 4500 hits A pool (5001 or 5002)
+    const softHit = GachaRollEngine.pull(
+      banner,
+      { missTimesA: 8, missTimesUpA: 0, missTimesB: 0, bGuaranteeDebt: false },
+      gameData,
+      () => 4500
+    )!;
+    expect([5001, 5002]).toContain(softHit.itemId);
+    expect(softHit.pityDraft.missTimesA).toBe(0);
+
+    // Hard pity at missTimesUpA=9 (aupGuaranteeTimes=10) forces A_UP (5001)
+    const hardHit = GachaRollEngine.pull(
+      banner,
+      { missTimesA: 9, missTimesUpA: 9, missTimesB: 4, bGuaranteeDebt: false },
+      gameData,
+      () => 9999
+    )!;
+    expect(hardHit.itemId).toBe(5001);
+    expect(hardHit.pityDraft.missTimesA).toBe(0);
+    expect(hardHit.pityDraft.missTimesUpA).toBe(0);
+    expect(hardHit.pityDraft.bGuaranteeDebt).toBe(true);
+
+    // B-guarantee debt upgrades a C roll (random=9999) into B (4001) and clears debt
+    const debtHit = GachaRollEngine.pull(
+      banner,
+      { missTimesA: 0, missTimesUpA: 0, missTimesB: 0, bGuaranteeDebt: true },
+      gameData,
+      () => 9999
+    )!;
+    expect(debtHit.itemId).toBe(4001);
+    expect(debtHit.pityDraft.missTimesB).toBe(0);
+    expect(debtHit.pityDraft.bGuaranteeDebt).toBe(false);
+  });
+});
+
+describe('GachaRewardResolver', () => {
+  test('converts duplicate characters to fragments and expert permits', () => {
+    const fakeGameData = {
+      itemDataTable: new Map([[103, { itemType: ItemType.Char }]]),
+      characterDataTable: new Map([[103, { FragmentsId: 50103, TransformQty: 15 }]]),
+      discDataTable: new Map(),
+    };
+    const acquire = new ItemAcquireMap(
+      {
+        gameData: fakeGameData as never,
+        hasCharacter: () => true,
+        getDiscStar: () => undefined,
+        getItemCount: () => 0,
+      },
+      [103, 103]
+    );
+    const plan = GachaRewardResolver.resolve(acquire, null, fakeGameData as never)!;
+    expect(plan.characterCount).toBe(2);
+    expect(plan.grantItems.get(103)).toBe(0);
+    expect(plan.grantItems.get(50103)).toBe(30);
+    expect(plan.grantItems.get(24)).toBe(80);
+  });
+});
+
+describe('NewbieGachaState', () => {
+  test('enforces spin, save capacity, and single obtain lock', () => {
+    const state = new NewbieGachaState(1, 2, 1);
+    expect(state.canSpin()).toBe(true);
+    expect(state.applySpinResult([1, 2, 3])).toBe(true);
+    expect(state.remainingSpinCount).toBe(1);
+    expect(state.canSavePendingResult()).toBe(true);
+
+    // Save into slot 0
+    expect(state.savePendingResult(null)).toBe(true);
+    expect(state.hasPendingResult()).toBe(false);
+    expect(state.savedResults.length).toBe(1);
+
+    // Second spin cannot push past saveCount=1 without index
+    expect(state.applySpinResult([4, 5, 6])).toBe(true);
+    expect(state.savePendingResult(null)).toBe(false);
+    // Replacing index 0 works
+    expect(state.savePendingResult(0)).toBe(true);
+    expect(state.savedResults[0]).toEqual([4, 5, 6]);
+
+    // Obtain saved slot 1 (index=1 maps to savedResults[0])
+    expect(state.canObtain(1)).toBe(true);
+    expect(state.markReceived(1)).toBe(true);
+    expect(state.canSpin()).toBe(false);
+    expect(state.canObtain(1)).toBe(false);
+  });
+});

@@ -61,6 +61,7 @@ export function createAgentZoneHandler(ctx: HttpContext): {
     playerModule: ctx.playerModule,
     banModule: ctx.banModule,
     tutorialModule: ctx.tutorialModule,
+    gachaModule: ctx.gachaModule,
     commandManager: ctx.commandManager,
   });
   const sessionLock = new KeyedLock<string>();

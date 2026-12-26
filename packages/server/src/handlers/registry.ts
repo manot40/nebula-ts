@@ -1,13 +1,14 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
 import type { AccountStore, GameData } from '@nebula/model';
 import type { AppConfig, Logger } from '@nebula/shared';
-import type { BanModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
+import type { BanModule, GachaModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
 import { registerAchievementHandlers } from './achievement';
 import { registerCharacterHandlers } from './character';
 import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
+import { registerGachaHandlers } from './gacha';
 import { createIkeHandler } from './ike';
 import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
@@ -30,6 +31,7 @@ export interface HandlerRegistryDependencies {
   readonly playerModule?: PlayerModule | undefined;
   readonly banModule?: BanModule | undefined;
   readonly tutorialModule?: TutorialModule | undefined;
+  readonly gachaModule?: GachaModule | undefined;
   readonly commandManager?: CommandManager | undefined;
 }
 
@@ -64,6 +66,10 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   });
   registerInstanceHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
+  });
+  registerGachaHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+    ...(deps.gachaModule ? { gachaModule: deps.gachaModule } : {}),
   });
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
