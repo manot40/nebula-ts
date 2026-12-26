@@ -130,6 +130,7 @@ export function registerAgentHandlers(
 
   handlers.set(NetMsgId.player_survey_req, {
     handle(session) {
+      // shortcut: external Yostar survey portal is N/A on private server; always returns ErrSurveyNotFound
       return session!.encodeMessage(
         NetMsgId.player_survey_failed_ack,
         ErrorSchema,

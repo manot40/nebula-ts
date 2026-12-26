@@ -593,8 +593,8 @@ export class QuestManager {
     let claimedAny = false;
 
     if (questId === 0) {
+      // Client PlayerQuestData:ReceiveTourReward(0) marks all Status==1 TourGuide quests across chapters claimed.
       for (const def of this.host.gameData.tourGuideQuestDataTable) {
-        if (def.Order !== curGroup.Id) continue;
         const quest = this.list.get(def.getQuestKey());
         if (quest && quest.canClaim()) {
           quest.claimed = true;
@@ -725,6 +725,7 @@ export class QuestManager {
         case 76:
           updated = quest.param === levelId && score > quest.curProgress && quest.setProgress(score);
           break;
+        // shortcut: accumulates season score across runs without season-reset rotation, upgrade when VampireRankSeason rotation is implemented
         case 75:
           updated = isSeason && score > 0 && quest.addProgress(score);
           break;

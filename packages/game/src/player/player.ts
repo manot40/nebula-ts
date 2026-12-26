@@ -215,6 +215,7 @@ export class Player {
   session: PlayerSessionLike | null = null;
   readonly nextPackages: NetMsgPacket[] = [];
   loaded = false;
+  questsLoaded = false;
   private writeQueue = new Map<unknown, () => Promise<void>>();
 
   constructor(
@@ -390,6 +391,7 @@ export class Player {
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+      hasQuestsLoaded: () => this.questsLoaded,
       hasItem: (id, count) => this.inventory.hasItem(id, count),
       getItemCount: (id) => this.inventory.getItemCount(id),
       addItem: (id, count, change) => this.inventory.addItem(id, count, change),
@@ -572,6 +574,7 @@ export class Player {
     p.gachaManager.save();
     p.battlePassManager.battlePass.initNew();
     p.agentManager.save();
+    p.questsLoaded = true;
     p.dormManager.initNew();
     p.traceHuntManager.initNew();
     p.activityManager.init();
@@ -783,9 +786,10 @@ export class Player {
 
   trigger(condition: number, progress: number, param1 = 0, param2 = 0): void {
     this.questManager.trigger(condition, progress, param1, param2);
-    this.achievementManager.trigger(condition, progress, param1, param2);
     this.battlePassManager.battlePass.trigger(condition, progress, param1, param2);
-    this.activityManager.trigger(condition, progress, param1, param2);
+    this.achievementManager.trigger(condition, progress, param1, param2);
+    // Activities are initialized last
+    if (this.loaded) this.activityManager.trigger(condition, progress, param1, param2);
   }
 
   // Lifecycle
@@ -839,11 +843,14 @@ export class Player {
     this.agentManager.loadFromDocument(agentDoc);
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
+    this.questsLoaded = true;
     this.dormManager.loadFromDocument(dormDoc);
     this.traceHuntManager.loadFromDocument(traceDoc);
     this.activityManager.loadFromDocument(activityDoc);
     this.soldierManager.loadFromDocument(soldierDoc);
 
+    // shortcut: legacy accounts predate persisted newbieInfo (or got migrated to {} on 7f04422..60a433d);
+    // seed all GuideGroups as completed (-1) so established accounts aren't forced through first-time tutorials
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
     const migratedEstablished =
@@ -1547,6 +1554,7 @@ export class Player {
           Entries: tab.entries.map((entry) =>
             create(DictionaryEntrySchema, {
               Index: entry.Index,
+              // shortcut: DictionaryEntry.json has no client unlock conditions; expose entries as claimable until claimed
               Status: this.claimedDictionaryEntries.has(entry.Id) ? 2 : 1,
             })
           ),

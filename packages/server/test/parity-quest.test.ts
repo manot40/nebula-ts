@@ -220,4 +220,25 @@ describe('quest parity tests', () => {
     expect(player.questManager.getQuest(QuestType.TourGuide, groupQuests[0]!.Id)?.claimed).toBe(true);
     expect(player.questManager.getQuest(QuestType.TourGuide, groupQuests[1]!.Id)?.claimed).toBe(true);
   });
+
+  test('TourGuideQuestTest: batch claim (0) unlocks consecutive chapter group rewards including character', async () => {
+    const client = await PacketTestHarness.createClient();
+
+    const batchResp = await client.send(NetMsgId.quest_tour_guide_reward_receive_req, UI32Schema, {
+      Value: 0,
+    });
+    expect(batchResp.msgId).toBe(NetMsgId.quest_tour_guide_reward_receive_succeed_ack);
+
+    const group1Resp = await client.sendEmpty(NetMsgId.quest_tour_guide_group_reward_receive_req);
+    expect(group1Resp.msgId).toBe(NetMsgId.quest_tour_guide_group_reward_receive_succeed_ack);
+    expect(client.player.questManager.tourGuideQuestGroup).toBe(1);
+
+    // Client marks all Status==1 TourGuide quests across chapters claimed on Value=0,
+    // so it sends the chapter 2 group reward request immediately without another 4201.
+    const group2Resp = await client.sendEmpty(NetMsgId.quest_tour_guide_group_reward_receive_req);
+    expect(group2Resp.msgId).toBe(NetMsgId.quest_tour_guide_group_reward_receive_succeed_ack);
+    const group2 = group2Resp.parse(TourGuideQuestGroupRewardRespSchema);
+    expect(client.player.questManager.tourGuideQuestGroup).toBe(2);
+    expect(group2.Rewards.some((r) => r.Tid === 120)).toBe(true);
+  });
 });

@@ -305,6 +305,7 @@ export function registerMallHandlers(
 
   handlers.set(NetMsgId.mall_custom_package_list_req, {
     handle(session) {
+      // shortcut: MallCustomPackage.json and MallCustomPackagePool.json are empty in client 2.3.0.158; populate when tables have entries
       return session!.encodeMessage(
         NetMsgId.mall_custom_package_list_succeed_ack,
         MallCustomPackageListSchema,
@@ -427,6 +428,7 @@ export function registerMallHandlers(
 
   handlers.set(NetMsgId.redeem_code_req, {
     handle(session) {
+      // shortcut: no server-side redeem code catalog exists yet; returns ErrRedeemCodeInvalid until a redeem code table/config is added
       return session!.encodeMessage(
         NetMsgId.redeem_code_failed_ack,
         ErrorSchema,

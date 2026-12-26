@@ -512,6 +512,7 @@ export class GameCharacter {
         cur = this.datingCount;
         break;
       case 78:
+        // shortcut: counts completed Star Tower victories only (not sweeps or aborted runs)
         max = params[1] ?? 1;
         cur = this.towerCount;
         break;

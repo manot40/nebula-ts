@@ -1539,6 +1539,7 @@ export class SoldierGame {
   private isOptionUnlocked(opt: SoldierStoryPersonalityOptionDef): boolean {
     if (opt.UnlockCond1 === 0 || !opt.UnlockParam1 || opt.UnlockParam1.length === 0) return true;
     switch (opt.UnlockCond1) {
+      // shortcut: OptionChosenInRun (2) history is not tracked per run yet, treat as unlocked.
       case 2:
         return true;
       case 3:
