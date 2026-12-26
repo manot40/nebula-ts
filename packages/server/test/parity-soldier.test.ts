@@ -5,6 +5,7 @@ import { NetMsgId } from '@nebula/proto';
 import {
   InstallEquipActionSchema,
   ForgeEquipActionSchema,
+  InteractDeploySyncReqSchema,
   InteractEquipSyncReqSchema,
   InteractSelectBossAbilityReqSchema,
   InteractShopReqSchema,
@@ -389,5 +390,73 @@ describe('SoldierGameTest', () => {
     expect(run.tempFreeRefreshes).toBe(0);
     expect(rsp.ShopResp?.ShopData?.TempFree).toBe(0);
     expect(rsp.Id).not.toBe(0);
+  });
+
+  test('shopInteractRespectsProto2PresenceForPurchaseAndLock', async () => {
+    const client = await PacketTestHarness.createClient();
+    await applyRun(client);
+    const run = client.player.soldierManager.activeRun!;
+    run.phase = SoldierGame.PHASE_FIGHT;
+    run.shopCaseId = 997;
+    run.shopLocked = true;
+
+    for (const shopReq of [
+      create(InteractShopReqSchema, {}),
+      create(InteractShopReqSchema, { Purchase: 0 }),
+      create(InteractShopReqSchema, { Refresh: false }),
+      create(InteractShopReqSchema, { Upgrade: false }),
+    ]) {
+      const resp = await client.send(
+        NetMsgId.soldier_interact_req,
+        SoldierInteractReqSchema,
+        create(SoldierInteractReqSchema, {
+          Id: run.shopCaseId,
+          ShopReq: shopReq,
+        })
+      );
+      expect(resp.msgId).toBe(NetMsgId.soldier_interact_failed_ack);
+      expect(run.shopLocked).toBe(true);
+      expect(run.shopCaseId).toBe(997);
+    }
+
+    const unlockResp = await interact(
+      client,
+      create(SoldierInteractReqSchema, {
+        Id: run.shopCaseId,
+        ShopReq: create(InteractShopReqSchema, { Lock: false }),
+      })
+    );
+    expect(unlockResp.ShopResp?.Succeed).toBe(false);
+    expect(run.shopLocked).toBe(false);
+    expect(run.shopCaseId).not.toBe(997);
+  });
+
+  test('deployAndEquipSyncRespectProto2PresenceForZeroDeployVersion', async () => {
+    const client = await PacketTestHarness.createClient();
+    await applyRun(client);
+    const run = client.player.soldierManager.activeRun!;
+    run.phase = SoldierGame.PHASE_FIGHT;
+    run.deployOptCaseId = 996;
+    run.deployVersion = 2;
+
+    const deployRsp = await interact(
+      client,
+      create(SoldierInteractReqSchema, {
+        Id: run.deployOptCaseId,
+        DeploySyncReq: create(InteractDeploySyncReqSchema, { DeployVersion: 0 }),
+      })
+    );
+    expect(deployRsp.DeploySyncResp?.Deploy).toBeDefined();
+    expect(deployRsp.DeploySyncResp?.Succeed).toBeUndefined();
+
+    const equipRsp = await interact(
+      client,
+      create(SoldierInteractReqSchema, {
+        Id: run.equipSyncCaseId,
+        EquipSyncReq: create(InteractEquipSyncReqSchema, { DeployVersion: 0 }),
+      })
+    );
+    expect(equipRsp.EquipSyncResp?.Deploy).toBeDefined();
+    expect(equipRsp.EquipSyncResp?.Succeed).toBeUndefined();
   });
 });

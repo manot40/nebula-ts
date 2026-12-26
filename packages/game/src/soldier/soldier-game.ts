@@ -1,4 +1,4 @@
-import { create } from '@bufbuild/protobuf';
+import { create, isFieldSet } from '@bufbuild/protobuf';
 import type {
   GameData,
   GameDoc,
@@ -16,9 +16,12 @@ import {
   EventSettlementOfDisputeBattleCaseDataSchema,
   EventSettlementOfDisputeCaseDataSchema,
   InteractCheckStageSettleRespSchema,
+  InteractDeploySyncReqSchema,
   InteractDeploySyncRespSchema,
+  InteractEquipSyncReqSchema,
   InteractEquipSyncRespSchema,
   InteractEventSettlementOfDisputeBattleRespSchema,
+  InteractShopReqSchema,
   InteractShopRespSchema,
   InteractShopResp_UpgradeResultSchema,
   InteractSoldierBattleRespSchema,
@@ -572,7 +575,10 @@ export class SoldierGame {
 
   private interactDeploySync(req: SoldierInteractReq): SoldierInteractResp {
     const sync = req.DeploySyncReq!;
-    if (sync.DeployVersion !== 0 && sync.DeployVersion !== this.deployVersion) {
+    if (
+      isFieldSet(sync, InteractDeploySyncReqSchema.field.DeployVersion) &&
+      sync.DeployVersion !== this.deployVersion
+    ) {
       return this.deployRollbackResp(req.Id);
     }
     const change = new PlayerChangeInfo();
@@ -649,7 +655,10 @@ export class SoldierGame {
 
   private interactEquipSync(req: SoldierInteractReq): SoldierInteractResp {
     const sync = req.EquipSyncReq!;
-    if (sync.DeployVersion !== 0 && sync.DeployVersion !== this.deployVersion) {
+    if (
+      isFieldSet(sync, InteractEquipSyncReqSchema.field.DeployVersion) &&
+      sync.DeployVersion !== this.deployVersion
+    ) {
       return this.equipRollbackResp(req.Id);
     }
     const change = new PlayerChangeInfo();
@@ -805,7 +814,7 @@ export class SoldierGame {
     const shopResp = create(InteractShopRespSchema);
     const change = new PlayerChangeInfo();
 
-    if (shop.Purchase > 0) {
+    if (isFieldSet(shop, InteractShopReqSchema.field.Purchase)) {
       const index = shop.Purchase - 1;
       if (index < 0 || index >= this.shopGoods.length) return null;
       const characterId = this.shopGoods[index]!;
@@ -884,9 +893,11 @@ export class SoldierGame {
         Exp: this.shopExp,
         RarityUp: [0, 0, 0, 0, 0],
       });
-    } else {
+    } else if (isFieldSet(shop, InteractShopReqSchema.field.Lock)) {
       this.shopLocked = shop.Lock;
       shopResp.Succeed = this.shopLocked;
+    } else {
+      return null;
     }
 
     this.shopCaseId = this.nextCaseId();
