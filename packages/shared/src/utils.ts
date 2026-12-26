@@ -1,8 +1,15 @@
+import { randomBytes, randomInt } from 'node:crypto';
 import { ItemParamMap } from './collections';
 
 const INT32_MAX_VAL = 2_147_483_647;
 const INT32_MIN_VAL = -2_147_483_648;
 const MALL_COUNTER_DOT_ESCAPE = '__dot__';
+const UINT53_DIVISOR = 2 ** 53;
+
+/** Cryptographically strong uniform float in (0, 1) with 53 bits of precision. */
+function cryptoRandom(): number {
+  return Number(randomBytes(8).readBigUInt64BE() >> 11n) / UINT53_DIVISOR;
+}
 
 /** Clamped integer addition matching Java Utils.safeAdd. */
 export function safeAdd(a: number, b: number, max = INT32_MAX_VAL, min = 0): number {
@@ -30,7 +37,7 @@ export function unescapeKey(key: string): string {
 
 /** Random integer in [min, max] inclusive, matching Java Utils.randomRange. */
 export function randomRange(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
+  return randomInt(min, max + 1);
 }
 
 /** Returns true with the given probability in (0, 1), matching Java Utils.randomChance. */
@@ -38,7 +45,7 @@ export function randomChance(chance: number): boolean {
   if (chance <= 0) {
     return false;
   }
-  return Math.random() < chance;
+  return cryptoRandom() < chance;
 }
 
 /** Picks a uniformly random element from an array, or undefined if empty. */
@@ -46,7 +53,7 @@ export function randomElement<T>(array: readonly T[]): T | undefined {
   if (array.length === 0) {
     return undefined;
   }
-  return array[Math.floor(Math.random() * array.length)];
+  return array[randomInt(array.length)];
 }
 
 /** Safely parses JSON, returning null on nullish input or parse error (matches Java JsonUtils.decode). */
@@ -109,7 +116,7 @@ export class WeightedList<E> {
     if (this.entries.length === 0) {
       throw new RangeError('WeightedList is empty');
     }
-    const target = Math.random() * this.total;
+    const target = cryptoRandom() * this.total;
     for (const entry of this.entries) {
       if (entry.cumulative > target) {
         return entry.value;

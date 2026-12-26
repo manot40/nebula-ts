@@ -29,19 +29,13 @@ describe('WeightedList', () => {
     const list = new WeightedList<string>();
     list.add(1, 'a').add(3, 'b');
 
-    const origRandom = Math.random;
-    try {
-      Math.random = () => 0;
-      expect(list.next()).toBe('a');
-      Math.random = () => 0.24;
-      expect(list.next()).toBe('a');
-      Math.random = () => 0.25;
-      expect(list.next()).toBe('b');
-      Math.random = () => 0.999999;
-      expect(list.next()).toBe('b');
-    } finally {
-      Math.random = origRandom;
+    const seen = new Set<string>();
+    for (let i = 0; i < 500; i++) {
+      const value = list.next();
+      expect(['a', 'b']).toContain(value);
+      seen.add(value);
     }
+    expect(seen).toEqual(new Set(['a', 'b']));
   });
 });
 
@@ -78,15 +72,15 @@ describe('ItemRewardParam and ItemRewardList', () => {
     expect(new ItemRewardParam(1, 5, 5).getRandomCount()).toBe(5);
 
     const param = new ItemRewardParam(1, 2, 4);
-    const origRandom = Math.random;
-    try {
-      Math.random = () => 0;
-      expect(param.getRandomCount()).toBe(2);
-      Math.random = () => 0.999999;
-      expect(param.getRandomCount()).toBe(4);
-    } finally {
-      Math.random = origRandom;
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const count = param.getRandomCount();
+      expect(Number.isInteger(count)).toBe(true);
+      expect(count).toBeGreaterThanOrEqual(2);
+      expect(count).toBeLessThanOrEqual(4);
+      seen.add(count);
     }
+    expect(seen).toEqual(new Set([2, 3, 4]));
   });
 
   test('generate aggregates duplicate item ids into ItemParamMap', () => {
@@ -128,39 +122,41 @@ describe('date parsing helpers', () => {
 
 describe('random and JSON helpers', () => {
   test('randomRange is inclusive on both ends', () => {
-    const origRandom = Math.random;
-    try {
-      Math.random = () => 0;
-      expect(randomRange(1, 10)).toBe(1);
-      Math.random = () => 0.999999;
-      expect(randomRange(1, 10)).toBe(10);
-    } finally {
-      Math.random = origRandom;
+    expect(randomRange(5, 5)).toBe(5);
+    const seen = new Set<number>();
+    for (let i = 0; i < 500; i++) {
+      const value = randomRange(1, 10);
+      expect(Number.isInteger(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(1);
+      expect(value).toBeLessThanOrEqual(10);
+      seen.add(value);
     }
+    expect(seen.has(1)).toBe(true);
+    expect(seen.has(10)).toBe(true);
   });
 
   test('randomChance returns false for non-positive chance', () => {
     expect(randomChance(0)).toBe(false);
     expect(randomChance(-0.5)).toBe(false);
-    const origRandom = Math.random;
-    try {
-      Math.random = () => 0.4;
-      expect(randomChance(0.5)).toBe(true);
-      expect(randomChance(0.4)).toBe(false);
-    } finally {
-      Math.random = origRandom;
+    expect(randomChance(1)).toBe(true);
+    const seen = new Set<boolean>();
+    for (let i = 0; i < 200; i++) {
+      seen.add(randomChance(0.5));
     }
+    expect(seen).toEqual(new Set([true, false]));
   });
 
   test('randomElement returns undefined for empty array and element otherwise', () => {
     expect(randomElement([])).toBeUndefined();
-    const origRandom = Math.random;
-    try {
-      Math.random = () => 0.5;
-      expect(randomElement([10, 20, 30])).toBe(20);
-    } finally {
-      Math.random = origRandom;
+    const values = [10, 20, 30];
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const value = randomElement(values);
+      expect(value).toBeDefined();
+      expect(values).toContain(value!);
+      seen.add(value!);
     }
+    expect(seen).toEqual(new Set(values));
   });
 
   test('safeJsonDecode returns null on null, undefined, or invalid JSON', () => {
