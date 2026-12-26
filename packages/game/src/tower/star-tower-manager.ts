@@ -640,13 +640,15 @@ export class StarTowerManager {
     this.buildsMap = new Map();
     this.presetsMap = new Map();
 
-    const buildDocs = await this.host.gameStore.findMany('builds', { playerUid: this.playerUid });
+    const [buildDocs, presetDocs] = await Promise.all([
+      this.host.gameStore.findMany('builds', { playerUid: this.playerUid }),
+      this.host.gameStore.findMany('presets', { playerUid: this.playerUid }),
+    ]);
     for (const doc of buildDocs) {
       const build = StarTowerBuild.fromDocument(this, doc);
       this.buildsMap.set(build.uid, build);
     }
 
-    const presetDocs = await this.host.gameStore.findMany('presets', { playerUid: this.playerUid });
     for (const doc of presetDocs) {
       const preset = StarTowerPotentialPreset.fromDocument(this, doc);
       this.presetsMap.set(preset.uid, preset);

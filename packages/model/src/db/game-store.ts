@@ -27,7 +27,12 @@ export function isOpaqueBsonId(value: unknown): value is OpaqueBsonId {
 /** Persistence contract for @nebula/game; MongoDB stays isolated in this file. */
 export interface GameStore {
   findOne(collection: string, filter: GameDoc): Promise<GameDoc | null>;
-  findMany(collection: string, filter: GameDoc, limit?: number): Promise<GameDoc[]>;
+  findMany(
+    collection: string,
+    filter: GameDoc,
+    limit?: number,
+    sort?: Record<string, 1 | -1>
+  ): Promise<GameDoc[]>;
   replaceOne(collection: string, id: GameDocId, doc: GameDoc): Promise<void>;
   updateFields(collection: string, id: GameDocId, fields: GameDoc): Promise<void>;
   unsetField(collection: string, id: GameDocId, field: string): Promise<void>;
@@ -166,8 +171,16 @@ export class MongoGameStore implements GameStore {
     return doc ? (fromBsonValue(doc) as GameDoc) : null;
   }
 
-  async findMany(collection: string, filter: GameDoc, limit?: number): Promise<GameDoc[]> {
+  async findMany(
+    collection: string,
+    filter: GameDoc,
+    limit?: number,
+    sort?: Record<string, 1 | -1>
+  ): Promise<GameDoc[]> {
     let cursor = this.col(collection).find(toBsonFilter(filter));
+    if (sort) {
+      cursor = cursor.sort(sort);
+    }
     if (limit !== undefined && limit > 0) {
       cursor = cursor.limit(limit);
     }

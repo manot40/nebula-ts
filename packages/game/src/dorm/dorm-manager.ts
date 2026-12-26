@@ -296,7 +296,9 @@ export class DormManager {
   }
 
   isRoomUnlocked(roomId: number): boolean {
-    return this.getUnlockedRoomIds().has(roomId);
+    return (
+      this.rooms.has(roomId) || (this.host.gameData.dormRoomDataTable.get(roomId)?.DefaultCanUse ?? false)
+    );
   }
 
   getOrCreateRoom(roomId: number): DormRoomState | null {
@@ -790,17 +792,13 @@ export class DormManager {
     const data = this.host.gameData.dormLayoutRewardDataTable.get(layoutId);
     if (!data || data.RewardId1 <= 0 || data.Qty1 <= 0) return false;
 
+    const required = new Map<number, number>();
     for (let i = 1; i <= data.FurnitureCount; i++) {
       const layout = this.host.gameData.dormRoomLayoutDataTable.get(layoutId * 100 + i);
-      if (!layout) continue;
-
-      let required = 0;
-      for (let j = 1; j <= data.FurnitureCount; j++) {
-        const other = this.host.gameData.dormRoomLayoutDataTable.get(layoutId * 100 + j);
-        if (other && other.FurnitureId === layout.FurnitureId) required++;
-      }
-
-      if (totalFurniture.get(layout.FurnitureId) < required) return false;
+      if (layout) required.set(layout.FurnitureId, (required.get(layout.FurnitureId) ?? 0) + 1);
+    }
+    for (const [furnitureId, count] of required) {
+      if (totalFurniture.get(furnitureId) < count) return false;
     }
     return true;
   }

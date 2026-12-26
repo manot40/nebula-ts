@@ -427,7 +427,7 @@ export class JointDrillActivity extends GameActivity {
           const prevRankScore = entry && entry.activityId === this.id ? entry.score : 0;
 
           if (score.total > prevRankScore) {
-            const oldRank = (await module.getRankPosition(this.manager.host.uid, this.id)).rank;
+            const ranks = await module.getRankChange(this.manager.host.uid, this.id, score.total);
             if (!entry) {
               entry = new JointDrillRankEntry(this.manager.host.uid, this.id);
               this.ranking = entry;
@@ -445,9 +445,8 @@ export class JointDrillActivity extends GameActivity {
               entry.toDocument()
             );
             module.invalidateRanking();
-            const newRank = (await module.getRankPosition(this.manager.host.uid, this.id)).rank;
-            score.oldRank = oldRank;
-            score.newRank = newRank;
+            score.oldRank = ranks.oldRank;
+            score.newRank = ranks.newRank;
           }
         }
 

@@ -1,4 +1,4 @@
-import type { GameData, GameStore, JointDrillRankDef } from '@nebula/model';
+import type { GameData, GameDoc, GameStore, JointDrillRankDef } from '@nebula/model';
 import type { JointDrillRankData } from '@nebula/proto/gen/JointDrillRank_pb';
 import {
   JOINT_DRILL_MIN_RANK_DENOMINATOR,
@@ -28,6 +28,16 @@ export interface JointDrillModuleDeps {
   readonly gameStore: GameStore;
   readonly config: AppConfig;
   readonly log?: Logger;
+}
+
+interface ScoredDoc {
+  readonly uid: unknown;
+  readonly score: number;
+  readonly doc: GameDoc;
+}
+
+function rankOf(score: number, scored: readonly ScoredDoc[]): number {
+  return score > 0 ? scored.filter((e) => e.score > score).length + 1 : 0;
 }
 
 /** Ported from emu.nebula.game.jointdrill.JointDrillModule. */
@@ -165,40 +175,39 @@ export class JointDrillModule {
   }
 
   async getRankPosition(playerUid: number, activityId: number): Promise<RankPosition> {
+    const scored = await this.findScored(activityId);
+    const myScore = scored.find((e) => e.uid === playerUid)?.score ?? 0;
+    return { rank: rankOf(myScore, scored), total: scored.length };
+  }
+
+  /** Ranks before and after `playerUid` improves to `newScore`, from a single leaderboard read. */
+  async getRankChange(
+    playerUid: number,
+    activityId: number,
+    newScore: number
+  ): Promise<{ oldRank: number; newRank: number }> {
+    const scored = await this.findScored(activityId);
+    const oldScore = scored.find((e) => e.uid === playerUid)?.score ?? 0;
+    const others = scored.filter((e) => e.uid !== playerUid);
+    return { oldRank: rankOf(oldScore, others), newRank: rankOf(newScore, others) };
+  }
+
+  private async findScored(activityId: number): Promise<ScoredDoc[]> {
     const docs = await this.deps.gameStore.findMany('joint_drill_rank', { activityId });
-    const entries = docs.map((d) => JointDrillRankEntry.fromDocument(d)).filter((e) => e.score > 0);
-
-    let myScore = 0;
-    for (const entry of entries) {
-      if (entry.playerUid === playerUid) {
-        myScore = entry.score;
-        break;
-      }
-    }
-    if (myScore <= 0) return { rank: 0, total: entries.length };
-
-    let better = 0;
-    for (const entry of entries) {
-      if (entry.score > myScore) better++;
-    }
-    return { rank: better + 1, total: entries.length };
+    return docs
+      .map((doc) => ({ uid: doc._id, score: typeof doc.score === 'number' ? doc.score : 0, doc }))
+      .filter((e) => e.score > 0);
   }
 
   private async updateRanking(activityId: number): Promise<void> {
-    this.ranking = [];
-    const docs = await this.deps.gameStore.findMany('joint_drill_rank', { activityId });
-    const ranked = docs
-      .map((d) => JointDrillRankEntry.fromDocument(d))
-      .filter((e) => e.score > 0)
-      .sort((a, b) => b.score - a.score);
+    const ranked = (await this.findScored(activityId)).sort((a, b) => b.score - a.score);
 
     this.totalRanked = ranked.length;
-    const limit = Math.min(ranked.length, JOINT_DRILL_RANK_LIST_LIMIT);
-    for (let i = 0; i < limit; i++) {
-      const entry = ranked[i]!;
+    this.ranking = ranked.slice(0, JOINT_DRILL_RANK_LIST_LIMIT).map(({ doc }, i) => {
+      const entry = JointDrillRankEntry.fromDocument(doc);
       entry.rank = i + 1;
-      this.ranking.push(entry.toProto());
-    }
+      return entry.toProto();
+    });
 
     this.cachedActivityId = activityId;
     this.nextUpdate = Date.now() + this.getRefreshTimeMs();

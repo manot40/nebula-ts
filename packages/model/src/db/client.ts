@@ -24,6 +24,8 @@ export const GAME_INDEXES: readonly IndexSpec[] = [
   { collection: 'friendships', key: { friendUid: 1 } },
   { collection: 'presets', key: { playerUid: 1 } },
   { collection: 'builds', key: { playerUid: 1 } },
+  { collection: 'joint_drill_rank', key: { activityId: 1 } },
+  { collection: 'score_boss_rank', key: { controlId: 1, score: -1 } },
   { collection: 'gacha_history', key: { playerUid: 1 } },
   { collection: 'gacha_history', key: { type: 1 } },
   { collection: 'gacha_history', key: { time: 1 } },

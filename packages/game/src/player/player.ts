@@ -434,8 +434,13 @@ export class Player {
       saveQuests: () => this.questManager.save(),
       syncQuest: (quest) => this.questManager.syncQuest(quest),
       getFriendDorm: async (uid) => {
-        const friend = deps.getCachedPlayerByUid?.(uid) ?? (await deps.getPlayerByUid?.(uid)) ?? null;
-        return friend ? friend.dormManager : null;
+        const cached = deps.getCachedPlayerByUid?.(uid);
+        if (cached) return cached.dormManager;
+        const friend = await deps.getPlayerByUid?.(uid);
+        if (!friend) return null;
+        // Offline players come back without managers loaded; saving an unloaded dorm would wipe theirs.
+        friend.dormManager.loadFromDocument(await deps.gameStore.findOne('dorm', { _id: uid }));
+        return friend.dormManager;
       },
     });
     this.infinityTowerManager = new InfinityTowerManager({

@@ -1521,12 +1521,20 @@ export class SoldierGame {
     const minGroup = prefix * 1000 + currentStage * 100;
     const maxGroup = minGroup + 99;
 
+    const optionsByRule = new Map<number, SoldierStoryPersonalityOptionDef[]>();
+    for (const opt of this.gd.soldierStoryPersonalityOptionDataTable) {
+      const list = optionsByRule.get(opt.getRulePrefix());
+      if (list) list.push(opt);
+      else optionsByRule.set(opt.getRulePrefix(), [opt]);
+    }
+
     const validStories: SoldierEventPersonalityStoryDef[] = [];
     const validOptionsMap = new Map<number, SoldierStoryPersonalityOptionDef[]>();
     for (const s of this.gd.soldierEventPersonalityStoryDataTable) {
       if (s.GroupId < minGroup || s.GroupId > maxGroup) continue;
-      const options = this.findMatchingOptions(s.OptionRule);
-      if (options.length > 0) {
+      const rulePrefix = s.OptionRule >= 100000 ? Math.trunc(s.OptionRule / 10) : s.OptionRule;
+      const options = optionsByRule.get(rulePrefix);
+      if (options) {
         validStories.push(s);
         validOptionsMap.set(s.Id, options);
       }
@@ -1540,7 +1548,7 @@ export class SoldierGame {
     const chosen = randomElement(validStories)!;
     this.storyId = chosen.Id;
     const bySubgroup = new Map<number, SoldierStoryPersonalityOptionDef[]>();
-    for (const opt of validOptionsMap.get(chosen.Id)!) {
+    for (const opt of validOptionsMap.get(chosen.Id)!.sort((a, b) => a.Id - b.Id)) {
       let arr = bySubgroup.get(opt.getSubgroup());
       if (!arr) {
         arr = [];
@@ -1556,16 +1564,6 @@ export class SoldierGame {
       const pool = unlocked.length > 0 ? unlocked : list;
       this.storyOptionIds.push(randomElement(pool)!.Id);
     }
-  }
-
-  private findMatchingOptions(optionRule: number): SoldierStoryPersonalityOptionDef[] {
-    const rulePrefix = optionRule >= 100000 ? Math.trunc(optionRule / 10) : optionRule;
-    const options: SoldierStoryPersonalityOptionDef[] = [];
-    for (const opt of this.gd.soldierStoryPersonalityOptionDataTable) {
-      if (opt.getRulePrefix() === rulePrefix) options.push(opt);
-    }
-    options.sort((a, b) => a.Id - b.Id);
-    return options;
   }
 
   private isOptionUnlocked(opt: SoldierStoryPersonalityOptionDef): boolean {
@@ -2171,18 +2169,19 @@ export class SoldierGame {
     this.shopGoods = [];
     if (!season || !level) return;
 
-    const rolledCounts = new Map<number, number>();
+    const pool = [...this.gd.soldierShopPoolDataTable].filter(
+      (goods) =>
+        goods.GroupId === season.ShopPoolGroupId &&
+        this.gd.soldierCharacterDataTable.get(goods.ChessCharacterId)?.BoardChess
+    );
+    const copiesUsed = new Map<number, number>();
+    for (const e of this.chessList) {
+      copiesUsed.set(e.tid, (copiesUsed.get(e.tid) ?? 0) + (e.star === 1 ? 1 : e.star === 2 ? 3 : 9));
+    }
     for (let i = 0; i < SoldierGame.SHOP_SIZE; i++) {
       const byRarity = new Map<number, WeightedList<SoldierShopPoolDef>>();
-      for (const goods of this.gd.soldierShopPoolDataTable) {
-        const ch = this.gd.soldierCharacterDataTable.get(goods.ChessCharacterId);
-        if (goods.GroupId !== season.ShopPoolGroupId || !ch || !ch.BoardChess) continue;
-        if (
-          this.copiesUsedForCharacter(goods.ChessCharacterId, rolledCounts) >=
-          SoldierGame.POOL_COPIES_PER_UNIT
-        ) {
-          continue;
-        }
+      for (const goods of pool) {
+        if ((copiesUsed.get(goods.ChessCharacterId) ?? 0) >= SoldierGame.POOL_COPIES_PER_UNIT) continue;
         let wl = byRarity.get(goods.Rarity);
         if (!wl) {
           wl = new WeightedList<SoldierShopPoolDef>();
@@ -2203,7 +2202,7 @@ export class SoldierGame {
       const pickedRarity = rarityChoices.next();
       const selected = byRarity.get(pickedRarity)!.next();
       this.shopGoods.push(selected.ChessCharacterId);
-      rolledCounts.set(selected.ChessCharacterId, (rolledCounts.get(selected.ChessCharacterId) ?? 0) + 1);
+      copiesUsed.set(selected.ChessCharacterId, (copiesUsed.get(selected.ChessCharacterId) ?? 0) + 1);
     }
   }
 
@@ -2315,14 +2314,6 @@ export class SoldierGame {
       }
     }
     return false;
-  }
-
-  private copiesUsedForCharacter(tid: number, rolledCounts: Map<number, number>): number {
-    let used = rolledCounts.get(tid) ?? 0;
-    for (const e of this.chessList) {
-      if (e.tid === tid) used += e.star === 1 ? 1 : e.star === 2 ? 3 : 9;
-    }
-    return used;
   }
 
   private findChessByUid(uid: number): ChessEntry | null {

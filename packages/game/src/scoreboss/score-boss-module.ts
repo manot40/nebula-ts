@@ -47,18 +47,17 @@ export class ScoreBossModule {
   }
 
   private async updateRanking(): Promise<void> {
-    this.ranking = [];
-    const docs = await this.deps.gameStore.findMany('score_boss_rank', { controlId: this.getControlId() });
-    const list = docs
-      .map((d) => ScoreBossRankEntry.fromDocument(d))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 50);
-
-    for (let i = 0; i < list.length; i++) {
-      const entry = list[i]!;
+    const docs = await this.deps.gameStore.findMany(
+      'score_boss_rank',
+      { controlId: this.getControlId() },
+      50,
+      { score: -1 }
+    );
+    this.ranking = docs.map((doc, i) => {
+      const entry = ScoreBossRankEntry.fromDocument(doc);
       entry.rank = i + 1;
-      this.ranking.push(entry.toProto());
-    }
+      return entry.toProto();
+    });
 
     this.nextUpdate = Date.now() + this.getRefreshTimeMs();
     this.lastUpdate = getCurrentServerTime();

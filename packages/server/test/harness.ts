@@ -194,15 +194,22 @@ export class InMemoryGameStore implements GameStore {
     return null;
   }
 
-  async findMany(collection: string, filter: GameDoc, limit?: number): Promise<GameDoc[]> {
+  async findMany(
+    collection: string,
+    filter: GameDoc,
+    limit?: number,
+    sort?: Record<string, 1 | -1>
+  ): Promise<GameDoc[]> {
     const out: GameDoc[] = [];
     for (const doc of this.col(collection).values()) {
       if (Object.entries(filter).every(([k, v]) => doc[k] === v)) {
         out.push(cloneValue(doc) as GameDoc);
-        if (limit !== undefined && out.length >= limit) break;
       }
     }
-    return out;
+    for (const [key, dir] of Object.entries(sort ?? {}).reverse()) {
+      out.sort((a, b) => dir * (Number(a[key]) - Number(b[key])));
+    }
+    return out.slice(0, limit);
   }
 
   async replaceOne(collection: string, id: GameDocId, doc: GameDoc): Promise<void> {

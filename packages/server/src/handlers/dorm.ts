@@ -143,21 +143,18 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
     async handle(session) {
       const player = session!.player as Player;
       const manager = player.dormManager;
-      const friends = [];
-
-      for (const friendship of player.friendList.friends.values()) {
-        const uid = friendship.friendUid;
-        const dorm = await manager.getFriendDorm(uid);
-        friends.push(
-          create(DormFriendDetailSchema, {
+      const friends = await Promise.all(
+        [...player.friendList.friends.values()].map(async ({ friendUid: uid }) => {
+          const dorm = await manager.getFriendDorm(uid);
+          return create(DormFriendDetailSchema, {
             uid: BigInt(uid),
             LikeNum: dorm ? dorm.likeNum : 0,
             CollectionValue: dorm ? dorm.getCollectionValue() : 0,
             IsLike: manager.hasLikedFriend(uid),
             ...(dorm ? { DormName: dorm.dormName } : {}),
-          })
-        );
-      }
+          });
+        })
+      );
 
       return session!.encodeMessage(
         NetMsgId.dorm_friend_list_succeed_ack,

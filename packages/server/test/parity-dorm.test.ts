@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { NetMsgId } from '@nebula/proto';
+import { DormFriendLikeReqSchema } from '@nebula/proto/gen/DormFriendLike_pb';
+import { DormFriendListRespSchema } from '@nebula/proto/gen/DormFriendList_pb';
 import { DormFriendVisitReqSchema, DormFriendVisitRespSchema } from '@nebula/proto/gen/DormFriendVisit_pb';
 import { DormFurnitureSaveReqSchema } from '@nebula/proto/gen/DormFurnitureSave_pb';
 import { DormInfoListRespSchema } from '@nebula/proto/gen/DormInfo_pb';
@@ -219,6 +221,40 @@ describe('DormParityTest', () => {
       })
     );
     expect(badPresetResp.msgId).toBe(NetMsgId.dorm_furniture_save_failed_ack);
+  });
+
+  test('visiting, liking, and listing an offline friend keeps their saved dorm', async () => {
+    const rt = await PacketTestHarness.createRuntime();
+    const visitor = await PacketTestHarness.createClient(rt);
+    const friend = await PacketTestHarness.createClient(rt);
+    const uid = friend.player.uid;
+    await visitor.player.friendList.sendFriendRequest(uid);
+    await friend.player.friendList.handleFriendRequest(visitor.player.uid, true);
+    friend.player.dormManager.addFurniture(FURNITURE_ID, 2);
+    friend.player.dormManager.dormName = 'Cozy';
+    await friend.player.afterResponse();
+    friend.session.clearPlayer();
+    rt.playerModule.removeFromCache(friend.player);
+
+    await visitor.send(
+      NetMsgId.dorm_friend_visit_req,
+      DormFriendVisitReqSchema,
+      create(DormFriendVisitReqSchema, { FriendId: BigInt(uid) })
+    );
+    await visitor.send(
+      NetMsgId.dorm_friend_like_req,
+      DormFriendLikeReqSchema,
+      create(DormFriendLikeReqSchema, { FriendId: BigInt(uid) })
+    );
+
+    const saved = await rt.gameStore.findOne('dorm', { _id: uid });
+    expect(saved?.furnitureCollection).toEqual({ [FURNITURE_ID]: 2 });
+    expect(saved?.dormName).toBe('Cozy');
+    expect(saved?.visitTotalNum).toBe(1);
+    expect(saved?.likeNum).toBe(1);
+
+    const list = (await visitor.sendEmpty(NetMsgId.dorm_friend_list_req)).parse(DormFriendListRespSchema);
+    expect(list.Friends.map((f) => [f.uid, f.LikeNum, f.DormName])).toEqual([[BigInt(uid), 1, 'Cozy']]);
   });
 
   test('friend visit is rejected for non-friends and stays read-only on friend rooms', async () => {
