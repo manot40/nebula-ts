@@ -11,9 +11,6 @@ import {
   ItemType,
   TitleDef,
   WorldClassDef,
-  type GameDoc,
-  type GameDocId,
-  type GameStore,
 } from '@nebula/model';
 import {
   ENERGY_BATTERY_MAX,
@@ -24,115 +21,9 @@ import {
   ItemParamMap,
   MAX_ENERGY,
   STELLANITE_DUST_ITEM_ID,
-  loadConfig,
 } from '@nebula/shared';
 import { Player, PlayerModule, PlayerProgress, type PlayerAccount } from '../src/index';
-
-function createMemStore(): GameStore & { docs: Map<string, Map<string, GameDoc>> } {
-  let seq = 10000;
-  const docs = new Map<string, Map<string, GameDoc>>();
-  const col = (name: string) => {
-    let m = docs.get(name);
-    if (!m) {
-      m = new Map();
-      docs.set(name, m);
-    }
-    return m;
-  };
-  const setPath = (target: GameDoc, key: string, value: unknown) => {
-    const parts = key.split('.');
-    let cur = target;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const p = parts[i]!;
-      if (typeof cur[p] !== 'object' || cur[p] === null || Array.isArray(cur[p])) {
-        cur[p] = {};
-      }
-      cur = cur[p] as GameDoc;
-    }
-    cur[parts[parts.length - 1]!] = structuredClone(value);
-  };
-  return {
-    docs,
-    async findOne(name, filter) {
-      for (const d of col(name).values()) {
-        if (Object.entries(filter).every(([k, v]) => d[k] === v)) return structuredClone(d);
-      }
-      return null;
-    },
-    async findMany(name, filter, limit) {
-      const out: GameDoc[] = [];
-      for (const d of col(name).values()) {
-        if (Object.entries(filter).every(([k, v]) => d[k] === v)) {
-          out.push(structuredClone(d));
-          if (limit !== undefined && out.length >= limit) break;
-        }
-      }
-      return out;
-    },
-    async replaceOne(name, id: GameDocId, doc) {
-      col(name).set(String(id), { ...structuredClone(doc), _id: id });
-    },
-    async updateFields(name, id: GameDocId, fields) {
-      const m = col(name);
-      const doc = m.get(String(id)) ?? { _id: id };
-      for (const [k, v] of Object.entries(fields)) setPath(doc, k, v);
-      m.set(String(id), doc);
-    },
-    async unsetField(name, id: GameDocId, field) {
-      const doc = col(name).get(String(id));
-      if (!doc) return;
-      const parts = field.split('.');
-      let cur: GameDoc = doc;
-      for (let i = 0; i < parts.length - 1; i++) {
-        const next = cur[parts[i]!];
-        if (typeof next !== 'object' || next === null) return;
-        cur = next as GameDoc;
-      }
-      delete cur[parts[parts.length - 1]!];
-    },
-    async addToSet(name, id: GameDocId, field, value) {
-      const m = col(name);
-      const doc = m.get(String(id)) ?? { _id: id };
-      const arr = Array.isArray(doc[field]) ? (doc[field] as unknown[]) : [];
-      for (const item of Array.isArray(value) ? value : [value]) {
-        if (!arr.includes(item)) arr.push(item);
-      }
-      doc[field] = arr;
-      m.set(String(id), doc);
-    },
-    async deleteOne(name, id: GameDocId) {
-      return col(name).delete(String(id));
-    },
-    async deleteMany(name, filter) {
-      const m = col(name);
-      let count = 0;
-      for (const [k, d] of m.entries()) {
-        if (Object.entries(filter).every(([fk, fv]) => d[fk] === fv)) {
-          m.delete(k);
-          count++;
-        }
-      }
-      return count;
-    },
-    async getNextObjectId() {
-      return ++seq;
-    },
-    async deletePlayer(uid) {
-      col('players').delete(String(uid));
-    },
-    async searchPlayersByName(name, excludeUid, limit) {
-      const re = new RegExp(name.replace(/([\\.^$|?*+()[\]{}])/g, '\\$1'), 'i');
-      const out: GameDoc[] = [];
-      for (const d of col('players').values()) {
-        if (d._id !== excludeUid && typeof d.name === 'string' && re.test(d.name)) {
-          out.push(structuredClone(d));
-          if (out.length >= limit) break;
-        }
-      }
-      return out;
-    },
-  };
-}
+import { InMemoryGameStore, testConfig } from '../../model/test/support';
 
 function makeGameData(): GameData {
   const gd = new GameData();
@@ -201,15 +92,9 @@ function makeGameData(): GameData {
 
 describe('Player, PlayerProgress, and PlayerModule', () => {
   test('creates player with Java defaults, starters, and skipIntro newbieInfo', async () => {
-    const store = createMemStore();
+    const store = new InMemoryGameStore();
     const gd = makeGameData();
-    const config = loadConfig(
-      {
-        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-      },
-      { game: { skipIntro: true } }
-    );
+    const config = testConfig({}, { game: { skipIntro: true } });
     const account: PlayerAccount = { uid: 'acc-1', reservedPlayerUid: 0 };
 
     const module = new PlayerModule({
@@ -248,15 +133,9 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
   });
 
   test('energy regen, battery extraction, addExp, worldClass advance, dictionary claim', async () => {
-    const store = createMemStore();
+    const store = new InMemoryGameStore();
     const gd = makeGameData();
-    const config = loadConfig(
-      {
-        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-      },
-      {}
-    );
+    const config = testConfig();
     const account: PlayerAccount = { uid: 'acc-2', reservedPlayerUid: 0 };
     const module = new PlayerModule({
       gameStore: store,
@@ -307,15 +186,9 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
   });
 
   test('profile edits, toProto(), searchPlayersByName, and deletePlayer', async () => {
-    const store = createMemStore();
+    const store = new InMemoryGameStore();
     const gd = makeGameData();
-    const config = loadConfig(
-      {
-        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-      },
-      {}
-    );
+    const config = testConfig();
     const module = new PlayerModule({
       gameStore: store,
       gameData: gd,

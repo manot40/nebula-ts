@@ -18,7 +18,6 @@ import {
   encryptBasic,
   encryptGCM,
   generateEcdhKeyPair,
-  loadConfig,
   regionKeys,
   type AppConfig,
   type Logger,
@@ -32,7 +31,7 @@ import {
   type HttpContext,
 } from '../src/index';
 import { GameSession } from '../src/session';
-import { InMemoryAccountStore } from './harness';
+import { InMemoryAccountStore, testConfig } from '../../model/test/support';
 
 interface LoginResponse {
   Code: number;
@@ -107,13 +106,10 @@ describe('HTTP server + AgentZone integration', () => {
   beforeAll(async () => {
     webDir = await mkdtemp(path.join(tmpdir(), 'nebula-web-'));
     await writeFile(path.join(webDir, 'hello.txt'), 'hello static', 'utf8');
-    config = loadConfig(
+    config = testConfig(
       {
         HOST: '127.0.0.1',
         PORT: '0',
-        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-        NEBULA_LOG_LEVEL: 'error',
         NEBULA_WEB_FILES_DIR: webDir,
       },
       {}

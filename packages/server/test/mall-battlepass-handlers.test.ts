@@ -35,7 +35,7 @@ describe('mall, shop & battle pass handlers', () => {
     const listResp = await client.sendEmpty(NetMsgId.mall_gem_list_req);
     expect(listResp.msgId).toBe(NetMsgId.mall_gem_list_succeed_ack);
     const firstGem = listResp.parse(MallGemListSchema).List[0];
-    if (!firstGem) return;
+    if (!firstGem) throw new Error('Mall gem list is empty');
 
     const orderResp = await client.send(
       NetMsgId.mall_gem_order_req,
@@ -67,7 +67,7 @@ describe('mall, shop & battle pass handlers', () => {
       const shop = gameData.residentShopDataTable.get(g.ShopId);
       return g.MaximumLimit > 0 && shop !== undefined && shop.isVisible(now);
     });
-    if (!goods) return;
+    if (!goods) throw new Error('No visible resident shop goods with a purchase limit');
 
     // Grant plenty of currency
     if (goods.CurrencyItemId > 0) {

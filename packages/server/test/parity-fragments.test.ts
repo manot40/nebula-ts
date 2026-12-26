@@ -2,11 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { NetMsgId } from '@nebula/proto';
 import { ChangeInfoSchema } from '@nebula/proto/gen/Public_pb';
 import type { CharacterDef } from '@nebula/model';
-import { PacketTestHarness, resolveResourceDir } from './harness';
+import { PacketTestHarness } from './harness';
 
-const describeIfData = resolveResourceDir() ? describe : describe.skip;
-
-describeIfData('FragmentsConvertTest (Tier 1)', () => {
+describe('FragmentsConvertTest (Tier 1)', () => {
   test('convertOverFragments_ownedUnownedNoOverflowAndRelog', async () => {
     const client = await PacketTestHarness.createClient();
     let player = client.player;

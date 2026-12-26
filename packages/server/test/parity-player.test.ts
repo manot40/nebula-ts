@@ -5,9 +5,7 @@ import { DictRewardReqSchema } from '@nebula/proto/gen/DictionaryRewardReceive_p
 import { ChangeInfoSchema, NewbieInfoSchema } from '@nebula/proto/gen/Public_pb';
 import { INTRO_GUIDE_ID } from '@nebula/shared';
 import type { Player } from '@nebula/game';
-import { PacketTestHarness, resolveResourceDir } from './harness';
-
-const describeIfData = resolveResourceDir() ? describe : describe.skip;
+import { PacketTestHarness } from './harness';
 
 function assertAllGuideGroupsCompleted(
   player: Player,
@@ -23,7 +21,7 @@ function assertAllGuideGroupsCompleted(
   }
 }
 
-describeIfData('PlayerLearnTest, WorldClassAdvanceTest & DictionaryRewardTest (Tier 1)', () => {
+describe('PlayerLearnTest, WorldClassAdvanceTest & DictionaryRewardTest (Tier 1)', () => {
   test('playerLearn_persistsNewbieInfoAcrossRelog', async () => {
     const rt = await PacketTestHarness.createRuntime();
     const client = await PacketTestHarness.createClient(rt);

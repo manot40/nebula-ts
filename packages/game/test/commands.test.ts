@@ -1,18 +1,9 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'bun:test';
-import {
-  loadGameData,
-  type AccountRecord,
-  type AccountStore,
-  type GameData,
-  type GameDoc,
-  type GameDocId,
-  type GameStore,
-} from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
-import { Bitset, ItemParamMap, String2IntMap, createLogger, loadConfig } from '@nebula/shared';
+import { createLogger } from '@nebula/shared';
 import {
   ActivityModule,
   BanModule,
@@ -26,239 +17,20 @@ import {
   type Player,
   type PlayerSessionLike,
 } from '../src/index';
-
-function cloneValue(value: unknown): unknown {
-  if (value === null || value === undefined || typeof value !== 'object') return value;
-  if (value instanceof Date) return new Date(value.getTime());
-  if (value instanceof Uint8Array) return new Uint8Array(value);
-  if (value instanceof Bitset) return [...value.getData()];
-  if (value instanceof ItemParamMap || value instanceof String2IntMap) {
-    const out: GameDoc = {};
-    for (const [k, v] of value.entries()) out[String(k)] = v;
-    return out;
-  }
-  if (value instanceof Set) return [...value];
-  if (value instanceof Map) {
-    const out: GameDoc = {};
-    for (const [k, v] of value.entries()) out[String(k)] = cloneValue(v);
-    return out;
-  }
-  if (Array.isArray(value)) return value.map(cloneValue);
-  const out: GameDoc = {};
-  for (const [k, v] of Object.entries(value as GameDoc)) {
-    if (v !== undefined) out[k] = cloneValue(v);
-  }
-  return out;
-}
-
-class MemoryGameStore implements GameStore {
-  readonly collections = new Map<string, Map<string, GameDoc>>();
-  private seq = 10000;
-
-  private col(name: string): Map<string, GameDoc> {
-    let m = this.collections.get(name);
-    if (!m) {
-      m = new Map();
-      this.collections.set(name, m);
-    }
-    return m;
-  }
-
-  async findOne(collection: string, filter: GameDoc): Promise<GameDoc | null> {
-    for (const doc of this.col(collection).values()) {
-      if (Object.entries(filter).every(([k, v]) => doc[k] === v)) {
-        return cloneValue(doc) as GameDoc;
-      }
-    }
-    return null;
-  }
-
-  async findMany(collection: string, filter: GameDoc, limit?: number): Promise<GameDoc[]> {
-    const out: GameDoc[] = [];
-    for (const doc of this.col(collection).values()) {
-      if (Object.entries(filter).every(([k, v]) => doc[k] === v)) {
-        out.push(cloneValue(doc) as GameDoc);
-        if (limit !== undefined && out.length >= limit) break;
-      }
-    }
-    return out;
-  }
-
-  async replaceOne(collection: string, id: GameDocId, doc: GameDoc): Promise<void> {
-    const cloned = cloneValue(doc) as GameDoc;
-    cloned._id = id;
-    this.col(collection).set(String(id), cloned);
-  }
-
-  async updateFields(collection: string, id: GameDocId, fields: GameDoc): Promise<void> {
-    const m = this.col(collection);
-    const key = String(id);
-    const doc = m.get(key) ?? { _id: id };
-    for (const [k, v] of Object.entries(fields)) {
-      if (v === undefined) continue;
-      const parts = k.split('.');
-      let cur = doc;
-      for (let i = 0; i < parts.length - 1; i++) {
-        const p = parts[i]!;
-        if (typeof cur[p] !== 'object' || cur[p] === null || Array.isArray(cur[p])) {
-          cur[p] = {};
-        }
-        cur = cur[p] as GameDoc;
-      }
-      cur[parts[parts.length - 1]!] = cloneValue(v);
-    }
-    m.set(key, doc);
-  }
-
-  async unsetField(collection: string, id: GameDocId, field: string): Promise<void> {
-    const doc = this.col(collection).get(String(id));
-    if (!doc) return;
-    delete doc[field];
-  }
-
-  async addToSet(collection: string, id: GameDocId, field: string, value: unknown): Promise<void> {
-    const m = this.col(collection);
-    const key = String(id);
-    const doc = m.get(key) ?? { _id: id };
-    const existing = Array.isArray(doc[field]) ? (doc[field] as unknown[]) : [];
-    const items = Array.isArray(value) ? value : [value];
-    for (const item of items) {
-      if (!existing.includes(item)) existing.push(cloneValue(item));
-    }
-    doc[field] = existing;
-    m.set(key, doc);
-  }
-
-  async deleteOne(collection: string, id: GameDocId): Promise<boolean> {
-    return this.col(collection).delete(String(id));
-  }
-
-  async deleteMany(collection: string, filter: GameDoc): Promise<number> {
-    const m = this.col(collection);
-    let count = 0;
-    for (const [k, doc] of m.entries()) {
-      if (Object.entries(filter).every(([fk, fv]) => doc[fk] === fv)) {
-        m.delete(k);
-        count++;
-      }
-    }
-    return count;
-  }
-
-  async getNextObjectId(_name: string): Promise<number> {
-    return ++this.seq;
-  }
-
-  async deletePlayer(uid: number): Promise<void> {
-    for (const m of this.collections.values()) m.delete(String(uid));
-  }
-
-  async searchPlayersByName(): Promise<GameDoc[]> {
-    return [];
-  }
-}
-
-class MemoryAccountStore implements AccountStore {
-  readonly accounts = new Map<string, AccountRecord>();
-  private counter = 0;
-
-  async getByUid(uid: string): Promise<AccountRecord | null> {
-    return this.accounts.get(uid) ?? null;
-  }
-
-  async getByEmail(email: string | null | undefined): Promise<AccountRecord | null> {
-    if (!email) return null;
-    for (const a of this.accounts.values()) if (a.email === email) return a;
-    return null;
-  }
-
-  async getByLoginToken(token: string | null | undefined): Promise<AccountRecord | null> {
-    if (!token) return null;
-    for (const a of this.accounts.values()) if (a.loginToken === token) return a;
-    return null;
-  }
-
-  async create(email: string, reservedUid = 0): Promise<AccountRecord | null> {
-    if ((await this.getByEmail(email)) !== null) return null;
-    this.counter++;
-    const account: AccountRecord = {
-      uid: String(200000 + this.counter),
-      email,
-      code: null,
-      nickname: '',
-      picture: '',
-      loginToken: null,
-      gameToken: null,
-      permissions: [],
-      reservedPlayerUid: reservedUid,
-      createdAt: Math.floor(Date.now() / 1000),
-    };
-    this.accounts.set(account.uid, account);
-    return account;
-  }
-
-  async save(account: AccountRecord): Promise<void> {
-    this.accounts.set(account.uid, account);
-  }
-
-  async generateLoginToken(account: AccountRecord): Promise<string> {
-    account.loginToken = `tok-${account.uid}`;
-    return account.loginToken;
-  }
-
-  async generateGameToken(account: AccountRecord): Promise<string> {
-    account.gameToken = `gtok-${account.uid}`;
-    return account.gameToken;
-  }
-
-  async setNickname(account: AccountRecord, nickname: string): Promise<void> {
-    account.nickname = nickname;
-  }
-
-  async delete(account: AccountRecord): Promise<boolean> {
-    return this.accounts.delete(account.uid);
-  }
-
-  async list(): Promise<AccountRecord[]> {
-    return [...this.accounts.values()];
-  }
-}
-
-function resolveResourceDir(): string {
-  const candidates = [
-    process.env.NEBULA_RESOURCE_DIR,
-    path.resolve(import.meta.dir, '../../../../resources'),
-    path.resolve(import.meta.dir, '../../../../Nebula/resources'),
-  ];
-  for (const c of candidates) {
-    if (c && existsSync(path.join(c, 'bin'))) return c;
-  }
-  throw new Error('resources/bin not found; set NEBULA_RESOURCE_DIR');
-}
-
-let cachedGameData: GameData | null = null;
-const resourceDir = resolveResourceDir();
-
-async function getGameData(): Promise<GameData> {
-  if (!cachedGameData) {
-    const loaded = await loadGameData({
-      resourceDir,
-      defsDir: path.resolve(import.meta.dir, '../../../defs'),
-    });
-    cachedGameData = loaded.gameData;
-  }
-  return cachedGameData;
-}
+import {
+  InMemoryAccountStore,
+  InMemoryGameStore,
+  resolveResourceDir,
+  testConfig,
+  testGameData,
+} from '../../model/test/support';
 
 async function createEnv(defaultPermissions: string[] = ['*'], remoteEnabled = false) {
-  const gameData = await getGameData();
-  const gameStore = new MemoryGameStore();
-  const accountStore = new MemoryAccountStore();
-  const config = loadConfig(
+  const gameData = await testGameData();
+  const gameStore = new InMemoryGameStore();
+  const accountStore = new InMemoryAccountStore();
+  const config = testConfig(
     {
-      NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-      NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-      NEBULA_LOG_LEVEL: 'error',
       NEBULA_LOG_COMMANDS: 'false',
       NEBULA_REMOTE_ENABLED: remoteEnabled ? 'true' : 'false',
       NEBULA_REMOTE_ADMIN_KEY: 'secret-admin',
@@ -520,10 +292,10 @@ describe('GM Command System', () => {
   });
 
   test('generateHandbook writes characters, items, and potentials sections', async () => {
-    const gameData = await getGameData();
+    const gameData = await testGameData();
     const outPath = path.join(tmpdir(), `nebula-handbook-test-${Date.now()}.txt`);
     try {
-      await generateHandbook(gameData, resourceDir, 'en_US', outPath);
+      await generateHandbook(gameData, resolveResourceDir()!, 'en_US', outPath);
       const text = readFileSync(outPath, 'utf8');
       expect(text).toContain('# Characters');
       expect(text).toContain('# Items');

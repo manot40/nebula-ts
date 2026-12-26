@@ -19,15 +19,13 @@ import {
 } from '@nebula/proto/gen/PhoneContactsInfo_pb';
 import { UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { TalentGroupUnlockRespSchema } from '@nebula/proto/gen/TalentGroupUnlock_pb';
-import { PacketTestHarness, resolveResourceDir } from './harness';
+import { PacketTestHarness } from './harness';
 
 const CHAR_ID = 103;
 const TALENT_GROUP_ID = 10301;
 const LIMITED_LANDMARK_ID = 8;
 const LIMITED_EVENT_ID = 103301;
 const LIMITED_BRANCH_TAG = 1;
-
-const describeIfData = resolveResourceDir() ? describe : describe.skip;
 
 function popcountBigInt(n: bigint): number {
   let x = n < 0n ? BigInt.asUintN(64, n) : n;
@@ -39,7 +37,7 @@ function popcountBigInt(n: bigint): number {
   return c;
 }
 
-describeIfData('CharacterParityTest (Tier 1)', () => {
+describe('CharacterParityTest (Tier 1)', () => {
   test('talentGroupUnlock_usesCharGradeFragmentsQty', async () => {
     const client = await PacketTestHarness.createClient();
     const ch = client.player.characters.getCharacterById(CHAR_ID)!;

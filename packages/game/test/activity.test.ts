@@ -1,8 +1,6 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, test } from 'bun:test';
-import { loadGameData, type GameData, type GameDoc, type GameStore } from '@nebula/model';
-import { ItemParamMap, loadConfig } from '@nebula/shared';
+import type { GameDoc } from '@nebula/model';
+import { ItemParamMap } from '@nebula/shared';
 import {
   ActivityManager,
   ActivityModule,
@@ -17,51 +15,15 @@ import {
   TrekkerVersusActivity,
   TrialActivity,
 } from '../src';
-
-let cachedGameData: GameData | null = null;
-async function getGameData(): Promise<GameData> {
-  if (cachedGameData) return cachedGameData;
-  const candidates = [
-    process.env.NEBULA_RESOURCE_DIR,
-    path.resolve(import.meta.dir, '../../../../resources'),
-    path.resolve(import.meta.dir, '../../../../Nebula/resources'),
-  ];
-  const dir = candidates.find((c) => c && existsSync(path.join(c, 'bin')));
-  if (!dir) throw new Error('resources/bin not found');
-  const loaded = await loadGameData({
-    resourceDir: dir,
-    defsDir: path.resolve(import.meta.dir, '../../../defs'),
-  });
-  cachedGameData = loaded.gameData;
-  return cachedGameData;
-}
-
-function makeFakeStore(): GameStore {
-  return {
-    findOne: () => Promise.resolve(null),
-    findMany: () => Promise.resolve([]),
-    replaceOne: () => Promise.resolve(),
-    updateFields: () => Promise.resolve(),
-    unsetField: () => Promise.resolve(),
-    addToSet: () => Promise.resolve(),
-    deleteOne: () => Promise.resolve(false),
-    deleteMany: () => Promise.resolve(0),
-    getNextObjectId: () => Promise.resolve(1),
-    deletePlayer: () => Promise.resolve(),
-    searchPlayersByName: () => Promise.resolve([]),
-  };
-}
+import { InMemoryGameStore, testConfig, testGameData } from '../../model/test/support';
 
 describe('ActivityModule & ActivityManager', () => {
   test('ActivityModule requires JointDrillModule and registers resolved drill season', async () => {
-    const gameData = await getGameData();
-    const config = loadConfig({
-      NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-      NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-    });
+    const gameData = await testGameData();
+    const config = testConfig();
     const jointDrillModule = new JointDrillModule({
       gameData,
-      gameStore: makeFakeStore(),
+      gameStore: new InMemoryGameStore(),
       config,
     });
     const module = new ActivityModule({ jointDrillModule });
@@ -76,12 +38,9 @@ describe('ActivityModule & ActivityManager', () => {
   });
 
   test('ActivityManager creates sub-activities and runs core flows', async () => {
-    const gameData = await getGameData();
-    const config = loadConfig({
-      NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
-      NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
-    });
-    const store = makeFakeStore();
+    const gameData = await testGameData();
+    const config = testConfig();
+    const store = new InMemoryGameStore();
     const jointDrillModule = new JointDrillModule({ gameData, gameStore: store, config });
     const activityModule = new ActivityModule({ jointDrillModule });
     activityModule.activities.push(302001, 301011);

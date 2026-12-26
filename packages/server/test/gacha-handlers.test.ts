@@ -17,7 +17,7 @@ describe('gacha handlers', () => {
     const { gameData, gameStore } = client.runtime;
     const now = getCurrentServerTime();
     const banner = [...gameData.gachaDataTable].find((b) => b.isActiveAt(now) && b.getStorageData(gameData));
-    if (!banner) return; // Skip if no active banner in current resource snapshot
+    if (!banner) throw new Error('No active gacha banner in the resource data');
 
     const storage = banner.getStorageData(gameData)!;
     client.player.inventory.addItem(storage.DefaultId, 100);
@@ -57,7 +57,7 @@ describe('gacha handlers', () => {
   test('newbie gacha info, spin, save, obtain, and post-obtain lock', async () => {
     const client = await PacketTestHarness.createClient();
     const newbie = [...client.runtime.gameData.gachaNewbieDataTable][0];
-    if (!newbie) return;
+    if (!newbie) throw new Error('No newbie gacha in the resource data');
 
     const infoResp = await client.sendEmpty(NetMsgId.gacha_newbie_info_req);
     expect(infoResp.msgId).toBe(NetMsgId.gacha_newbie_info_succeed_ack);

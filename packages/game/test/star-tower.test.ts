@@ -26,8 +26,6 @@ import {
   StarTowerTeamExpDef,
   SubNoteSkillDropGroupDef,
   TowerVitaOptionDef,
-  type GameDoc,
-  type GameStore,
 } from '@nebula/model';
 import { StarTowerApplyReqSchema } from '@nebula/proto/gen/StarTowerApply_pb';
 import { StarTowerBuildGeneratorReqSchema } from '@nebula/proto/gen/StarTowerBuildGenerator_pb';
@@ -46,7 +44,6 @@ import {
 import {
   BUILD_MODIFIER_MIN_SCORE,
   BUILD_POTENTIAL_MODIFIER_ITEM_ID,
-  loadConfig,
   TOWER_COIN_ITEM_ID,
   TOWER_EXPRESS_PASS_ID,
   VITA_ENERGY_ITEM_ID,
@@ -62,94 +59,7 @@ import {
   StarTowerVitaOption,
   type PlayerAccount,
 } from '../src/index';
-
-class InMemoryGameStore implements GameStore {
-  private readonly collections = new Map<string, Map<string, GameDoc>>();
-  private seq = 1;
-
-  private col(name: string): Map<string, GameDoc> {
-    let m = this.collections.get(name);
-    if (!m) {
-      m = new Map();
-      this.collections.set(name, m);
-    }
-    return m;
-  }
-
-  private key(id: unknown): string {
-    return String(id);
-  }
-
-  async findOne(collection: string, filter: GameDoc): Promise<GameDoc | null> {
-    for (const doc of this.col(collection).values()) {
-      if (Object.entries(filter).every(([k, v]) => String(doc[k]) === String(v))) return doc;
-    }
-    return null;
-  }
-
-  async findMany(collection: string, filter: GameDoc): Promise<GameDoc[]> {
-    const out: GameDoc[] = [];
-    for (const doc of this.col(collection).values()) {
-      if (Object.entries(filter).every(([k, v]) => String(doc[k]) === String(v))) out.push(doc);
-    }
-    return out;
-  }
-
-  async replaceOne(collection: string, id: number | string | bigint, doc: GameDoc): Promise<void> {
-    this.col(collection).set(this.key(id), { ...doc, _id: id });
-  }
-
-  async updateFields(collection: string, id: number | string | bigint, fields: GameDoc): Promise<void> {
-    const existing = this.col(collection).get(this.key(id)) ?? { _id: id };
-    this.col(collection).set(this.key(id), { ...existing, ...fields });
-  }
-
-  async unsetField(collection: string, id: number | string | bigint, field: string): Promise<void> {
-    const existing = this.col(collection).get(this.key(id));
-    if (existing) delete existing[field];
-  }
-
-  async addToSet(
-    collection: string,
-    id: number | string | bigint,
-    field: string,
-    value: unknown
-  ): Promise<void> {
-    const existing = this.col(collection).get(this.key(id)) ?? { _id: id };
-    const arr = Array.isArray(existing[field]) ? [...(existing[field] as unknown[])] : [];
-    if (!arr.includes(value)) arr.push(value);
-    existing[field] = arr;
-    this.col(collection).set(this.key(id), existing);
-  }
-
-  async deleteOne(collection: string, id: number | string | bigint): Promise<boolean> {
-    return this.col(collection).delete(this.key(id));
-  }
-
-  async deleteMany(collection: string, filter: GameDoc): Promise<number> {
-    let count = 0;
-    for (const [k, doc] of this.col(collection).entries()) {
-      if (Object.entries(filter).every(([fk, fv]) => String(doc[fk]) === String(fv))) {
-        this.col(collection).delete(k);
-        count++;
-      }
-    }
-    return count;
-  }
-
-  async getNextObjectId(): Promise<number> {
-    return this.seq++;
-  }
-
-  async deletePlayer(uid: number): Promise<void> {
-    await this.deleteMany('builds', { playerUid: uid });
-    await this.deleteMany('presets', { playerUid: uid });
-  }
-
-  async searchPlayersByName(): Promise<GameDoc[]> {
-    return [];
-  }
-}
+import { InMemoryGameStore, testConfig } from '../../model/test/support';
 
 function buildGameData(): GameData {
   const gd = new GameData();
@@ -357,10 +267,7 @@ function buildGameData(): GameData {
 }
 
 function createPlayer(gameStore = new InMemoryGameStore(), gameData = buildGameData()): Player {
-  const config = loadConfig({
-    NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula_acc',
-    NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula_game',
-  });
+  const config = testConfig();
   const account: PlayerAccount = {
     uid: 'acc-1',
     reservedPlayerUid: 1001,

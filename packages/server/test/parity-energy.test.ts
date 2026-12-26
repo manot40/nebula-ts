@@ -4,11 +4,9 @@ import { NetMsgId } from '@nebula/proto';
 import { EnergyBuyRespSchema } from '@nebula/proto/gen/EnergyBuy_pb';
 import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { ENERGY_OBTAIN_LIMIT, ItemParamMap } from '@nebula/shared';
-import { PacketTestHarness, resolveResourceDir } from './harness';
+import { PacketTestHarness } from './harness';
 
-const describeIfData = resolveResourceDir() ? describe : describe.skip;
-
-describeIfData('EnergyBuyTest & EnergyExtractTest (Tier 1)', () => {
+describe('EnergyBuyTest & EnergyExtractTest (Tier 1)', () => {
   test('buyEnergy_tieredPricingLimitInsufficientCurrencyAndDailyReset', async () => {
     const client = await PacketTestHarness.createClient();
     let player = client.player;

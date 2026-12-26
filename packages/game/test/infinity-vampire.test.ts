@@ -1,29 +1,10 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { create } from '@bufbuild/protobuf';
 import { describe, expect, test } from 'bun:test';
-import { loadGameData, type GameData, type GameDoc } from '@nebula/model';
+import type { GameData, GameDoc } from '@nebula/model';
 import { UseBuildSchema } from '@nebula/proto/gen/Public_pb';
 import { INFINITY_TOWER_SEASON_PREV_LEVEL_ID, ItemParamMap } from '@nebula/shared';
 import { InfinityTowerManager, PlayerChangeInfo, PlayerProgress, VampireSurvivorManager } from '../src';
-
-let cachedGameData: GameData | null = null;
-async function getGameData(): Promise<GameData> {
-  if (cachedGameData) return cachedGameData;
-  const candidates = [
-    process.env.NEBULA_RESOURCE_DIR,
-    path.resolve(import.meta.dir, '../../../../resources'),
-    path.resolve(import.meta.dir, '../../../../Nebula/resources'),
-  ];
-  const dir = candidates.find((c) => c && existsSync(path.join(c, 'bin')));
-  if (!dir) throw new Error('resources/bin not found');
-  const loaded = await loadGameData({
-    resourceDir: dir,
-    defsDir: path.resolve(import.meta.dir, '../../../defs'),
-  });
-  cachedGameData = loaded.gameData;
-  return cachedGameData;
-}
+import { testGameData } from '../../model/test/support';
 
 function makeHarness(gameData: GameData) {
   const updates: Array<{ col: string; id: number; fields: GameDoc }> = [];
@@ -96,7 +77,7 @@ function makeHarness(gameData: GameData) {
 
 describe('InfinityTowerManager & VampireSurvivorManager', () => {
   test('normal apply/settle progresses once and rejects duplicate clear', async () => {
-    const gameData = await getGameData();
+    const gameData = await testGameData();
     const { infinity, progress, addedItems } = makeHarness(gameData);
     const [firstLevel] = [...gameData.infinityTowerLevelDataTable];
     expect(firstLevel).toBeDefined();
@@ -119,11 +100,11 @@ describe('InfinityTowerManager & VampireSurvivorManager', () => {
   });
 
   test('season apply/settle keeps best score and claims star rewards once only', async () => {
-    const gameData = await getGameData();
+    const gameData = await testGameData();
     const { infinity, progress } = makeHarness(gameData);
 
     const control = [...gameData.infinityTowerSeasonControlDataTable][0];
-    if (!control) return;
+    if (!control) throw new Error('No infinity tower season in the resource data');
     const stage = [...gameData.infinityTowerSeasonStageDataTable].find(
       (s) => s.GroupId === control.StageGroupId && s.PrevStageId === 0
     );
@@ -158,7 +139,7 @@ describe('InfinityTowerManager & VampireSurvivorManager', () => {
   });
 
   test('vampire apply/select/extra/chest/area/restart/settle and talent unlock/reset', async () => {
-    const gameData = await getGameData();
+    const gameData = await testGameData();
     const { vampire, progress, vampireQuestUpdates } = makeHarness(gameData);
     const vs = [...gameData.vampireSurvivorDataTable].find(
       (d) => d.Mode === 1 && d.FateCardBundle.length > 0

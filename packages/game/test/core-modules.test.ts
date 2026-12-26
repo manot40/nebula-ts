@@ -2,14 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { FormationInfoSchema } from '@nebula/proto/gen/Public_pb';
 import { PlayerErrorCode } from '@nebula/shared';
-import {
-  DatingLandmarkDef,
-  GameData,
-  TutorialLevelDef,
-  type GameDoc,
-  type GameDocId,
-  type GameStore,
-} from '@nebula/model';
+import { DatingLandmarkDef, GameData, TutorialLevelDef, type GameDoc } from '@nebula/model';
 import {
   BanInfo,
   BanModule,
@@ -18,93 +11,7 @@ import {
   TutorialLevelLog,
   TutorialModule,
 } from '../src/index';
-
-function createSimpleGameStore(): GameStore & { docs: Map<string, Map<string, GameDoc>> } {
-  const docs = new Map<string, Map<string, GameDoc>>();
-  const col = (name: string) => {
-    let m = docs.get(name);
-    if (!m) {
-      m = new Map();
-      docs.set(name, m);
-    }
-    return m;
-  };
-  return {
-    docs,
-    async findOne(name, filter) {
-      for (const doc of col(name).values()) {
-        if (Object.entries(filter).every(([k, v]) => doc[k] === v)) {
-          return structuredClone(doc);
-        }
-      }
-      return null;
-    },
-    async findMany(name, filter, limit) {
-      const out: GameDoc[] = [];
-      for (const doc of col(name).values()) {
-        if (Object.entries(filter).every(([k, v]) => doc[k] === v)) {
-          out.push(structuredClone(doc));
-          if (limit !== undefined && out.length >= limit) break;
-        }
-      }
-      return out;
-    },
-    async replaceOne(name, id: GameDocId, doc) {
-      col(name).set(String(id), { ...structuredClone(doc), _id: id });
-    },
-    async updateFields(name, id: GameDocId, fields) {
-      const m = col(name);
-      const existing = m.get(String(id)) ?? { _id: id };
-      for (const [k, v] of Object.entries(fields)) {
-        const parts = k.split('.');
-        let cur: GameDoc = existing;
-        for (let i = 0; i < parts.length - 1; i++) {
-          const p = parts[i]!;
-          if (typeof cur[p] !== 'object' || cur[p] === null) {
-            cur[p] = {};
-          }
-          cur = cur[p] as GameDoc;
-        }
-        cur[parts[parts.length - 1]!] = structuredClone(v);
-      }
-      m.set(String(id), existing);
-    },
-    async unsetField(name, id, field) {
-      const existing = col(name).get(String(id));
-      if (existing) delete existing[field];
-    },
-    async addToSet(name, id, field, value) {
-      const existing = col(name).get(String(id)) ?? { _id: id };
-      const arr = Array.isArray(existing[field]) ? (existing[field] as unknown[]) : [];
-      for (const item of Array.isArray(value) ? value : [value]) {
-        if (!arr.includes(item)) arr.push(item);
-      }
-      existing[field] = arr;
-      col(name).set(String(id), existing);
-    },
-    async deleteOne(name, id) {
-      return col(name).delete(String(id));
-    },
-    async deleteMany(name, filter) {
-      const m = col(name);
-      let count = 0;
-      for (const [k, doc] of m.entries()) {
-        if (Object.entries(filter).every(([fk, fv]) => doc[fk] === fv)) {
-          m.delete(k);
-          count++;
-        }
-      }
-      return count;
-    },
-    async getNextObjectId() {
-      return 10001;
-    },
-    async deletePlayer() {},
-    async searchPlayersByName() {
-      return [];
-    },
-  };
-}
+import { InMemoryGameStore } from '../../model/test/support';
 
 describe('BanInfo and BanModule', () => {
   test('formats permanent and timed bans matching Java BanInfo.toProto()', async () => {
@@ -123,7 +30,7 @@ describe('BanInfo and BanModule', () => {
   });
 
   test('bans, persists, kicks, and auto-unbans expired player and IP bans', async () => {
-    const store = createSimpleGameStore();
+    const store = new InMemoryGameStore();
     let kicked = 0;
     const fakePlayer = {
       uid: 42,

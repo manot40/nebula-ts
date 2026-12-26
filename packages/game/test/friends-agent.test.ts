@@ -1,47 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import type { GameDoc } from '@nebula/model';
 import { ItemRewardList } from '@nebula/shared';
 import { Agent } from '../src/agent/agent';
 import { AgentManager } from '../src/agent/agent-manager';
 import { FriendList } from '../src/friends/friend-list';
 import { Friendship } from '../src/friends/friendship';
-
-function makeInMemoryStore() {
-  const docs = new Map<string, GameDoc>();
-  return {
-    docs,
-    findOne: async (col: string, filter: GameDoc) => {
-      for (const [k, d] of docs.entries()) {
-        if (!k.startsWith(`${col}:`)) continue;
-        if (Object.entries(filter).every(([fk, fv]) => d[fk] === fv)) return structuredClone(d);
-      }
-      return null;
-    },
-    findMany: async (col: string, filter: GameDoc) => {
-      const out: GameDoc[] = [];
-      for (const [k, d] of docs.entries()) {
-        if (!k.startsWith(`${col}:`)) continue;
-        if (Object.entries(filter).every(([fk, fv]) => d[fk] === fv)) out.push(structuredClone(d));
-      }
-      return out;
-    },
-    replaceOne: async (col: string, id: number | string | bigint, doc: GameDoc) => {
-      docs.set(`${col}:${id}`, structuredClone({ ...doc, _id: id }));
-    },
-    updateFields: async (col: string, id: number | string | bigint, fields: GameDoc) => {
-      const key = `${col}:${id}`;
-      const existing = docs.get(key) ?? { _id: id };
-      docs.set(key, structuredClone({ ...existing, ...fields }));
-    },
-    deleteOne: async (col: string, id: number | string | bigint) => {
-      return docs.delete(`${col}:${id}`);
-    },
-  };
-}
+import { InMemoryGameStore } from '../../model/test/support';
 
 describe('FriendList', () => {
   test('rejects self-friend, creates/deletes bidirectional friendships, and handles offline energy send via GameStore', async () => {
-    const store = makeInMemoryStore();
+    const store = new InMemoryGameStore();
     const writes: Array<() => Promise<void>> = [];
     const flush = async () => {
       while (writes.length > 0) await writes.shift()!();
@@ -92,8 +59,9 @@ describe('FriendList', () => {
     expect(await aliceFriends.sendFriendRequest(2)).toBe(true);
     await flush();
     expect(aliceFriends.pendingFriends.has(2)).toBe(true);
-    const bobPendingKey = Friendship.generateUniqueKey(2, 1);
-    expect(store.docs.has(`friendships:${bobPendingKey}`)).toBe(true);
+    const friendship = (uid: number, friendUid: number) =>
+      store.findOne('friendships', { _id: Friendship.generateUniqueKey(uid, friendUid) });
+    expect(await friendship(2, 1)).not.toBeNull();
 
     // Duplicate request rejected
     expect(await aliceFriends.sendFriendRequest(2)).toBe(false);
@@ -102,13 +70,13 @@ describe('FriendList', () => {
     expect(await bobFriends.handleFriendRequest(1, true)).not.toBeNull();
     await flush();
     expect(aliceFriends.friends.has(2)).toBe(true);
-    expect(store.docs.get(`friendships:${bobPendingKey}`)?.isFriend).toBe(true);
+    expect((await friendship(2, 1))?.isFriend).toBe(true);
 
     // Alice sends energy to offline Bob -> stored in GameStore on Bob's friendship doc
     const sent1 = await aliceFriends.sendEnergy([2n]);
     await flush();
     expect(sent1).toEqual([2n]);
-    expect(store.docs.get(`friendships:${bobPendingKey}`)?.energy).toBe(1);
+    expect((await friendship(2, 1))?.energy).toBe(1);
 
     // Daily send cap: sending again on same epochDay returns empty
     const sent2 = await aliceFriends.sendEnergy([2n]);
@@ -117,7 +85,7 @@ describe('FriendList', () => {
     // Bob receives energy from offline friendship doc
     bobFriends.friends.set(
       1,
-      Friendship.fromDocument(store.docs.get(`friendships:${bobPendingKey}`)!, () => 100)
+      Friendship.fromDocument((await friendship(2, 1))!, () => 100)
     );
     const recv = bobFriends.recvEnergy([1n]);
     await flush();
@@ -129,8 +97,8 @@ describe('FriendList', () => {
     expect(await aliceFriends.deleteFriend(2)).toBe(true);
     await flush();
     expect(aliceFriends.friends.has(2)).toBe(false);
-    expect(store.docs.has(`friendships:${Friendship.generateUniqueKey(1, 2)}`)).toBe(false);
-    expect(store.docs.has(`friendships:${bobPendingKey}`)).toBe(false);
+    expect(await friendship(1, 2)).toBeNull();
+    expect(await friendship(2, 1)).toBeNull();
     void aliceEnergy;
   });
 });

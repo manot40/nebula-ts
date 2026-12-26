@@ -1,22 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { javaStringHashCode } from '@nebula/shared';
-import { DEF_REGISTRY, GameData, loadGameData } from '../src/defs';
-
-const localResources = path.resolve(import.meta.dir, '../../../../resources');
-const resourceDir =
-  process.env.NEBULA_RESOURCE_DIR ??
-  (existsSync(localResources)
-    ? localResources
-    : path.resolve(import.meta.dir, '../../../../Nebula/resources'));
-const defsDir = path.resolve(import.meta.dir, '../../../defs');
+import { DEF_REGISTRY, GameData } from '../src/defs';
+import { testLoad } from './support';
 
 describe('GameData full real-data load', () => {
   test('registers all 198 defs and loads every table from resources/bin + defs', async () => {
     expect(DEF_REGISTRY.length).toBe(198);
 
-    const { gameData, counts } = await loadGameData({ resourceDir, defsDir });
+    const { gameData, counts } = await testLoad();
     expect(counts.length).toBe(198);
 
     // Every registered table with data loaded cleanly with zero errors.

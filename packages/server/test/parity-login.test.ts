@@ -9,11 +9,9 @@ import { PlayerRegSchema } from '@nebula/proto/gen/PlayerRegOuterClass_pb';
 import { ItemTplSchema } from '@nebula/proto/gen/Public_pb';
 import { GOLD_ITEM_ID, generateEcdhKeyPair } from '@nebula/shared';
 import type { Player } from '@nebula/game';
-import { PacketTestHarness, resolveResourceDir } from './harness';
+import { PacketTestHarness } from './harness';
 
-const describeIfData = resolveResourceDir() ? describe : describe.skip;
-
-describeIfData('End-to-end Login → Lobby → Character Upgrade → Relog', () => {
+describe('End-to-end Login → Lobby → Character Upgrade → Relog', () => {
   test('full onboarding flow and ban rejection', async () => {
     const rt = await PacketTestHarness.createRuntime({}, false);
     const account = (await rt.accountStore.create('lobby@nebula.test'))!;
