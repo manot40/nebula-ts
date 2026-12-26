@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { create } from '@bufbuild/protobuf';
 import { StarTowerBuild } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { I32Schema, UseBuildSchema } from '@nebula/proto/gen/Public_pb';
@@ -30,7 +31,7 @@ import {
   TRACE_HUNT_TOKEN_ID,
   WEEKLY_ENTRY_ITEM_ID,
 } from '@nebula/shared';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 describe('CombatModesParityTest', () => {
   test('towerBookFateCard detail and claim persist', async () => {
@@ -45,7 +46,7 @@ describe('CombatModesParityTest', () => {
     const earlyClaim = await client.send(
       NetMsgId.tower_book_fate_card_reward_receive_req,
       TowerBookFateCardRewardReqSchema,
-      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 10101 })
+      { CardBundleId: 101, QuestId: 10101 }
     );
     expect(earlyClaim.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
 
@@ -60,14 +61,14 @@ describe('CombatModesParityTest', () => {
     const mismatch = await client.send(
       NetMsgId.tower_book_fate_card_reward_receive_req,
       TowerBookFateCardRewardReqSchema,
-      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 102, QuestId: 10101 })
+      { CardBundleId: 102, QuestId: 10101 }
     );
     expect(mismatch.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
 
     const claimOne = await client.send(
       NetMsgId.tower_book_fate_card_reward_receive_req,
       TowerBookFateCardRewardReqSchema,
-      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 10101 })
+      { CardBundleId: 101, QuestId: 10101 }
     );
     expect(claimOne.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_succeed_ack);
     expect(player.inventory.getResourceCount(2)).toBe(beforeGem + 5);
@@ -75,14 +76,14 @@ describe('CombatModesParityTest', () => {
     const reclaim = await client.send(
       NetMsgId.tower_book_fate_card_reward_receive_req,
       TowerBookFateCardRewardReqSchema,
-      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 10101 })
+      { CardBundleId: 101, QuestId: 10101 }
     );
     expect(reclaim.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
 
     const claimBundle = await client.send(
       NetMsgId.tower_book_fate_card_reward_receive_req,
       TowerBookFateCardRewardReqSchema,
-      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 0 })
+      { CardBundleId: 101, QuestId: 0 }
     );
     expect(claimBundle.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_succeed_ack);
     expect(player.inventory.getResourceCount(2)).toBe(beforeGem + 15);
@@ -97,7 +98,7 @@ describe('CombatModesParityTest', () => {
     const claimNone = await client.send(
       NetMsgId.tower_book_fate_card_reward_receive_req,
       TowerBookFateCardRewardReqSchema,
-      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 0, QuestId: 0 })
+      { CardBundleId: 0, QuestId: 0 }
     );
     expect(claimNone.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
   });
@@ -118,26 +119,22 @@ describe('CombatModesParityTest', () => {
         await client.send(
           NetMsgId.vampire_survivor_extra_reward_select_req,
           VampireSurvivorRewardSelectReqSchema,
-          create(VampireSurvivorRewardSelectReqSchema, { Index: 0 })
+          { Index: 0 }
         )
       ).msgId
     ).toBe(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
     expect(
       (
-        await client.send(
-          NetMsgId.vampire_survivor_area_change_req,
-          VampireSurvivorAreaChangeReqSchema,
-          create(VampireSurvivorAreaChangeReqSchema, { Time: 10 })
-        )
+        await client.send(NetMsgId.vampire_survivor_area_change_req, VampireSurvivorAreaChangeReqSchema, {
+          Time: 10,
+        })
       ).msgId
     ).toBe(NetMsgId.vampire_survivor_area_change_failed_ack);
     expect(
       (
-        await client.send(
-          NetMsgId.vampire_survivor_settle_req,
-          VampireSurvivorSettleReqSchema,
-          create(VampireSurvivorSettleReqSchema, { Defeat: true })
-        )
+        await client.send(NetMsgId.vampire_survivor_settle_req, VampireSurvivorSettleReqSchema, {
+          Defeat: true,
+        })
       ).msgId
     ).toBe(NetMsgId.vampire_survivor_settle_failed_ack);
 
@@ -145,14 +142,10 @@ describe('CombatModesParityTest', () => {
     player.starTowerManager.addBuild(build);
     const buildId = build.uid;
 
-    const applyResp = await client.send(
-      NetMsgId.vampire_survivor_apply_req,
-      VampireSurvivorApplyReqSchema,
-      create(VampireSurvivorApplyReqSchema, {
-        Id: 101,
-        Builds: [create(UseBuildSchema, { BuildId: buildId, Type: 1 })],
-      })
-    );
+    const applyResp = await client.send(NetMsgId.vampire_survivor_apply_req, VampireSurvivorApplyReqSchema, {
+      Id: 101,
+      Builds: [create(UseBuildSchema, { BuildId: buildId, Type: 1 })],
+    });
     expect(applyResp.msgId).toBe(NetMsgId.vampire_survivor_apply_succeed_ack);
     const apply = applyResp.parse(VampireSurvivorApplyRespSchema);
     expect((apply.Select?.Cards.length ?? 0) > 0).toBe(true);
@@ -167,7 +160,7 @@ describe('CombatModesParityTest', () => {
     const rerollResp = await client.send(
       NetMsgId.vampire_survivor_extra_reward_select_req,
       VampireSurvivorRewardSelectReqSchema,
-      create(VampireSurvivorRewardSelectReqSchema, { ReRoll: true })
+      { ReRoll: true }
     );
     expect(rerollResp.msgId).toBe(NetMsgId.vampire_survivor_extra_reward_select_succeed_ack);
     const rerolled = rerollResp.parse(VampireSurvivorRewardSelectRespSchema);
@@ -179,7 +172,7 @@ describe('CombatModesParityTest', () => {
         await client.send(
           NetMsgId.vampire_survivor_extra_reward_select_req,
           VampireSurvivorRewardSelectReqSchema,
-          create(VampireSurvivorRewardSelectReqSchema, { Index: 9, ReRoll: false })
+          { Index: 9, ReRoll: false }
         )
       ).msgId
     ).toBe(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
@@ -187,7 +180,7 @@ describe('CombatModesParityTest', () => {
     const selectResp = await client.send(
       NetMsgId.vampire_survivor_extra_reward_select_req,
       VampireSurvivorRewardSelectReqSchema,
-      create(VampireSurvivorRewardSelectReqSchema, { Index: 0, ReRoll: false })
+      { Index: 0, ReRoll: false }
     );
     expect(selectResp.msgId).toBe(NetMsgId.vampire_survivor_extra_reward_select_succeed_ack);
     const selected = selectResp.parse(VampireSurvivorRewardSelectRespSchema);
@@ -200,21 +193,17 @@ describe('CombatModesParityTest', () => {
         await client.send(
           NetMsgId.vampire_survivor_extra_reward_select_req,
           VampireSurvivorRewardSelectReqSchema,
-          create(VampireSurvivorRewardSelectReqSchema, { Index: 0, ReRoll: false })
+          { Index: 0, ReRoll: false }
         )
       ).msgId
     ).toBe(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
 
     expect(
       (
-        await client.send(
-          NetMsgId.vampire_survivor_area_change_req,
-          VampireSurvivorAreaChangeReqSchema,
-          create(VampireSurvivorAreaChangeReqSchema, {
-            Time: 42,
-            KillCount: [10, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-          })
-        )
+        await client.send(NetMsgId.vampire_survivor_area_change_req, VampireSurvivorAreaChangeReqSchema, {
+          Time: 42,
+          KillCount: [10, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        })
       ).msgId
     ).toBe(NetMsgId.vampire_survivor_area_change_succeed_ack);
     const infoWithArea = (await client.send(NetMsgId.vampire_survivor_info_req)).parse(
@@ -234,11 +223,11 @@ describe('CombatModesParityTest', () => {
     const settleResp = await client.send(
       NetMsgId.vampire_survivor_settle_req,
       VampireSurvivorSettleReqSchema,
-      create(VampireSurvivorSettleReqSchema, {
+      {
         Defeat: false,
         Time: 60,
         KillCount: [500, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-      })
+      }
     );
     expect(settleResp.msgId).toBe(NetMsgId.vampire_survivor_settle_succeed_ack);
 
@@ -277,11 +266,10 @@ describe('CombatModesParityTest', () => {
 
     try {
       // Reject when not yet cleared
-      const uncleared = await client.send(
-        NetMsgId.week_boss_sweep_req,
-        WeekBossSweepReqSchema,
-        create(WeekBossSweepReqSchema, { Id: levelId, Times: 1 })
-      );
+      const uncleared = await client.send(NetMsgId.week_boss_sweep_req, WeekBossSweepReqSchema, {
+        Id: levelId,
+        Times: 1,
+      });
       expect(uncleared.msgId).toBe(NetMsgId.week_boss_sweep_failed_ack);
     } finally {
       rt.config.serverOptions.unlockInstances = prevUnlock;
@@ -291,27 +279,24 @@ describe('CombatModesParityTest', () => {
     player.progress.saveInstanceLog(player.progress.weekBossLog, 'weekBossLog', levelId, 1);
 
     // Reject Times <= 0
-    const badTimes = await client.send(
-      NetMsgId.week_boss_sweep_req,
-      WeekBossSweepReqSchema,
-      create(WeekBossSweepReqSchema, { Id: levelId, Times: 0 })
-    );
+    const badTimes = await client.send(NetMsgId.week_boss_sweep_req, WeekBossSweepReqSchema, {
+      Id: levelId,
+      Times: 0,
+    });
     expect(badTimes.msgId).toBe(NetMsgId.week_boss_sweep_failed_ack);
 
     // Reject insufficient entries
-    const tooMany = await client.send(
-      NetMsgId.week_boss_sweep_req,
-      WeekBossSweepReqSchema,
-      create(WeekBossSweepReqSchema, { Id: levelId, Times: 5 })
-    );
+    const tooMany = await client.send(NetMsgId.week_boss_sweep_req, WeekBossSweepReqSchema, {
+      Id: levelId,
+      Times: 5,
+    });
     expect(tooMany.msgId).toBe(NetMsgId.week_boss_sweep_failed_ack);
 
     // Valid sweep of 2 times
-    const sweepResp = await client.send(
-      NetMsgId.week_boss_sweep_req,
-      WeekBossSweepReqSchema,
-      create(WeekBossSweepReqSchema, { Id: levelId, Times: 2 })
-    );
+    const sweepResp = await client.send(NetMsgId.week_boss_sweep_req, WeekBossSweepReqSchema, {
+      Id: levelId,
+      Times: 2,
+    });
     expect(sweepResp.msgId).toBe(NetMsgId.week_boss_sweep_succeed_ack);
     const parsed = sweepResp.parse(WeekBossSweepRespSchema);
     expect(parsed.Rewards.length).toBe(2);
@@ -334,32 +319,23 @@ describe('CombatModesParityTest', () => {
     expect(player.inventory.hasItem(TRACE_HUNT_PERMIT_ITEM_ID, initialPermits)).toBe(true);
 
     while (!mgr.isHunting()) {
-      const traceResp = await client.send(
-        NetMsgId.trace_hunt_trace_req,
-        I32Schema,
-        create(I32Schema, { Value: 1 })
-      );
+      const traceResp = await client.send(NetMsgId.trace_hunt_trace_req, I32Schema, { Value: 1 });
       expect(traceResp.msgId).toBe(NetMsgId.trace_hunt_trace_succeed_ack);
     }
     expect(mgr.traceRequests).toBeLessThan(initialRequests);
 
-    const applyResp = await client.send(
-      NetMsgId.trace_hunt_apply_req,
-      TraceHuntApplyReqSchema,
-      create(TraceHuntApplyReqSchema, {
-        OwnerUID: BigInt(player.uid),
-        BossID: mgr.bossId,
-        Build: create(UseBuildSchema, { BuildId: 1n, Type: 1 }),
-      })
-    );
+    const applyResp = await client.send(NetMsgId.trace_hunt_apply_req, TraceHuntApplyReqSchema, {
+      OwnerUID: BigInt(player.uid),
+      BossID: mgr.bossId,
+      Build: create(UseBuildSchema, { BuildId: 1n, Type: 1 }),
+    });
     expect(applyResp.msgId).toBe(NetMsgId.trace_hunt_apply_succeed_ack);
 
     const costQty = mgr.getHuntCost()?.ExtraCost1Qty ?? 0;
-    const settleResp = await client.send(
-      NetMsgId.trace_hunt_settle_req,
-      TraceHuntSettleReqSchema,
-      create(TraceHuntSettleReqSchema, { Score: 1000, Star: 3 })
-    );
+    const settleResp = await client.send(NetMsgId.trace_hunt_settle_req, TraceHuntSettleReqSchema, {
+      Score: 1000,
+      Star: 3,
+    });
     expect(settleResp.msgId).toBe(NetMsgId.trace_hunt_settle_succeed_ack);
     expect(mgr.huntPermits).toBe(initialPermits - costQty);
   });
@@ -376,37 +352,41 @@ describe('CombatModesParityTest', () => {
     mgr.huntProgress = 0;
 
     // Invalid boss fails
-    const badBoss = await client.send(
-      NetMsgId.trace_hunt_npc_settle_req,
-      TraceHuntNpcSettleReqSchema,
-      create(TraceHuntNpcSettleReqSchema, { BossID: 999999, Difficulty: 1, Score: 1000, Star: 3 })
-    );
+    const badBoss = await client.send(NetMsgId.trace_hunt_npc_settle_req, TraceHuntNpcSettleReqSchema, {
+      BossID: 999999,
+      Difficulty: 1,
+      Score: 1000,
+      Star: 3,
+    });
     expect(badBoss.msgId).toBe(NetMsgId.trace_hunt_npc_settle_failed_ack);
 
     // No permit fails for star >= 1, but star == 0 succeeds without spending a permit
-    const noPermit = await client.send(
-      NetMsgId.trace_hunt_npc_settle_req,
-      TraceHuntNpcSettleReqSchema,
-      create(TraceHuntNpcSettleReqSchema, { BossID: npcBossId, Difficulty: 1, Score: 1000, Star: 3 })
-    );
+    const noPermit = await client.send(NetMsgId.trace_hunt_npc_settle_req, TraceHuntNpcSettleReqSchema, {
+      BossID: npcBossId,
+      Difficulty: 1,
+      Score: 1000,
+      Star: 3,
+    });
     expect(noPermit.msgId).toBe(NetMsgId.trace_hunt_npc_settle_failed_ack);
 
-    const zeroStar = await client.send(
-      NetMsgId.trace_hunt_npc_settle_req,
-      TraceHuntNpcSettleReqSchema,
-      create(TraceHuntNpcSettleReqSchema, { BossID: npcBossId, Difficulty: 1, Score: 0, Star: 0 })
-    );
+    const zeroStar = await client.send(NetMsgId.trace_hunt_npc_settle_req, TraceHuntNpcSettleReqSchema, {
+      BossID: npcBossId,
+      Difficulty: 1,
+      Score: 0,
+      Star: 0,
+    });
     expect(zeroStar.msgId).toBe(NetMsgId.trace_hunt_npc_settle_succeed_ack);
     expect(mgr.huntPermits).toBe(0);
 
     mgr.addHuntPermits(2, 0, true);
     const beforeTokens = player.inventory.getResourceCount(TRACE_HUNT_TOKEN_ID);
 
-    const ok = await client.send(
-      NetMsgId.trace_hunt_npc_settle_req,
-      TraceHuntNpcSettleReqSchema,
-      create(TraceHuntNpcSettleReqSchema, { BossID: npcBossId, Difficulty: 1, Score: 1000, Star: 3 })
-    );
+    const ok = await client.send(NetMsgId.trace_hunt_npc_settle_req, TraceHuntNpcSettleReqSchema, {
+      BossID: npcBossId,
+      Difficulty: 1,
+      Score: 1000,
+      Star: 3,
+    });
     expect(ok.msgId).toBe(NetMsgId.trace_hunt_npc_settle_succeed_ack);
     const rsp = ok.parse(TraceHuntNpcSettleRespSchema);
     expect(rsp.Level).toBeGreaterThanOrEqual(1);
@@ -425,27 +405,27 @@ describe('CombatModesParityTest', () => {
     const mgr = player.traceHuntManager;
     mgr.addHuntPermits(2, 0, true);
 
-    const selfResp = await client.send(
-      NetMsgId.trace_hunt_sweep_req,
-      TraceHuntSweepReqSchema,
-      create(TraceHuntSweepReqSchema, { OwnerUID: BigInt(player.uid), BossID: 1001, Difficulty: 1 })
-    );
+    const selfResp = await client.send(NetMsgId.trace_hunt_sweep_req, TraceHuntSweepReqSchema, {
+      OwnerUID: BigInt(player.uid),
+      BossID: 1001,
+      Difficulty: 1,
+    });
     expect(selfResp.msgId).toBe(NetMsgId.trace_hunt_sweep_failed_ack);
 
-    const badBossResp = await client.send(
-      NetMsgId.trace_hunt_sweep_req,
-      TraceHuntSweepReqSchema,
-      create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 999999, Difficulty: 1 })
-    );
+    const badBossResp = await client.send(NetMsgId.trace_hunt_sweep_req, TraceHuntSweepReqSchema, {
+      OwnerUID: 0n,
+      BossID: 999999,
+      Difficulty: 1,
+    });
     expect(badBossResp.msgId).toBe(NetMsgId.trace_hunt_sweep_failed_ack);
     expect(mgr.bosses.get(999999)).toBeUndefined();
 
     const beforeTokens = player.inventory.getResourceCount(TRACE_HUNT_TOKEN_ID);
-    const ok = await client.send(
-      NetMsgId.trace_hunt_sweep_req,
-      TraceHuntSweepReqSchema,
-      create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 1001, Difficulty: 1 })
-    );
+    const ok = await client.send(NetMsgId.trace_hunt_sweep_req, TraceHuntSweepReqSchema, {
+      OwnerUID: 0n,
+      BossID: 1001,
+      Difficulty: 1,
+    });
     expect(ok.msgId).toBe(NetMsgId.trace_hunt_sweep_succeed_ack);
     const rsp = ok.parse(TraceHuntSweepRespSchema);
     expect(rsp.Level).toBeGreaterThanOrEqual(1);
@@ -459,20 +439,20 @@ describe('CombatModesParityTest', () => {
 
     expect(
       (
-        await client.send(
-          NetMsgId.trace_hunt_sweep_req,
-          TraceHuntSweepReqSchema,
-          create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 1001, Difficulty: 1 })
-        )
+        await client.send(NetMsgId.trace_hunt_sweep_req, TraceHuntSweepReqSchema, {
+          OwnerUID: 0n,
+          BossID: 1001,
+          Difficulty: 1,
+        })
       ).msgId
     ).toBe(NetMsgId.trace_hunt_sweep_succeed_ack);
     expect(
       (
-        await client.send(
-          NetMsgId.trace_hunt_sweep_req,
-          TraceHuntSweepReqSchema,
-          create(TraceHuntSweepReqSchema, { OwnerUID: 0n, BossID: 1001, Difficulty: 1 })
-        )
+        await client.send(NetMsgId.trace_hunt_sweep_req, TraceHuntSweepReqSchema, {
+          OwnerUID: 0n,
+          BossID: 1001,
+          Difficulty: 1,
+        })
       ).msgId
     ).toBe(NetMsgId.trace_hunt_sweep_failed_ack);
   });

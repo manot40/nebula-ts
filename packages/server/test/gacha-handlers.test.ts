@@ -9,7 +9,7 @@ import { GachaNewbieSaveReqSchema } from '@nebula/proto/gen/GachaNewbieSave_pb';
 import { GachaNewbieSpinRespSchema } from '@nebula/proto/gen/GachaNewbieSpin_pb';
 import { GachaSpinReqSchema, GachaSpinRespSchema } from '@nebula/proto/gen/GachaSpin_pb';
 import { UI32Schema } from '@nebula/proto/gen/Public_pb';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 describe('gacha handlers', () => {
   test('gacha info, spin, and history persist across afterResponse and relog', async () => {
@@ -27,11 +27,10 @@ describe('gacha handlers', () => {
     const info = infoResp.parse(GachaInformationRespSchema);
     expect(info.Information.some((i) => i.Id === banner.Id)).toBe(true);
 
-    const spinResp = await client.send(
-      NetMsgId.gacha_spin_req,
-      GachaSpinReqSchema,
-      create(GachaSpinReqSchema, { Id: banner.Id, Mode: 1 })
-    );
+    const spinResp = await client.send(NetMsgId.gacha_spin_req, GachaSpinReqSchema, {
+      Id: banner.Id,
+      Mode: 1,
+    });
     expect(spinResp.msgId).toBe(NetMsgId.gacha_spin_succeed_ack);
     const spin = spinResp.parse(GachaSpinRespSchema);
     expect(spin.Cards.length).toBe(1);
@@ -42,11 +41,7 @@ describe('gacha handlers', () => {
     const historyDocs = await gameStore.findMany('gacha_history', { playerUid: client.player.uid });
     expect(historyDocs.length).toBe(1);
 
-    const histResp = await client.send(
-      NetMsgId.gacha_histories_req,
-      UI32Schema,
-      create(UI32Schema, { Value: banner.StorageId })
-    );
+    const histResp = await client.send(NetMsgId.gacha_histories_req, UI32Schema, { Value: banner.StorageId });
     expect(histResp.msgId).toBe(NetMsgId.gacha_histories_succeed_ack);
     expect(histResp.parse(GachaHistoriesSchema).List.length).toBe(1);
 
@@ -63,34 +58,29 @@ describe('gacha handlers', () => {
     expect(infoResp.msgId).toBe(NetMsgId.gacha_newbie_info_succeed_ack);
     expect(infoResp.parse(GachaNewbieInfoRespSchema).List.length).toBeGreaterThan(0);
 
-    const spinResp = await client.send(
-      NetMsgId.gacha_newbie_spin_req,
-      GachaSpinReqSchema,
-      create(GachaSpinReqSchema, { Id: newbie.Id, Mode: 0 })
-    );
+    const spinResp = await client.send(NetMsgId.gacha_newbie_spin_req, GachaSpinReqSchema, {
+      Id: newbie.Id,
+      Mode: 0,
+    });
     expect(spinResp.msgId).toBe(NetMsgId.gacha_newbie_spin_succeed_ack);
     expect(spinResp.parse(GachaNewbieSpinRespSchema).Cards.length).toBe(10);
 
-    const saveResp = await client.send(
-      NetMsgId.gacha_newbie_save_req,
-      GachaNewbieSaveReqSchema,
-      create(GachaNewbieSaveReqSchema, { Id: newbie.Id })
-    );
+    const saveResp = await client.send(NetMsgId.gacha_newbie_save_req, GachaNewbieSaveReqSchema, {
+      Id: newbie.Id,
+    });
     expect(saveResp.msgId).toBe(NetMsgId.gacha_newbie_save_succeed_ack);
 
-    const obtainResp = await client.send(
-      NetMsgId.gacha_newbie_obtain_req,
-      GachaNewbieObtainReqSchema,
-      create(GachaNewbieObtainReqSchema, { Id: newbie.Id, Idx: 1 })
-    );
+    const obtainResp = await client.send(NetMsgId.gacha_newbie_obtain_req, GachaNewbieObtainReqSchema, {
+      Id: newbie.Id,
+      Idx: 1,
+    });
     expect(obtainResp.msgId).toBe(NetMsgId.gacha_newbie_obtain_succeed_ack);
 
     // Post-obtain spin rejected
-    const blocked = await client.send(
-      NetMsgId.gacha_newbie_spin_req,
-      GachaSpinReqSchema,
-      create(GachaSpinReqSchema, { Id: newbie.Id, Mode: 0 })
-    );
+    const blocked = await client.send(NetMsgId.gacha_newbie_spin_req, GachaSpinReqSchema, {
+      Id: newbie.Id,
+      Mode: 0,
+    });
     expect(blocked.msgId).toBe(NetMsgId.gacha_newbie_spin_failed_ack);
   });
 });

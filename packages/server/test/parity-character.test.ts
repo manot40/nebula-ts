@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import {
   CharAffinityQuestRewardReceiveReqSchema,
@@ -49,11 +48,7 @@ describe('CharacterParityTest (Tier 1)', () => {
     const initialCount = client.player.inventory.getItemCount(fragId);
     client.player.inventory.addItem(fragId, costPerNode * 2);
 
-    const resp = await client.send(
-      NetMsgId.talent_group_unlock_req,
-      UI32Schema,
-      create(UI32Schema, { Value: TALENT_GROUP_ID })
-    );
+    const resp = await client.send(NetMsgId.talent_group_unlock_req, UI32Schema, { Value: TALENT_GROUP_ID });
     expect(resp.msgId).toBe(NetMsgId.talent_group_unlock_succeed_ack);
     const ack = resp.parse(TalentGroupUnlockRespSchema);
     expect(ack.Nodes.length).toBe(2);
@@ -68,30 +63,28 @@ describe('CharacterParityTest (Tier 1)', () => {
   test('phoneSetDatingTop_persistsAndAppearsInContactsInfo', async () => {
     const client = await PacketTestHarness.createClient();
 
-    const setResp = await client.send(
-      NetMsgId.phone_set_dating_top_req,
-      PhoneSetDatingTopReqSchema,
-      create(PhoneSetDatingTopReqSchema, { CharId: CHAR_ID, IsTop: true })
-    );
+    const setResp = await client.send(NetMsgId.phone_set_dating_top_req, PhoneSetDatingTopReqSchema, {
+      CharId: CHAR_ID,
+      IsTop: true,
+    });
     expect(setResp.msgId).toBe(NetMsgId.phone_set_dating_top_succeed_ack);
     expect(setResp.parse(PhoneSetDatingTopRespSchema).TopDatingCharIds).toContain(CHAR_ID);
 
     await client.relog();
 
-    const infoResp = await client.send(NetMsgId.phone_contacts_info_req, UI32Schema, create(UI32Schema, {}));
+    const infoResp = await client.send(NetMsgId.phone_contacts_info_req, UI32Schema, {});
     expect(infoResp.msgId).toBe(NetMsgId.phone_contacts_info_succeed_ack);
     expect(infoResp.parse(PhoneContactsInfoRespSchema).TopDatingCharIds).toContain(CHAR_ID);
 
-    const unsetResp = await client.send(
-      NetMsgId.phone_set_dating_top_req,
-      PhoneSetDatingTopReqSchema,
-      create(PhoneSetDatingTopReqSchema, { CharId: CHAR_ID, IsTop: false })
-    );
+    const unsetResp = await client.send(NetMsgId.phone_set_dating_top_req, PhoneSetDatingTopReqSchema, {
+      CharId: CHAR_ID,
+      IsTop: false,
+    });
     expect(unsetResp.msgId).toBe(NetMsgId.phone_set_dating_top_succeed_ack);
     expect(unsetResp.parse(PhoneSetDatingTopRespSchema).TopDatingCharIds).not.toContain(CHAR_ID);
 
     await client.relog();
-    const infoResp2 = await client.send(NetMsgId.phone_contacts_info_req, UI32Schema, create(UI32Schema, {}));
+    const infoResp2 = await client.send(NetMsgId.phone_contacts_info_req, UI32Schema, {});
     expect(infoResp2.parse(PhoneContactsInfoRespSchema).TopDatingCharIds).not.toContain(CHAR_ID);
   });
 
@@ -106,21 +99,21 @@ describe('CharacterParityTest (Tier 1)', () => {
     const landResp = await client.send(
       NetMsgId.char_dating_landmark_select_req,
       CharDatingLandmarkSelectReqSchema,
-      create(CharDatingLandmarkSelectReqSchema, { CharId: CHAR_ID, LandmarkId: LIMITED_LANDMARK_ID })
+      { CharId: CHAR_ID, LandmarkId: LIMITED_LANDMARK_ID }
     );
     expect(landResp.msgId).toBe(NetMsgId.char_dating_landmark_select_succeed_ack);
 
     const branchAResp = await client.send(
       NetMsgId.char_dating_branch_a_select_req,
       CharDatingBranchASelectReqSchema,
-      create(CharDatingBranchASelectReqSchema, { OptionId: 1 })
+      { OptionId: 1 }
     );
     expect(branchAResp.msgId).toBe(NetMsgId.char_dating_branch_a_select_succeed_ack);
 
     const branchBResp = await client.send(
       NetMsgId.char_dating_branch_b_select_req,
       CharDatingBranchBSelectReqSchema,
-      create(CharDatingBranchBSelectReqSchema, { OptionId: LIMITED_BRANCH_TAG })
+      { OptionId: LIMITED_BRANCH_TAG }
     );
     expect(branchBResp.msgId).toBe(NetMsgId.char_dating_branch_b_select_succeed_ack);
     expect(branchBResp.parse(CharDatingBranchBSelectRespSchema).CharacterEventId).toBe(LIMITED_EVENT_ID);
@@ -133,14 +126,14 @@ describe('CharacterParityTest (Tier 1)', () => {
     const claimResp = await client.send(
       NetMsgId.char_dating_event_reward_receive_req,
       CharDatingEventRewardReceiveReqSchema,
-      create(CharDatingEventRewardReceiveReqSchema, { CharId: CHAR_ID, EventId: LIMITED_EVENT_ID })
+      { CharId: CHAR_ID, EventId: LIMITED_EVENT_ID }
     );
     expect(claimResp.msgId).toBe(NetMsgId.char_dating_event_reward_receive_succeed_ack);
 
     const dupResp = await client.send(
       NetMsgId.char_dating_event_reward_receive_req,
       CharDatingEventRewardReceiveReqSchema,
-      create(CharDatingEventRewardReceiveReqSchema, { CharId: CHAR_ID, EventId: LIMITED_EVENT_ID })
+      { CharId: CHAR_ID, EventId: LIMITED_EVENT_ID }
     );
     expect(dupResp.msgId).toBe(NetMsgId.char_dating_event_reward_receive_failed_ack);
 
@@ -172,7 +165,7 @@ describe('CharacterParityTest (Tier 1)', () => {
     const claimResp = await client.send(
       NetMsgId.char_affinity_quest_reward_receive_req,
       CharAffinityQuestRewardReceiveReqSchema,
-      create(CharAffinityQuestRewardReceiveReqSchema, { CharId: CHAR_ID, QuestId: 0 })
+      { CharId: CHAR_ID, QuestId: 0 }
     );
     expect(claimResp.msgId).toBe(NetMsgId.char_affinity_quest_reward_receive_succeed_ack);
     const claimAck = claimResp.parse(CharAffinityQuestRewardReceiveRespSchema);
@@ -183,7 +176,7 @@ describe('CharacterParityTest (Tier 1)', () => {
     const dupResp = await client.send(
       NetMsgId.char_affinity_quest_reward_receive_req,
       CharAffinityQuestRewardReceiveReqSchema,
-      create(CharAffinityQuestRewardReceiveReqSchema, { CharId: CHAR_ID, QuestId: 0 })
+      { CharId: CHAR_ID, QuestId: 0 }
     );
     expect(dupResp.msgId).toBe(NetMsgId.char_affinity_quest_reward_receive_failed_ack);
 
@@ -197,22 +190,14 @@ describe('CharacterParityTest (Tier 1)', () => {
 
   test('plotRewardReceive_unknownAndValidPlot', async () => {
     const client = await PacketTestHarness.createClient();
-    const missing = await client.send(
-      NetMsgId.plot_reward_receive_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 999999 })
-    );
+    const missing = await client.send(NetMsgId.plot_reward_receive_req, UI32Schema, { Value: 999999 });
     expect(missing.msgId).toBe(NetMsgId.plot_reward_receive_succeed_ack);
 
     const plot = [...client.runtime.gameData.plotDataTable.values()].find((p) =>
       client.player.characters.hasCharacter(p.Char)
     )!;
     expect(plot).toBeDefined();
-    const resp = await client.send(
-      NetMsgId.plot_reward_receive_req,
-      UI32Schema,
-      create(UI32Schema, { Value: plot.Id })
-    );
+    const resp = await client.send(NetMsgId.plot_reward_receive_req, UI32Schema, { Value: plot.Id });
     expect(resp.msgId).toBe(NetMsgId.plot_reward_receive_succeed_ack);
   });
 });

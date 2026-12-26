@@ -8,7 +8,7 @@ import { AssistGroupRewardRespSchema } from '@nebula/proto/gen/QuestAssistGroupR
 import { AssistQuestReceiveReqSchema } from '@nebula/proto/gen/QuestAssistRewardReceive_pb';
 import { TourGuideQuestRewardRespSchema } from '@nebula/proto/gen/QuestTourGuideRewardReceive_pb';
 import { TourGuideQuestGroupRewardRespSchema } from '@nebula/proto/gen/QuestTowerGuideGroupRewardReceive_pb';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 describe('quest parity tests', () => {
   test('AssistQuestTest: single, batch, preGroup blocked, and relog', async () => {
@@ -23,29 +23,19 @@ describe('quest parity tests', () => {
 
     // Group 1 blocked before quests claimed; group 2 blocked because PreGroup 1001 not claimed
     expect(
-      (
-        await client.send(
-          NetMsgId.quest_assist_group_reward_receive_req,
-          UI32Schema,
-          create(UI32Schema, { Value: group1.Id })
-        )
-      ).msgId
+      (await client.send(NetMsgId.quest_assist_group_reward_receive_req, UI32Schema, { Value: group1.Id }))
+        .msgId
     ).toBe(NetMsgId.quest_assist_group_reward_receive_failed_ack);
     expect(
-      (
-        await client.send(
-          NetMsgId.quest_assist_group_reward_receive_req,
-          UI32Schema,
-          create(UI32Schema, { Value: group2.Id })
-        )
-      ).msgId
+      (await client.send(NetMsgId.quest_assist_group_reward_receive_req, UI32Schema, { Value: group2.Id }))
+        .msgId
     ).toBe(NetMsgId.quest_assist_group_reward_receive_failed_ack);
 
     // Single claim on first quest
     const singleResp = await client.send(
       NetMsgId.quest_assist_reward_receive_req,
       AssistQuestReceiveReqSchema,
-      create(AssistQuestReceiveReqSchema, { Group: 0, Quest: group1Quests[0]!.Id })
+      { Group: 0, Quest: group1Quests[0]!.Id }
     );
     expect(singleResp.msgId).toBe(NetMsgId.quest_assist_reward_receive_succeed_ack);
     singleResp.parse(ChangeInfoSchema);
@@ -53,11 +43,10 @@ describe('quest parity tests', () => {
     // Duplicate claim fails
     expect(
       (
-        await client.send(
-          NetMsgId.quest_assist_reward_receive_req,
-          AssistQuestReceiveReqSchema,
-          create(AssistQuestReceiveReqSchema, { Group: 0, Quest: group1Quests[0]!.Id })
-        )
+        await client.send(NetMsgId.quest_assist_reward_receive_req, AssistQuestReceiveReqSchema, {
+          Group: 0,
+          Quest: group1Quests[0]!.Id,
+        })
       ).msgId
     ).toBe(NetMsgId.quest_assist_reward_receive_failed_ack);
 
@@ -65,29 +54,22 @@ describe('quest parity tests', () => {
     const batchResp = await client.send(
       NetMsgId.quest_assist_reward_receive_req,
       AssistQuestReceiveReqSchema,
-      create(AssistQuestReceiveReqSchema, { Group: group1.Id, Quest: 0 })
+      { Group: group1.Id, Quest: 0 }
     );
     expect(batchResp.msgId).toBe(NetMsgId.quest_assist_reward_receive_succeed_ack);
     batchResp.parse(ChangeInfoSchema);
 
     // Group 1 reward succeeds
-    const groupResp = await client.send(
-      NetMsgId.quest_assist_group_reward_receive_req,
-      UI32Schema,
-      create(UI32Schema, { Value: group1.Id })
-    );
+    const groupResp = await client.send(NetMsgId.quest_assist_group_reward_receive_req, UI32Schema, {
+      Value: group1.Id,
+    });
     expect(groupResp.msgId).toBe(NetMsgId.quest_assist_group_reward_receive_succeed_ack);
     groupResp.parse(AssistGroupRewardRespSchema);
 
     // Duplicate group 1 reward fails
     expect(
-      (
-        await client.send(
-          NetMsgId.quest_assist_group_reward_receive_req,
-          UI32Schema,
-          create(UI32Schema, { Value: group1.Id })
-        )
-      ).msgId
+      (await client.send(NetMsgId.quest_assist_group_reward_receive_req, UI32Schema, { Value: group1.Id }))
+        .msgId
     ).toBe(NetMsgId.quest_assist_group_reward_receive_failed_ack);
 
     // Persists across relog in PlayerInfo.Assists
@@ -147,7 +129,7 @@ describe('quest parity tests', () => {
     const singleClaimResp = await client.send(
       NetMsgId.guide_mission_quest_reward_receive_req,
       GuideMissionQuestRewardReceiveReqSchema,
-      create(GuideMissionQuestRewardReceiveReqSchema, { QuestId: singleDef.Id, Group: false })
+      { QuestId: singleDef.Id, Group: false }
     );
     expect(singleClaimResp.msgId).toBe(NetMsgId.guide_mission_quest_reward_receive_succeed_ack);
     singleClaimResp.parse(ChangeInfoSchema);
@@ -156,7 +138,7 @@ describe('quest parity tests', () => {
     const dupResp = await client.send(
       NetMsgId.guide_mission_quest_reward_receive_req,
       GuideMissionQuestRewardReceiveReqSchema,
-      create(GuideMissionQuestRewardReceiveReqSchema, { QuestId: singleDef.Id, Group: false })
+      { QuestId: singleDef.Id, Group: false }
     );
     expect(dupResp.msgId).toBe(NetMsgId.guide_mission_quest_reward_receive_failed_ack);
 
@@ -168,7 +150,7 @@ describe('quest parity tests', () => {
     const groupClaimResp = await client.send(
       NetMsgId.guide_mission_quest_reward_receive_req,
       GuideMissionQuestRewardReceiveReqSchema,
-      create(GuideMissionQuestRewardReceiveReqSchema, { QuestId: groupDefA.Id, Group: true })
+      { QuestId: groupDefA.Id, Group: true }
     );
     expect(groupClaimResp.msgId).toBe(NetMsgId.guide_mission_quest_reward_receive_succeed_ack);
     groupClaimResp.parse(ChangeInfoSchema);
@@ -203,21 +185,17 @@ describe('quest parity tests', () => {
       NetMsgId.quest_tour_guide_group_reward_receive_failed_ack
     );
 
-    const singleResp = await client.send(
-      NetMsgId.quest_tour_guide_reward_receive_req,
-      UI32Schema,
-      create(UI32Schema, { Value: groupQuests[0]!.Id })
-    );
+    const singleResp = await client.send(NetMsgId.quest_tour_guide_reward_receive_req, UI32Schema, {
+      Value: groupQuests[0]!.Id,
+    });
     expect(singleResp.msgId).toBe(NetMsgId.quest_tour_guide_reward_receive_succeed_ack);
     expect(singleResp.parse(TourGuideQuestRewardRespSchema).Rewards.length).toBeGreaterThan(0);
 
     expect(
       (
-        await client.send(
-          NetMsgId.quest_tour_guide_reward_receive_req,
-          UI32Schema,
-          create(UI32Schema, { Value: groupQuests[0]!.Id })
-        )
+        await client.send(NetMsgId.quest_tour_guide_reward_receive_req, UI32Schema, {
+          Value: groupQuests[0]!.Id,
+        })
       ).msgId
     ).toBe(NetMsgId.quest_tour_guide_reward_receive_failed_ack);
 
@@ -225,11 +203,9 @@ describe('quest parity tests', () => {
       NetMsgId.quest_tour_guide_group_reward_receive_failed_ack
     );
 
-    const batchResp = await client.send(
-      NetMsgId.quest_tour_guide_reward_receive_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 0 })
-    );
+    const batchResp = await client.send(NetMsgId.quest_tour_guide_reward_receive_req, UI32Schema, {
+      Value: 0,
+    });
     expect(batchResp.msgId).toBe(NetMsgId.quest_tour_guide_reward_receive_succeed_ack);
     expect(batchResp.parse(TourGuideQuestRewardRespSchema).Rewards.length).toBeGreaterThan(0);
 

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import { DictRewardReqSchema } from '@nebula/proto/gen/DictionaryRewardReceive_pb';
 import { ChangeInfoSchema, NewbieInfoSchema } from '@nebula/proto/gen/Public_pb';
@@ -33,11 +32,10 @@ describe('PlayerLearnTest, WorldClassAdvanceTest & DictionaryRewardTest (Tier 1)
       });
       await client.relog();
 
-      const learnResp = await client.send(
-        NetMsgId.player_learn_req,
-        NewbieInfoSchema,
-        create(NewbieInfoSchema, { GroupId: 101, StepId: 5 })
-      );
+      const learnResp = await client.send(NetMsgId.player_learn_req, NewbieInfoSchema, {
+        GroupId: 101,
+        StepId: 5,
+      });
       expect(learnResp.msgId).toBe(NetMsgId.player_learn_succeed_ack);
 
       const player = await client.relog();
@@ -91,41 +89,37 @@ describe('PlayerLearnTest, WorldClassAdvanceTest & DictionaryRewardTest (Tier 1)
     const first = tab.entries[0]!;
     const dustBefore = player.inventory.getResourceCount(first.ItemId);
 
-    const singleResp = await client.send(
-      NetMsgId.dictionary_reward_receive_req,
-      DictRewardReqSchema,
-      create(DictRewardReqSchema, { TabId: tab.Id, Index: first.Index })
-    );
+    const singleResp = await client.send(NetMsgId.dictionary_reward_receive_req, DictRewardReqSchema, {
+      TabId: tab.Id,
+      Index: first.Index,
+    });
     expect(singleResp.msgId).toBe(NetMsgId.dictionary_reward_receive_succeed_ack);
     singleResp.parse(ChangeInfoSchema);
     expect(player.inventory.getResourceCount(first.ItemId)).toBe(dustBefore + first.Qty);
 
-    const dupResp = await client.send(
-      NetMsgId.dictionary_reward_receive_req,
-      DictRewardReqSchema,
-      create(DictRewardReqSchema, { TabId: tab.Id, Index: first.Index })
-    );
+    const dupResp = await client.send(NetMsgId.dictionary_reward_receive_req, DictRewardReqSchema, {
+      TabId: tab.Id,
+      Index: first.Index,
+    });
     expect(dupResp.msgId).toBe(NetMsgId.dictionary_reward_receive_failed_ack);
 
     const expectedRest = tab.entries
       .filter((e) => e.Id !== first.Id && e.ItemId === first.ItemId)
       .reduce((acc, e) => acc + e.Qty, 0);
-    const batchResp = await client.send(
-      NetMsgId.dictionary_reward_receive_req,
-      DictRewardReqSchema,
-      create(DictRewardReqSchema, { TabId: tab.Id, Index: 0 })
-    );
+    const batchResp = await client.send(NetMsgId.dictionary_reward_receive_req, DictRewardReqSchema, {
+      TabId: tab.Id,
+      Index: 0,
+    });
     expect(batchResp.msgId).toBe(NetMsgId.dictionary_reward_receive_succeed_ack);
     batchResp.parse(ChangeInfoSchema);
     expect(player.inventory.getResourceCount(first.ItemId)).toBe(dustBefore + first.Qty + expectedRest);
 
     expect(
       (
-        await client.send(
-          NetMsgId.dictionary_reward_receive_req,
-          DictRewardReqSchema,
-          create(DictRewardReqSchema, { TabId: tab.Id, Index: 0 })
-        )
+        await client.send(NetMsgId.dictionary_reward_receive_req, DictRewardReqSchema, {
+          TabId: tab.Id,
+          Index: 0,
+        })
       ).msgId
     ).toBe(NetMsgId.dictionary_reward_receive_failed_ack);
 

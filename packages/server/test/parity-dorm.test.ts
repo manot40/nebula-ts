@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import { DormFriendLikeReqSchema } from '@nebula/proto/gen/DormFriendLike_pb';
 import { DormFriendListRespSchema } from '@nebula/proto/gen/DormFriendList_pb';
@@ -14,7 +15,7 @@ import {
 } from '@nebula/proto/gen/PublicDorm_pb';
 import { ItemTplSchema, NewbieInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { DORM_FURNITURE_COIN_ID } from '@nebula/shared';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 const FURNITURE_ID = 720001; // BuildPrice=50, DisPrice=46
 
@@ -26,21 +27,15 @@ describe('DormParityTest', () => {
     dorm.save();
     await client.player.afterResponse();
 
-    const ownedResp = await client.send(
-      NetMsgId.dorm_get_furniture_num_req,
-      UI32Schema,
-      create(UI32Schema, { Value: FURNITURE_ID })
-    );
+    const ownedResp = await client.send(NetMsgId.dorm_get_furniture_num_req, UI32Schema, {
+      Value: FURNITURE_ID,
+    });
     expect(ownedResp.msgId).toBe(NetMsgId.dorm_get_furniture_num_succeed_ack);
     const ownedItem = ownedResp.parse(ItemTplSchema);
     expect(ownedItem.Tid).toBe(FURNITURE_ID);
     expect(ownedItem.Qty).toBe(3);
 
-    const unownedResp = await client.send(
-      NetMsgId.dorm_get_furniture_num_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 720002 })
-    );
+    const unownedResp = await client.send(NetMsgId.dorm_get_furniture_num_req, UI32Schema, { Value: 720002 });
     expect(unownedResp.msgId).toBe(NetMsgId.dorm_get_furniture_num_succeed_ack);
     const unownedItem = unownedResp.parse(ItemTplSchema);
     expect(unownedItem.Tid).toBe(720002);
@@ -105,18 +100,16 @@ describe('DormParityTest', () => {
   test('dormRoleSkinWear persists and mirrors boss skin', async () => {
     const client = await PacketTestHarness.createClient();
 
-    const wearResp = await client.send(
-      NetMsgId.dorm_role_skin_wear_req,
-      DormRoleSkinSchema,
-      create(DormRoleSkinSchema, { RoleId: 9100, SkinId: 910002 })
-    );
+    const wearResp = await client.send(NetMsgId.dorm_role_skin_wear_req, DormRoleSkinSchema, {
+      RoleId: 9100,
+      SkinId: 910002,
+    });
     expect(wearResp.msgId).toBe(NetMsgId.dorm_role_skin_wear_succeed_ack);
 
-    const mismatchResp = await client.send(
-      NetMsgId.dorm_role_skin_wear_req,
-      DormRoleSkinSchema,
-      create(DormRoleSkinSchema, { RoleId: 9100, SkinId: 10301 })
-    );
+    const mismatchResp = await client.send(NetMsgId.dorm_role_skin_wear_req, DormRoleSkinSchema, {
+      RoleId: 9100,
+      SkinId: 10301,
+    });
     expect(mismatchResp.msgId).toBe(NetMsgId.dorm_role_skin_wear_failed_ack);
 
     await client.relog();
@@ -135,18 +128,14 @@ describe('DormParityTest', () => {
     const [roomId] = [...client.player.dormManager.getUnlockedRoomIds()];
     expect(roomId).toBeDefined();
 
-    const setResp = await client.send(
-      NetMsgId.dorm_set_default_room_req,
-      DormSetDefaultRoomReqSchema,
-      create(DormSetDefaultRoomReqSchema, { RoomId: roomId! })
-    );
+    const setResp = await client.send(NetMsgId.dorm_set_default_room_req, DormSetDefaultRoomReqSchema, {
+      RoomId: roomId!,
+    });
     expect(setResp.msgId).toBe(NetMsgId.dorm_set_default_room_succeed_ack);
 
-    const invalidResp = await client.send(
-      NetMsgId.dorm_set_default_room_req,
-      DormSetDefaultRoomReqSchema,
-      create(DormSetDefaultRoomReqSchema, { RoomId: 999999 })
-    );
+    const invalidResp = await client.send(NetMsgId.dorm_set_default_room_req, DormSetDefaultRoomReqSchema, {
+      RoomId: 999999,
+    });
     expect(invalidResp.msgId).toBe(NetMsgId.dorm_set_default_room_failed_ack);
 
     await client.relog();
@@ -160,11 +149,10 @@ describe('DormParityTest', () => {
   test('dormLearn persists in DormHot across relog', async () => {
     const client = await PacketTestHarness.createClient();
 
-    const learnResp = await client.send(
-      NetMsgId.dorm_learn_req,
-      NewbieInfoSchema,
-      create(NewbieInfoSchema, { GroupId: 521, StepId: -1 })
-    );
+    const learnResp = await client.send(NetMsgId.dorm_learn_req, NewbieInfoSchema, {
+      GroupId: 521,
+      StepId: -1,
+    });
     expect(learnResp.msgId).toBe(NetMsgId.dorm_learn_succeed_ack);
 
     await client.relog();
@@ -186,10 +174,10 @@ describe('DormParityTest', () => {
     const overCapResp = await client.send(
       NetMsgId.dorm_furniture_build_dec_req,
       DormFurnitureBuildDecInfoSchema,
-      create(DormFurnitureBuildDecInfoSchema, {
+      {
         OperationType: 0,
         ItemInfo: [create(ItemTplSchema, { Tid: FURNITURE_ID, Qty: 100 })],
-      })
+      }
     );
     expect(overCapResp.msgId).toBe(NetMsgId.dorm_furniture_build_dec_failed_ack);
 
@@ -197,29 +185,21 @@ describe('DormParityTest', () => {
     const tooMany = Array.from({ length: 1001 }, () =>
       create(FurnitureInfoSchema, { FurnitureId: FURNITURE_ID, X: 0, Y: 0, Z: 0, Rotation: 0 })
     );
-    const saveCapResp = await client.send(
-      NetMsgId.dorm_furniture_save_req,
-      DormFurnitureSaveReqSchema,
-      create(DormFurnitureSaveReqSchema, {
-        DormRoomId: roomId!,
-        BuildId: 0,
-        FurniturePosInfoList: tooMany,
-      })
-    );
+    const saveCapResp = await client.send(NetMsgId.dorm_furniture_save_req, DormFurnitureSaveReqSchema, {
+      DormRoomId: roomId!,
+      BuildId: 0,
+      FurniturePosInfoList: tooMany,
+    });
     expect(saveCapResp.msgId).toBe(NetMsgId.dorm_furniture_save_failed_ack);
 
     // Preset buildId > DORM_DEFAULT_PRESET_NUM (10) rejected
-    const badPresetResp = await client.send(
-      NetMsgId.dorm_furniture_save_req,
-      DormFurnitureSaveReqSchema,
-      create(DormFurnitureSaveReqSchema, {
-        DormRoomId: roomId!,
-        BuildId: 11,
-        FurniturePosInfoList: [
-          create(FurnitureInfoSchema, { FurnitureId: FURNITURE_ID, X: 1, Y: 2, Z: 3, Rotation: 0 }),
-        ],
-      })
-    );
+    const badPresetResp = await client.send(NetMsgId.dorm_furniture_save_req, DormFurnitureSaveReqSchema, {
+      DormRoomId: roomId!,
+      BuildId: 11,
+      FurniturePosInfoList: [
+        create(FurnitureInfoSchema, { FurnitureId: FURNITURE_ID, X: 1, Y: 2, Z: 3, Rotation: 0 }),
+      ],
+    });
     expect(badPresetResp.msgId).toBe(NetMsgId.dorm_furniture_save_failed_ack);
   });
 
@@ -236,16 +216,8 @@ describe('DormParityTest', () => {
     friend.session.clearPlayer();
     rt.playerModule.removeFromCache(friend.player);
 
-    await visitor.send(
-      NetMsgId.dorm_friend_visit_req,
-      DormFriendVisitReqSchema,
-      create(DormFriendVisitReqSchema, { FriendId: BigInt(uid) })
-    );
-    await visitor.send(
-      NetMsgId.dorm_friend_like_req,
-      DormFriendLikeReqSchema,
-      create(DormFriendLikeReqSchema, { FriendId: BigInt(uid) })
-    );
+    await visitor.send(NetMsgId.dorm_friend_visit_req, DormFriendVisitReqSchema, { FriendId: BigInt(uid) });
+    await visitor.send(NetMsgId.dorm_friend_like_req, DormFriendLikeReqSchema, { FriendId: BigInt(uid) });
 
     const saved = await rt.gameStore.findOne('dorm', { _id: uid });
     expect(saved?.furnitureCollection).toEqual({ [FURNITURE_ID]: 2 });
@@ -263,11 +235,9 @@ describe('DormParityTest', () => {
     const friend = await PacketTestHarness.createClient(rt);
 
     // Non-friend rejected
-    const nonFriendResp = await visitor.send(
-      NetMsgId.dorm_friend_visit_req,
-      DormFriendVisitReqSchema,
-      create(DormFriendVisitReqSchema, { FriendId: BigInt(friend.player.uid) })
-    );
+    const nonFriendResp = await visitor.send(NetMsgId.dorm_friend_visit_req, DormFriendVisitReqSchema, {
+      FriendId: BigInt(friend.player.uid),
+    });
     expect(nonFriendResp.msgId).toBe(NetMsgId.dorm_friend_visit_failed_ack);
 
     // Establish friendship
@@ -279,11 +249,9 @@ describe('DormParityTest', () => {
     const friendRoomCountBefore = friend.player.dormManager.rooms.size;
     const friendFurnitureBefore = friend.player.dormManager.getFurnitureCount(FURNITURE_ID);
 
-    const visitResp = await visitor.send(
-      NetMsgId.dorm_friend_visit_req,
-      DormFriendVisitReqSchema,
-      create(DormFriendVisitReqSchema, { FriendId: BigInt(friend.player.uid) })
-    );
+    const visitResp = await visitor.send(NetMsgId.dorm_friend_visit_req, DormFriendVisitReqSchema, {
+      FriendId: BigInt(friend.player.uid),
+    });
     expect(visitResp.msgId).toBe(NetMsgId.dorm_friend_visit_succeed_ack);
     const visit = visitResp.parse(DormFriendVisitRespSchema);
     expect(visit.DormList.length).toBeGreaterThan(0);

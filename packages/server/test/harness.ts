@@ -1,4 +1,11 @@
-import { create, fromBinary, toBinary, type DescMessage, type MessageShape } from '@bufbuild/protobuf';
+import {
+  create,
+  fromBinary,
+  toBinary,
+  type DescMessage,
+  type MessageInitShape,
+  type MessageShape,
+} from '@bufbuild/protobuf';
 import type { AccountRecord, GameData } from '@nebula/model';
 import { CommandManager, type Player } from '@nebula/game';
 import { createLogger, type AppConfig } from '@nebula/shared';
@@ -35,9 +42,9 @@ export class PacketTestClient {
   async send<Desc extends DescMessage>(
     reqMsgId: number,
     schema?: Desc,
-    message?: MessageShape<Desc>
+    message?: MessageInitShape<Desc>
   ): Promise<PacketResponse> {
-    const body = schema && message ? toBinary(schema, message) : new Uint8Array(0);
+    const body = schema && message ? toBinary(schema, create(schema, message)) : new Uint8Array(0);
     const handler = this.runtime.handlers.get(reqMsgId);
     if (!handler) {
       throw new Error(`No handler registered for msgId=${reqMsgId}`);
@@ -139,5 +146,3 @@ export const PacketTestHarness = {
     return new PacketTestClient(rt, account, session, session.player as Player);
   },
 };
-
-export { create };

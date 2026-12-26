@@ -9,7 +9,7 @@ import { MallPackageListSchema } from '@nebula/proto/gen/MallPackageListOuterCla
 import { ResidentShopGetReqSchema, ResidentShopGetRespSchema } from '@nebula/proto/gen/ResidentShopGet_pb';
 import { ResidentShopPurchaseReqSchema } from '@nebula/proto/gen/ResidentShopPurchase_pb';
 import { PlayerErrorCode, getCurrentServerTime } from '@nebula/shared';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 describe('mall, shop & battle pass handlers', () => {
   test('daily shop and mall free gifts claim once and reject duplicate claims', async () => {
@@ -37,11 +37,7 @@ describe('mall, shop & battle pass handlers', () => {
     const firstGem = listResp.parse(MallGemListSchema).List[0];
     if (!firstGem) throw new Error('Mall gem list is empty');
 
-    const orderResp = await client.send(
-      NetMsgId.mall_gem_order_req,
-      OrderInfoSchema,
-      create(OrderInfoSchema, { Id: firstGem.Id })
-    );
+    const orderResp = await client.send(NetMsgId.mall_gem_order_req, OrderInfoSchema, { Id: firstGem.Id });
     expect(orderResp.msgId).toBe(NetMsgId.mall_gem_order_succeed_ack);
 
     const collectResp = await client.sendEmpty(NetMsgId.mall_order_collect_req);
@@ -49,11 +45,7 @@ describe('mall, shop & battle pass handlers', () => {
     expect(collectResp.parse(CollectRespSchema).Status).toBe(1);
 
     // Cancel flow clears pending order
-    await client.send(
-      NetMsgId.mall_gem_order_req,
-      OrderInfoSchema,
-      create(OrderInfoSchema, { Id: firstGem.Id })
-    );
+    await client.send(NetMsgId.mall_gem_order_req, OrderInfoSchema, { Id: firstGem.Id });
     expect((await client.sendEmpty(NetMsgId.mall_order_cancel_req)).msgId).toBe(
       NetMsgId.mall_order_cancel_succeed_ack
     );
@@ -74,20 +66,17 @@ describe('mall, shop & battle pass handlers', () => {
       client.player.inventory.addItem(goods.CurrencyItemId, 1_000_000);
     }
 
-    const getResp = await client.send(
-      NetMsgId.resident_shop_get_req,
-      ResidentShopGetReqSchema,
-      create(ResidentShopGetReqSchema, { ShopIds: [goods.ShopId] })
-    );
+    const getResp = await client.send(NetMsgId.resident_shop_get_req, ResidentShopGetReqSchema, {
+      ShopIds: [goods.ShopId],
+    });
     expect(getResp.msgId).toBe(NetMsgId.resident_shop_get_succeed_ack);
     expect(getResp.parse(ResidentShopGetRespSchema).Shops.length).toBeGreaterThanOrEqual(0);
 
     // Over-limit purchase rejected
-    const over = await client.send(
-      NetMsgId.resident_shop_purchase_req,
-      ResidentShopPurchaseReqSchema,
-      create(ResidentShopPurchaseReqSchema, { GoodsId: goods.Id, Number: goods.MaximumLimit + 1 })
-    );
+    const over = await client.send(NetMsgId.resident_shop_purchase_req, ResidentShopPurchaseReqSchema, {
+      GoodsId: goods.Id,
+      Number: goods.MaximumLimit + 1,
+    });
     expect(over.msgId).toBe(NetMsgId.resident_shop_purchase_failed_ack);
   });
 
@@ -100,11 +89,7 @@ describe('mall, shop & battle pass handlers', () => {
     expect(infoResp.msgId).toBe(NetMsgId.battle_pass_info_succeed_ack);
     expect(infoResp.parse(BattlePassInfoSchema).Id).toBeGreaterThan(0);
 
-    const buyResp = await client.send(
-      NetMsgId.battle_pass_level_buy_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 1 })
-    );
+    const buyResp = await client.send(NetMsgId.battle_pass_level_buy_req, UI32Schema, { Value: 1 });
     expect(buyResp.msgId).toBe(NetMsgId.battle_pass_level_buy_succeed_ack);
     expect(buyResp.parse(BattlePassLevelBuyRespSchema).Level).toBe(1);
   });
@@ -139,11 +124,9 @@ describe('mall, shop & battle pass handlers', () => {
       expect(listResp.msgId).toBe(NetMsgId.mall_package_list_succeed_ack);
       expect(listResp.parse(MallPackageListSchema).List.some((p) => p.Id === gatedPkg.IdString)).toBe(false);
 
-      const orderResp = await client.send(
-        NetMsgId.mall_package_order_req,
-        OrderInfoSchema,
-        create(OrderInfoSchema, { Id: gatedPkg.IdString })
-      );
+      const orderResp = await client.send(NetMsgId.mall_package_order_req, OrderInfoSchema, {
+        Id: gatedPkg.IdString,
+      });
       expect(orderResp.msgId).toBe(NetMsgId.mall_package_order_failed_ack);
     }
 
@@ -155,11 +138,10 @@ describe('mall, shop & battle pass handlers', () => {
       if (gatedGoods.CurrencyItemId > 0) {
         client.player.inventory.addItem(gatedGoods.CurrencyItemId, 1_000_000);
       }
-      const blocked = await client.send(
-        NetMsgId.resident_shop_purchase_req,
-        ResidentShopPurchaseReqSchema,
-        create(ResidentShopPurchaseReqSchema, { GoodsId: gatedGoods.Id, Number: 1 })
-      );
+      const blocked = await client.send(NetMsgId.resident_shop_purchase_req, ResidentShopPurchaseReqSchema, {
+        GoodsId: gatedGoods.Id,
+        Number: 1,
+      });
       expect(blocked.msgId).toBe(NetMsgId.resident_shop_purchase_failed_ack);
     }
 

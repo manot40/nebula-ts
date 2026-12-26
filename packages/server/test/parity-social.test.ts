@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import { FriendNameSearchReqSchema, FriendNameSearchRespSchema } from '@nebula/proto/gen/FriendNameSearch_pb';
 import { MallActivityListSchema } from '@nebula/proto/gen/MallActivityListOuterClass_pb';
@@ -13,7 +14,7 @@ import {
   StringSchema,
 } from '@nebula/proto/gen/Public_pb';
 import { PlayerErrorCode } from '@nebula/shared';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 const MALL_ACTIVITY_PRODUCT = 'pack.18_qd';
 const MALL_ACTIVITY_ID = 302001;
@@ -29,20 +30,16 @@ describe('ShopAccountSocialParityTest', () => {
       const client = await PacketTestHarness.createClient(rt);
       client.player.activityManager.init();
 
-      const orderResp = await client.send(
-        NetMsgId.mall_activity_order_req,
-        StringSchema,
-        create(StringSchema, { Value: MALL_ACTIVITY_PRODUCT })
-      );
+      const orderResp = await client.send(NetMsgId.mall_activity_order_req, StringSchema, {
+        Value: MALL_ACTIVITY_PRODUCT,
+      });
       expect(orderResp.msgId).toBe(NetMsgId.mall_activity_order_succeed_ack);
       const order = orderResp.parse(OrderInfoSchema);
       expect(order.Id.length).toBeGreaterThan(0);
 
-      const collectResp = await client.send(
-        NetMsgId.mall_order_collect_req,
-        StringSchema,
-        create(StringSchema, { Value: order.Id })
-      );
+      const collectResp = await client.send(NetMsgId.mall_order_collect_req, StringSchema, {
+        Value: order.Id,
+      });
       expect(collectResp.msgId).toBe(NetMsgId.mall_order_collect_succeed_ack);
 
       await client.relog();
@@ -78,21 +75,17 @@ describe('ShopAccountSocialParityTest', () => {
     await alice.player.afterResponse();
     await bob.player.afterResponse();
 
-    const bobSearch = await alice.send(
-      NetMsgId.friend_name_search_req,
-      FriendNameSearchReqSchema,
-      create(FriendNameSearchReqSchema, { Name: 'bob' })
-    );
+    const bobSearch = await alice.send(NetMsgId.friend_name_search_req, FriendNameSearchReqSchema, {
+      Name: 'bob',
+    });
     expect(bobSearch.msgId).toBe(NetMsgId.friend_name_search_succeed_ack);
     const bobResults = bobSearch.parse(FriendNameSearchRespSchema);
     expect(bobResults.Friends.some((f) => Number(f.Id) === bob.player.uid)).toBe(true);
     expect(bobResults.Friends.some((f) => Number(f.Id) === alice.player.uid)).toBe(false);
 
-    const selfSearch = await alice.send(
-      NetMsgId.friend_name_search_req,
-      FriendNameSearchReqSchema,
-      create(FriendNameSearchReqSchema, { Name: 'alice' })
-    );
+    const selfSearch = await alice.send(NetMsgId.friend_name_search_req, FriendNameSearchReqSchema, {
+      Name: 'alice',
+    });
     expect(selfSearch.msgId).toBe(NetMsgId.friend_name_search_succeed_ack);
     expect(selfSearch.parse(FriendNameSearchRespSchema).Friends.length).toBe(0);
   });
@@ -119,19 +112,11 @@ describe('ShopAccountSocialParityTest', () => {
   test('playerSurvey and redeemCode return expected error codes', async () => {
     const client = await PacketTestHarness.createClient();
 
-    const surveyResp = await client.send(
-      NetMsgId.player_survey_req,
-      PlayerSurveyReqSchema,
-      create(PlayerSurveyReqSchema, { SurveyId: 1n })
-    );
+    const surveyResp = await client.send(NetMsgId.player_survey_req, PlayerSurveyReqSchema, { SurveyId: 1n });
     expect(surveyResp.msgId).toBe(NetMsgId.player_survey_failed_ack);
     expect(surveyResp.parse(ErrorSchema).Code).toBe(PlayerErrorCode.ErrSurveyNotFound);
 
-    const redeemResp = await client.send(
-      NetMsgId.redeem_code_req,
-      StringSchema,
-      create(StringSchema, { Value: 'INVALID' })
-    );
+    const redeemResp = await client.send(NetMsgId.redeem_code_req, StringSchema, { Value: 'INVALID' });
     expect(redeemResp.msgId).toBe(NetMsgId.redeem_code_failed_ack);
     expect(redeemResp.parse(ErrorSchema).Code).toBe(PlayerErrorCode.ErrRedeemCodeInvalid);
   });

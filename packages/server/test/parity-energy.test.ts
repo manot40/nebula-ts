@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import { EnergyBuyRespSchema } from '@nebula/proto/gen/EnergyBuy_pb';
 import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
@@ -30,7 +29,7 @@ describe('EnergyBuyTest & EnergyExtractTest (Tier 1)', () => {
     }
 
     const energyBefore = player.getEnergy();
-    const buyResp = await client.send(NetMsgId.energy_buy_req, UI32Schema, create(UI32Schema, { Value: 2 }));
+    const buyResp = await client.send(NetMsgId.energy_buy_req, UI32Schema, { Value: 2 });
     expect(buyResp.msgId).toBe(NetMsgId.energy_buy_succeed_ack);
     const parsed = buyResp.parse(EnergyBuyRespSchema);
     expect(parsed.Count).toBe(2);
@@ -44,11 +43,7 @@ describe('EnergyBuyTest & EnergyExtractTest (Tier 1)', () => {
     expect(player.energyBuyCount).toBe(2);
     expect(player.toProto().Energy?.Count).toBe(2);
 
-    const overLimit = await client.send(
-      NetMsgId.energy_buy_req,
-      UI32Schema,
-      create(UI32Schema, { Value: maxTier })
-    );
+    const overLimit = await client.send(NetMsgId.energy_buy_req, UI32Schema, { Value: maxTier });
     expect(overLimit.msgId).toBe(NetMsgId.energy_buy_failed_ack);
     expect(player.energyBuyCount).toBe(2);
 
@@ -57,11 +52,7 @@ describe('EnergyBuyTest & EnergyExtractTest (Tier 1)', () => {
       player.inventory.getItemCount(tier3.CurrencyItemId) ||
       player.inventory.getResourceCount(tier3.CurrencyItemId);
     if (t3Have > 0) player.inventory.removeItem(tier3.CurrencyItemId, t3Have);
-    const noCurrency = await client.send(
-      NetMsgId.energy_buy_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 1 })
-    );
+    const noCurrency = await client.send(NetMsgId.energy_buy_req, UI32Schema, { Value: 1 });
     expect(noCurrency.msgId).toBe(NetMsgId.energy_buy_failed_ack);
     expect(player.energyBuyCount).toBe(2);
 
@@ -78,24 +69,19 @@ describe('EnergyBuyTest & EnergyExtractTest (Tier 1)', () => {
     expect(startEnergy).toBe(240);
     expect(player.energyBattery).toBe(1000);
 
-    expect(
-      (await client.send(NetMsgId.energy_extract_req, UI32Schema, create(UI32Schema, { Value: 0 }))).msgId
-    ).toBe(NetMsgId.energy_extract_failed_ack);
-    expect(
-      (await client.send(NetMsgId.energy_extract_req, UI32Schema, create(UI32Schema, { Value: 1001 }))).msgId
-    ).toBe(NetMsgId.energy_extract_failed_ack);
+    expect((await client.send(NetMsgId.energy_extract_req, UI32Schema, { Value: 0 })).msgId).toBe(
+      NetMsgId.energy_extract_failed_ack
+    );
+    expect((await client.send(NetMsgId.energy_extract_req, UI32Schema, { Value: 1001 })).msgId).toBe(
+      NetMsgId.energy_extract_failed_ack
+    );
 
     const tooMuch = ENERGY_OBTAIN_LIMIT - startEnergy + 1;
-    expect(
-      (await client.send(NetMsgId.energy_extract_req, UI32Schema, create(UI32Schema, { Value: tooMuch })))
-        .msgId
-    ).toBe(NetMsgId.energy_extract_failed_ack);
-
-    const resp = await client.send(
-      NetMsgId.energy_extract_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 100 })
+    expect((await client.send(NetMsgId.energy_extract_req, UI32Schema, { Value: tooMuch })).msgId).toBe(
+      NetMsgId.energy_extract_failed_ack
     );
+
+    const resp = await client.send(NetMsgId.energy_extract_req, UI32Schema, { Value: 100 });
     expect(resp.msgId).toBe(NetMsgId.energy_extract_succeed_ack);
     resp.parse(ChangeInfoSchema);
     expect(player.getEnergy()).toBe(startEnergy + 100);

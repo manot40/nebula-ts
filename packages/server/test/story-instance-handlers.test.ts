@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import { DailyInstanceApplyReqSchema } from '@nebula/proto/gen/DailyInstanceApply_pb';
 import {
@@ -10,7 +11,7 @@ import { StoryApplyReqSchema } from '@nebula/proto/gen/StoryApply_pb';
 import { StorySetInfoRespSchema } from '@nebula/proto/gen/StorySetInfo_pb';
 import { StorySetRewardReceiveReqSchema } from '@nebula/proto/gen/StorySetRewardReceive_pb';
 import { StorySettleReqSchema, StorySettleSchema } from '@nebula/proto/gen/StorySett_pb';
-import { PacketTestHarness, create } from './harness';
+import { PacketTestHarness } from './harness';
 
 describe('story & instance handlers', () => {
   test('story apply/settle/set info/set reward/last read round-trip and relog', async () => {
@@ -20,22 +21,12 @@ describe('story & instance handlers', () => {
     const setSection = [...gameData.storySetSectionDataTable][0]!;
 
     expect(
-      (
-        await client.send(
-          NetMsgId.story_apply_req,
-          StoryApplyReqSchema,
-          create(StoryApplyReqSchema, { Idx: storyDef.Id })
-        )
-      ).msgId
+      (await client.send(NetMsgId.story_apply_req, StoryApplyReqSchema, { Idx: storyDef.Id })).msgId
     ).toBe(NetMsgId.story_apply_succeed_ack);
 
-    const settleResp = await client.send(
-      NetMsgId.story_settle_req,
-      StorySettleReqSchema,
-      create(StorySettleReqSchema, {
-        List: [create(StorySettleSchema, { Idx: storyDef.Id })],
-      })
-    );
+    const settleResp = await client.send(NetMsgId.story_settle_req, StorySettleReqSchema, {
+      List: [create(StorySettleSchema, { Idx: storyDef.Id })],
+    });
     expect(settleResp.msgId).toBe(NetMsgId.story_settle_succeed_ack);
     expect(client.player.storyManager.completedStories.has(storyDef.Id)).toBe(true);
 
@@ -46,22 +37,18 @@ describe('story & instance handlers', () => {
     const setRewardResp = await client.send(
       NetMsgId.story_set_reward_receive_req,
       StorySetRewardReceiveReqSchema,
-      create(StorySetRewardReceiveReqSchema, {
+      {
         ChapterId: setSection.ChapterId,
         SectionId: setSection.Id,
-      })
+      }
     );
     expect(setRewardResp.msgId).toBe(NetMsgId.story_set_reward_receive_succeed_ack);
 
-    const lastReadResp = await client.send(
-      NetMsgId.player_last_read_update_req,
-      LastReadSchema,
-      create(LastReadSchema, {
-        Type: 1,
-        Story: { Idx: storyDef.Id },
-        StorySet: { ChapterId: setSection.ChapterId, SectionId: setSection.Id },
-      })
-    );
+    const lastReadResp = await client.send(NetMsgId.player_last_read_update_req, LastReadSchema, {
+      Type: 1,
+      Story: { Idx: storyDef.Id },
+      StorySet: { ChapterId: setSection.ChapterId, SectionId: setSection.Id },
+    });
     expect(lastReadResp.msgId).toBe(NetMsgId.player_last_read_update_succeed_ack);
 
     const reloaded = await client.relog();
@@ -76,27 +63,22 @@ describe('story & instance handlers', () => {
     const daily = [...gameData.dailyInstanceDataTable][0]!;
     client.player.energy = 1000;
 
-    const applyResp = await client.send(
-      NetMsgId.daily_instance_apply_req,
-      DailyInstanceApplyReqSchema,
-      create(DailyInstanceApplyReqSchema, { Id: daily.Id, RewardType: 1 })
-    );
+    const applyResp = await client.send(NetMsgId.daily_instance_apply_req, DailyInstanceApplyReqSchema, {
+      Id: daily.Id,
+      RewardType: 1,
+    });
     expect(applyResp.msgId).toBe(NetMsgId.daily_instance_apply_succeed_ack);
 
-    const settleResp = await client.send(
-      NetMsgId.daily_instance_settle_req,
-      DailyInstanceSettleReqSchema,
-      create(DailyInstanceSettleReqSchema, { Star: 7 })
-    );
+    const settleResp = await client.send(NetMsgId.daily_instance_settle_req, DailyInstanceSettleReqSchema, {
+      Star: 7,
+    });
     expect(settleResp.msgId).toBe(NetMsgId.daily_instance_settle_succeed_ack);
     expect(settleResp.parse(DailyInstanceSettleRespSchema).Exp).toBe(daily.getEnergyConsume());
 
     // Duplicate settle rejected because curInstanceId was cleared
-    const dupResp = await client.send(
-      NetMsgId.daily_instance_settle_req,
-      DailyInstanceSettleReqSchema,
-      create(DailyInstanceSettleReqSchema, { Star: 7 })
-    );
+    const dupResp = await client.send(NetMsgId.daily_instance_settle_req, DailyInstanceSettleReqSchema, {
+      Star: 7,
+    });
     expect(dupResp.msgId).toBe(NetMsgId.daily_instance_settle_failed_ack);
   });
 });

@@ -41,11 +41,10 @@ function unlockTechNode(client: PacketTestClient, nodeTableId: number): void {
 }
 
 async function applyRun(client: PacketTestClient) {
-  const resp = await client.send(
-    NetMsgId.soldier_apply_req,
-    SoldierApplyReqSchema,
-    create(SoldierApplyReqSchema, { SeasonId: SEASON_ID, GradeChallengeId: CHALLENGE_ID })
-  );
+  const resp = await client.send(NetMsgId.soldier_apply_req, SoldierApplyReqSchema, {
+    SeasonId: SEASON_ID,
+    GradeChallengeId: CHALLENGE_ID,
+  });
   expect(resp.msgId).toBe(NetMsgId.soldier_apply_succeed_ack);
   return resp.parse(SoldierApplyRespSchema);
 }
@@ -66,11 +65,7 @@ function findCaseId(cases: readonly SoldierCase[], match: (c: SoldierCase) => bo
 }
 
 async function getSeasonInfo(client: PacketTestClient): Promise<SoldierSeasonInfo> {
-  const resp = await client.send(
-    NetMsgId.soldier_season_info_req,
-    UI32Schema,
-    create(UI32Schema, { Value: SEASON_ID })
-  );
+  const resp = await client.send(NetMsgId.soldier_season_info_req, UI32Schema, { Value: SEASON_ID });
   expect(resp.msgId).toBe(NetMsgId.soldier_season_info_succeed_ack);
   return resp.parse(SoldierSeasonInfoSchema);
 }
@@ -82,11 +77,9 @@ describe('SoldierGameTest', () => {
     const techDef = player.deps.gameData.soldierTechNodeDataTable.get(10001)!;
     player.inventory.addItem(techDef.ItemId1, techDef.ItemQty1);
 
-    const unlockResp = await client.send(
-      NetMsgId.soldier_technology_node_unlock_req,
-      UI32Schema,
-      create(UI32Schema, { Value: 10001 })
-    );
+    const unlockResp = await client.send(NetMsgId.soldier_technology_node_unlock_req, UI32Schema, {
+      Value: 10001,
+    });
     expect(unlockResp.msgId).toBe(NetMsgId.soldier_technology_node_unlock_succeed_ack);
 
     const info = await getSeasonInfo(client);
