@@ -137,3 +137,8 @@ export * from './player/player-manager';
 export * from './player/player-progress';
 export * from './player/player';
 export * from './player/player-module';
+export * from './command/command-result';
+export * from './command/command-args';
+export * from './command/command-manager';
+export * from './command/commands/build';
+export * from './handbook';

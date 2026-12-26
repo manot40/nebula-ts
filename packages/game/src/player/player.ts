@@ -102,6 +102,7 @@ import { PlayerProgress } from './player-progress';
 export interface PlayerAccount {
   readonly uid: string;
   readonly reservedPlayerUid: number;
+  readonly permissions?: readonly string[];
 }
 
 export interface PlayerSessionLike {
@@ -796,6 +797,11 @@ export class Player {
 
   hasSession(): boolean {
     return this.session !== null;
+  }
+
+  async getAccountPermissions(): Promise<readonly string[]> {
+    const account = await this.deps.getAccountByUid?.(this.accountUid);
+    return account?.permissions ?? [];
   }
 
   // Next packages

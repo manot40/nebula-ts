@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline/promises';
 import { getMsgIdName } from '@nebula/proto';
 import {
   createAccountStore,
@@ -9,6 +10,7 @@ import {
 import {
   ActivityModule,
   BanModule,
+  CommandManager as GameCommandManager,
   GachaModule,
   GameContext,
   JointDrillModule,
@@ -32,7 +34,7 @@ import {
   type Logger,
   type LogSink,
 } from '@nebula/shared';
-import { ServerType, serverTypeRunsGame, type CommandManager, type HttpContext } from './context';
+import { ServerType, serverTypeRunsGame, type HttpContext } from './context';
 import { createHttpServer } from './http';
 import { PatchListManager } from './patchlist';
 import { GameSession } from './session';
@@ -66,14 +68,6 @@ async function createBootLogger(config: AppConfig): Promise<Logger> {
     msgIdName: getMsgIdName,
   });
   return createLogger('Nebula');
-}
-
-function createStubCommandManager(): CommandManager {
-  return {
-    invoke(_sender, command) {
-      return { message: `Unknown command: ${command}` };
-    },
-  };
 }
 
 export async function main(args: readonly string[] = process.argv.slice(2)): Promise<void> {
@@ -176,13 +170,30 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   });
   gameContext.start();
 
+  let httpPort = config.httpServer.bindPort;
+  const commandManager = new GameCommandManager({
+    config,
+    gameData,
+    gameStore,
+    accountStore,
+    playerModule,
+    banModule,
+    reloadPatchList: () => patchList.reload(),
+    getHttpInfo: () => ({
+      scheme: config.httpServer.useSSL ? 'https' : 'http',
+      address: config.httpServer.publicAddress,
+      port: config.httpServer.publicPort || httpPort,
+    }),
+    log: log.child('Command'),
+  });
+
   const ctx: HttpContext = {
     serverType,
     config,
     db,
     accountStore,
     gameContext,
-    commandManager: createStubCommandManager(),
+    commandManager,
     patchList,
     log,
     crypto,
@@ -200,6 +211,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   };
 
   const server = createHttpServer(ctx);
+  httpPort = server.port ?? httpPort;
   httpLog.info(`Http Server started on ${server.port}`);
 
   if (serverTypeRunsGame(serverType)) {
@@ -207,11 +219,29 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   }
 
   let shuttingDown = false;
+  let rl: ReturnType<typeof createInterface> | null = null;
+  if (process.stdin.isTTY) {
+    rl = createInterface({ input: process.stdin, output: process.stdout });
+    void (async () => {
+      try {
+        while (!shuttingDown && rl) {
+          const line = (await rl.question('')).trim();
+          if (!line) continue;
+          const result = await commandManager.invoke(null, line);
+          log.info(result.message);
+        }
+      } catch {
+        // Readline closed during shutdown.
+      }
+    })();
+  }
+
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) {
       return;
     }
     shuttingDown = true;
+    rl?.close();
     log.info(`Shutting down (${signal})`);
     gameContext.stop();
     try {

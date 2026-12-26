@@ -35,6 +35,35 @@ export function unescapeKey(key: string): string {
   return key.includes(MALL_COUNTER_DOT_ESCAPE) ? key.replaceAll(MALL_COUNTER_DOT_ESCAPE, '.') : key;
 }
 
+/** Parses a string as a signed 32-bit decimal integer, returning 0 on invalid input (matches Java Utils.parseSafeInt). */
+export function parseSafeInt(s: string | null | undefined): number {
+  if (s == null || !/^[+-]?\d+$/.test(s)) {
+    return 0;
+  }
+  const n = Number(s);
+  if (!Number.isSafeInteger(n) || n > INT32_MAX_VAL || n < INT32_MIN_VAL) {
+    return 0;
+  }
+  return n | 0;
+}
+
+/** Checks whether a string matches Java Utils.isNumeric (`-?\d+(\.\d+)?`). */
+export function isNumeric(str: string): boolean {
+  return /^-?\d+(\.\d+)?$/.test(str);
+}
+
+/** Minimum ascension/advance tier for a level (matches Java Utils.getMinAdvanceForLevel). */
+export function getMinAdvanceForLevel(level: number): number {
+  return Math.max(Math.min(Math.trunc((level - 1) / 10), 8), 0);
+}
+
+/** Formats epoch ms in UTC as `yyyy-MM-dd HH:mm:ss` (matches Java Utils.formatTimestamp). */
+export function formatTimestamp(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+
 /** Random integer in [min, max] inclusive, matching Java Utils.randomRange. */
 export function randomRange(min: number, max: number): number {
   return randomInt(min, max + 1);

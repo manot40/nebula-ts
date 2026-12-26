@@ -15,6 +15,7 @@ import {
 import {
   ActivityModule,
   BanModule,
+  CommandManager,
   GachaModule,
   GameContext,
   JointDrillModule,
@@ -319,6 +320,7 @@ export interface HarnessRuntime {
   readonly scoreBossModule: ScoreBossModule;
   readonly traceHuntModule: TraceHuntModule;
   readonly payModule: PayModule;
+  readonly commandManager: CommandManager;
   readonly handlers: HandlerRegistry;
 }
 
@@ -454,6 +456,16 @@ export const PacketTestHarness = {
         player.activityManager.getActivity(MallLoginActivity, activityId) ?? undefined,
     });
 
+    const commandManager = new CommandManager({
+      config,
+      gameData: cachedGameData,
+      gameStore,
+      accountStore,
+      playerModule,
+      banModule,
+      log,
+    });
+
     const handlers = createHandlerRegistry({
       gameContext,
       gameData: cachedGameData,
@@ -468,11 +480,7 @@ export const PacketTestHarness = {
       scoreBossModule,
       traceHuntModule,
       payModule,
-      commandManager: {
-        invoke(_sender: unknown, command: string) {
-          return { message: `ran ${command}` };
-        },
-      },
+      commandManager,
       log,
     } as never);
 
@@ -491,6 +499,7 @@ export const PacketTestHarness = {
       scoreBossModule,
       traceHuntModule,
       payModule,
+      commandManager,
       handlers,
     };
   },
