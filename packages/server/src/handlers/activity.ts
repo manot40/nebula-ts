@@ -1,5 +1,6 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import {
+  FollowSocialMediaActivity,
   GingerbreadActivity,
   LevelsActivity,
   LoginRewardActivity,
@@ -48,7 +49,10 @@ import {
   ActivityLevelsSweepRespSchema,
   ActivityLevelsSweepRewardSchema,
 } from '@nebula/proto/gen/ActivityLevelsSweep_pb';
+import { ActivityPenguinCardEndlessLevelSaveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardEndlessLevelSave_pb';
 import { ActivityPenguinCardSettleReqSchema } from '@nebula/proto/gen/ActivityPenguinCardLevelSettle_pb';
+import { ActivityPenguinCardQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardQuestRewardReceive_pb';
+import { ActivityShareRewardReqSchema } from '@nebula/proto/gen/ActivityShareRewardReceive_pb';
 import {
   ActivityShopPurchaseReqSchema,
   ActivityShopPurchaseRespSchema,
@@ -57,6 +61,7 @@ import { ActivityStoryApplyReqSchema } from '@nebula/proto/gen/ActivityStoryAppl
 import { ActivityStorySettleReqSchema } from '@nebula/proto/gen/ActivityStorySettleOuterClass_pb';
 import { ActivityTaskRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityTaskRewardReceive_pb';
 import { ActivityTowerDefenseLevelSettleReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseLevelSettle_pb';
+import { ActivityTowerDefenseQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseQuestRewardReceive_pb';
 import { ActivityTrekkerVersusApplyReqSchema } from '@nebula/proto/gen/ActivityTrekkerVersusApply_pb';
 import { ActivityTrekkerVersusIdleRewardReceiveRespSchema } from '@nebula/proto/gen/ActivityTrekkerVersusIdleRewardReceive_pb';
 import {
@@ -83,7 +88,7 @@ import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
-/** Registers all 32 Activity packet handlers. */
+/** Registers all 36 Activity packet handlers. */
 export function registerActivityHandlers(handlers: HandlerRegistry, deps: HandlerRegistryDependencies): void {
   handlers.set(NetMsgId.activity_archive_story_apply_req, {
     handle(session, message) {
@@ -326,16 +331,70 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
     },
   });
 
+  handlers.set(NetMsgId.activity_penguin_card_endless_level_save_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityPenguinCardEndlessLevelSaveReqSchema, message);
+      const levelDef = deps.gameData?.activityPenguinCardLevelDataTable.get(req.LevelId);
+      const activity = levelDef
+        ? getPlayer(session).activityManager.getActivity(PenguinCardActivity, levelDef.ActivityId)
+        : null;
+      if (!levelDef || !activity) {
+        return session!.encodeMsg(NetMsgId.activity_penguin_card_endless_level_save_failed_ack);
+      }
+      activity.saveEndless(req.LevelId, req.Score, req.Data);
+      return session!.encodeMsg(NetMsgId.activity_penguin_card_endless_level_save_succeed_ack);
+    },
+  });
+
   handlers.set(NetMsgId.activity_penguin_card_level_settle_req, {
     handle(session, message) {
       const req = fromBinary(ActivityPenguinCardSettleReqSchema, message);
-      // Intentional fix over Java HandlerActivityPenguinCardSettleReq: null-guard activity and call activity.save() (not player.save()).
-      const activity = getPlayer(session).activityManager.getActivity(PenguinCardActivity, 800001);
+      const levelDef = deps.gameData?.activityPenguinCardLevelDataTable.get(req.LevelId);
+      // Keep returning succeed_ack when inactive/unknown for existing disabled-activity behavior.
+      const activity = levelDef
+        ? getPlayer(session).activityManager.getActivity(PenguinCardActivity, levelDef.ActivityId)
+        : null;
       if (activity) {
-        activity.completedLevels.set(req.LevelId, { score: req.Score, stars: req.Star });
-        activity.save();
+        activity.settleLevel(req.LevelId, req.Star, req.Score, req.Difficulty);
       }
       return session!.encodeMsg(NetMsgId.activity_penguin_card_level_settle_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_penguin_card_quest_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityPenguinCardQuestReceiveReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(PenguinCardActivity, req.ActivityId);
+      if (!activity) {
+        return session!.encodeMsg(NetMsgId.activity_penguin_card_quest_reward_receive_failed_ack);
+      }
+      const change = activity.claimQuests(req.GroupId, req.QuestId);
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.activity_penguin_card_quest_reward_receive_failed_ack);
+      }
+      return session!.encodeMessage(
+        NetMsgId.activity_penguin_card_quest_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_share_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityShareRewardReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(
+        FollowSocialMediaActivity,
+        req.ActivityId
+      );
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_share_reward_receive_failed_ack);
+      const change = activity.claimChannel(req.ChannelId);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_share_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_share_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
     },
   });
 
@@ -434,10 +493,8 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
       const req = fromBinary(ActivityTowerDefenseLevelSettleReqSchema, message);
       const activity = getPlayer(session).activityManager.getFirstActivity(TowerDefenseActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.activity_tower_defense_level_settle_failed_ack);
-      if (!activity.completedStages.has(req.LevelId)) {
-        const change = activity.claimReward(req.LevelId);
-        activity.completedStages.set(req.LevelId, req.Star);
-        activity.save();
+      const change = activity.settleLevel(req.LevelId, req.Star);
+      if (!change.isEmpty()) {
         return session!.encodeMessage(
           NetMsgId.activity_tower_defense_level_settle_succeed_ack,
           ChangeInfoSchema,
@@ -445,6 +502,25 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
         );
       }
       return session!.encodeMsg(NetMsgId.activity_tower_defense_level_settle_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_tower_defense_quest_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTowerDefenseQuestReceiveReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(TowerDefenseActivity, req.ActivityId);
+      if (!activity) {
+        return session!.encodeMsg(NetMsgId.activity_tower_defense_quest_reward_receive_failed_ack);
+      }
+      const change = activity.claimQuests(req.GroupId, req.QuestId);
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.activity_tower_defense_quest_reward_receive_failed_ack);
+      }
+      return session!.encodeMessage(
+        NetMsgId.activity_tower_defense_quest_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
     },
   });
 

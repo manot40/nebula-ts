@@ -487,3 +487,108 @@ export class GingerbreadQuestDef extends BaseDef {
     }
   }
 }
+
+export class TowerDefenseQuestGroupDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class TowerDefenseQuestDef extends BaseDef {
+  Id = 0;
+  QuestGroupId = 0;
+  QuestType = 0;
+  QuestParam: number[] = [];
+  Item1 = 0;
+  Qty1 = 0;
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    if (this.Item1 > 0 && this.Qty1 > 0) this.rewards.add(this.Item1, this.Qty1);
+  }
+}
+
+export class ActivityPenguinCardLevelDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+  Type = 0;
+  FloorId = 0;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class ActivityPenguinCardQuestGroupDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class ActivityPenguinCardQuestDef extends BaseDef {
+  Id = 0;
+  Group = 0;
+  FinishType = 0;
+  FinishParams = '';
+  AimNumShow = 0;
+  Item1 = 0;
+  Qty1 = 0;
+
+  finishParams: number[] = [];
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    if (this.Item1 > 0 && this.Qty1 > 0) this.rewards.add(this.Item1, this.Qty1);
+    const parsed = this.FinishParams ? safeJsonDecode<number[]>(this.FinishParams) : null;
+    this.finishParams = Array.isArray(parsed) ? parsed : [];
+  }
+}
+
+export class FollowSocialMediaControlDef extends BaseDef {
+  Id = 0;
+  LinkList: number[] = [];
+
+  linkSet = new Set<number>();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.linkSet = new Set(this.LinkList ?? []);
+  }
+}
+
+export class FollowSocialMediaLinkConfigDef extends BaseDef {
+  Id = 0;
+  RewardId = 0;
+  RewardCount = 0;
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    if (this.RewardId > 0 && this.RewardCount > 0) this.rewards.add(this.RewardId, this.RewardCount);
+  }
+}

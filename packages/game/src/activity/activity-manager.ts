@@ -9,6 +9,7 @@ import type { PlayerChangeInfo } from '../player/player-change-info';
 import type { ActivityModule } from './activity-module';
 import { ActivityType } from './activity-type';
 import type { GameActivity } from './game-activity';
+import { FollowSocialMediaActivity } from './type/follow-social-media-activity';
 import { GingerbreadActivity } from './type/gingerbread-activity';
 import { JointDrillActivity } from './type/joint-drill-activity';
 import { LevelsActivity } from './type/levels-activity';
@@ -159,6 +160,8 @@ export class ActivityManager {
         return new StoryActivity(this, data);
       case ActivityType.PenguinCard:
         return new PenguinCardActivity(this, data);
+      case ActivityType.FollowSocialMedia:
+        return new FollowSocialMediaActivity(this, data);
       case ActivityType.MallLogin:
         return new MallLoginActivity(this, data);
       case ActivityType.SignIn:

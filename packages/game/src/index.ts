@@ -77,6 +77,7 @@ export * from './activity/type/trial-activity';
 export * from './activity/type/shop-activity';
 export * from './activity/type/task-activity';
 export * from './activity/type/penguin-card-activity';
+export * from './activity/type/follow-social-media-activity';
 export * from './activity/type/story-activity';
 export * from './activity/type/levels-activity';
 export * from './activity/type/tower-defense-activity';

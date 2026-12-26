@@ -5,12 +5,17 @@ import {
   ActivityDef,
   ActivityGoodsDef,
   ActivityLevelsLevelDef,
+  ActivityPenguinCardLevelDef,
+  ActivityPenguinCardQuestDef,
+  ActivityPenguinCardQuestGroupDef,
   ActivityShopControlDef,
   ActivityShopDef,
   ActivityStoryChapterDef,
   ActivityStoryDef,
   ActivityTaskDef,
   ActivityTaskGroupDef,
+  FollowSocialMediaControlDef,
+  FollowSocialMediaLinkConfigDef,
   GingerbreadControlDef,
   GingerbreadQuestDef,
   JointDrill2LevelDef,
@@ -20,6 +25,8 @@ import {
   JointDrillRankDef,
   LoginRewardGroupControlDef,
   TowerDefenseLevelDef,
+  TowerDefenseQuestDef,
+  TowerDefenseQuestGroupDef,
   TrialControlDef,
   TrialGroupDef,
 } from './activity-core';
@@ -639,6 +646,27 @@ export const DEF_REGISTRY: readonly DefTableSpec<GameData, BaseDef>[] = [
   }),
   makeDefSpec('TowerDefenseLevel.json', TowerDefenseLevelDef, {
     getTable: (gd) => gd.towerDefenseLevelDataTable,
+  }),
+  makeDefSpec('TowerDefenseQuestGroup.json', TowerDefenseQuestGroupDef, {
+    getTable: (gd) => gd.towerDefenseQuestGroupDataTable,
+  }),
+  makeDefSpec('TowerDefenseQuest.json', TowerDefenseQuestDef, {
+    getTable: (gd) => gd.towerDefenseQuestDataTable,
+  }),
+  makeDefSpec('ActivityPenguinCardLevel.json', ActivityPenguinCardLevelDef, {
+    getTable: (gd) => gd.activityPenguinCardLevelDataTable,
+  }),
+  makeDefSpec('ActivityPenguinCardQuestGroup.json', ActivityPenguinCardQuestGroupDef, {
+    getTable: (gd) => gd.activityPenguinCardQuestGroupDataTable,
+  }),
+  makeDefSpec('ActivityPenguinCardQuest.json', ActivityPenguinCardQuestDef, {
+    getTable: (gd) => gd.activityPenguinCardQuestDataTable,
+  }),
+  makeDefSpec('FollowSocialMediaControl.json', FollowSocialMediaControlDef, {
+    getTable: (gd) => gd.followSocialMediaControlDataTable,
+  }),
+  makeDefSpec('FollowSocialMediaLinkConfig.json', FollowSocialMediaLinkConfigDef, {
+    getTable: (gd) => gd.followSocialMediaLinkConfigDataTable,
   }),
   makeDefSpec('TrialControl.json', TrialControlDef, { getTable: (gd) => gd.trialControlDataTable }),
   makeDefSpec('TrialGroup.json', TrialGroupDef, { getTable: (gd) => gd.trialGroupDataTable }),

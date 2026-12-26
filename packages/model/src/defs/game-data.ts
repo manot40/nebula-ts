@@ -15,12 +15,17 @@ import type {
   ActivityDef,
   ActivityGoodsDef,
   ActivityLevelsLevelDef,
+  ActivityPenguinCardLevelDef,
+  ActivityPenguinCardQuestDef,
+  ActivityPenguinCardQuestGroupDef,
   ActivityShopControlDef,
   ActivityShopDef,
   ActivityStoryChapterDef,
   ActivityStoryDef,
   ActivityTaskDef,
   ActivityTaskGroupDef,
+  FollowSocialMediaControlDef,
+  FollowSocialMediaLinkConfigDef,
   GingerbreadControlDef,
   GingerbreadQuestDef,
   JointDrill2LevelDef,
@@ -30,6 +35,8 @@ import type {
   JointDrillRankDef,
   LoginRewardGroupControlDef,
   TowerDefenseLevelDef,
+  TowerDefenseQuestDef,
+  TowerDefenseQuestGroupDef,
   TrialControlDef,
   TrialGroupDef,
 } from './activity-core';
@@ -402,6 +409,13 @@ export class GameData {
   readonly activityDataTable = new DataTable<ActivityDef>();
   readonly loginRewardGroupControlDataTable = new DataTable<LoginRewardGroupControlDef>();
   readonly towerDefenseLevelDataTable = new DataTable<TowerDefenseLevelDef>();
+  readonly towerDefenseQuestGroupDataTable = new DataTable<TowerDefenseQuestGroupDef>();
+  readonly towerDefenseQuestDataTable = new DataTable<TowerDefenseQuestDef>();
+  readonly activityPenguinCardLevelDataTable = new DataTable<ActivityPenguinCardLevelDef>();
+  readonly activityPenguinCardQuestGroupDataTable = new DataTable<ActivityPenguinCardQuestGroupDef>();
+  readonly activityPenguinCardQuestDataTable = new DataTable<ActivityPenguinCardQuestDef>();
+  readonly followSocialMediaControlDataTable = new DataTable<FollowSocialMediaControlDef>();
+  readonly followSocialMediaLinkConfigDataTable = new DataTable<FollowSocialMediaLinkConfigDef>();
   readonly soldierGradeChallengeDataTable = new DataTable<SoldierGradeChallengeDef>();
   readonly soldierSeasonDataTable = new DataTable<SoldierSeasonDef>();
   readonly soldierNodePlanDataTable = new DataTable<SoldierNodePlanDef>();
