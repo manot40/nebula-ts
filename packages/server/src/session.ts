@@ -12,10 +12,19 @@ import {
 import { Platform } from '@nebula/proto/gen/Pb_pb';
 import { NilSchema, MailStateSchema } from '@nebula/proto/gen/Public_pb';
 import { generateEcdhKeyPair, generateKey } from '@nebula/shared';
+import type { AccountRecord, AccountStore } from '@nebula/model';
+import type { Player, PlayerModule } from '@nebula/game';
+import type { AppConfig } from '@nebula/shared';
 import type { SessionContext as GameSessionContext } from '@nebula/game';
 
 export interface SessionAccount {
   readonly uid: string;
+}
+
+export interface SessionLoginDeps {
+  readonly accountStore: AccountStore;
+  readonly playerModule: PlayerModule;
+  readonly config: AppConfig;
 }
 
 export interface SessionMailbox {
@@ -37,11 +46,12 @@ export interface SessionPlayer {
   setSession(session: GameSession | null): void;
   getSession(): GameSession | null;
   onLogin(): void | Promise<void>;
+  checkResetDailies?(): void;
 }
 
 export class GameSession implements GameSessionContext {
   token: string | null = null;
-  account: SessionAccount | null = null;
+  account: AccountRecord | SessionAccount | null = null;
   ipAddress = '';
   platform = -1;
 
@@ -73,6 +83,28 @@ export class GameSession implements GameSessionContext {
     this.playerValue = player;
     player.setSession(this);
     await player.onLogin();
+  }
+
+  async login(loginToken: string, deps: SessionLoginDeps): Promise<boolean> {
+    if (this.account !== null) {
+      return false;
+    }
+
+    const account = await deps.accountStore.getByLoginToken(loginToken);
+    if (account === null) {
+      return false;
+    }
+    this.account = account;
+
+    let player: Player | null = await deps.playerModule.loadPlayer(account);
+    if (player === null && deps.config.serverOptions.skipIntro) {
+      player = await deps.playerModule.createPlayer(account, 'Player', false);
+    }
+
+    if (player !== null) {
+      await this.setPlayer(player as unknown as SessionPlayer);
+    }
+    return true;
   }
 
   clearPlayer(): void {

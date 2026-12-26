@@ -10,6 +10,6 @@
     "./gen/*": "./src/gen/*.ts"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "^2.17.0"
+    "@bufbuild/protobuf": "catalog:"
   }
 }

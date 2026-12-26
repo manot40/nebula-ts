@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "catalog:",
     "@nebula/model": "workspace:*",
     "@nebula/proto": "workspace:*",
     "@nebula/shared": "workspace:*"

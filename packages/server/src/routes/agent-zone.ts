@@ -1,6 +1,14 @@
 import type { Server } from 'bun';
 import { decodeMsgId, getMsgIdName } from '@nebula/proto';
-import { decrypt, decryptBasic, decryptGCM, encrypt, encryptBasic, encryptGCM } from '@nebula/shared';
+import {
+  KeyedLock,
+  decrypt,
+  decryptBasic,
+  decryptGCM,
+  encrypt,
+  encryptBasic,
+  encryptGCM,
+} from '@nebula/shared';
 import type { HttpContext } from '../context';
 import { createHandlerRegistry } from '../handlers/registry';
 import { requiresPlayer, requiresSession } from '../handlers/types';
@@ -44,7 +52,18 @@ function getClientIp(request: Request, server: BunServer): string {
 export function createAgentZoneHandler(ctx: HttpContext): {
   handle(request: Request, server: BunServer): Promise<Response>;
 } {
-  const handlers = createHandlerRegistry({ gameContext: ctx.gameContext, log: ctx.log });
+  const handlers = createHandlerRegistry({
+    gameContext: ctx.gameContext,
+    log: ctx.log,
+    gameData: ctx.gameData,
+    config: ctx.config,
+    accountStore: ctx.accountStore,
+    playerModule: ctx.playerModule,
+    banModule: ctx.banModule,
+    tutorialModule: ctx.tutorialModule,
+    commandManager: ctx.commandManager,
+  });
+  const sessionLock = new KeyedLock<string>();
 
   return {
     async handle(request, server) {
@@ -99,53 +118,60 @@ export function createAgentZoneHandler(ctx: HttpContext): {
         session.updateIpAddress(getClientIp(request, server));
       }
 
-      const handler = handlers.get(msgId);
-      let result: Uint8Array | null = null;
+      const runDispatch = async (): Promise<Response> => {
+        const handler = handlers.get(msgId);
+        let result: Uint8Array | null = null;
 
-      try {
-        if (handler === undefined) {
-          log.warn(`Unhandled request: ${msgId}`);
-        } else {
-          let allowed = true;
-          if (session === null) {
-            if (requiresSession(handler)) {
+        try {
+          if (handler === undefined) {
+            log.warn(`Unhandled request: ${msgId}`);
+          } else {
+            let allowed = true;
+            if (session === null) {
+              if (requiresSession(handler)) {
+                allowed = false;
+              }
+            } else if (session.player === null && requiresPlayer(handler)) {
               allowed = false;
             }
-          } else if (session.player === null && requiresPlayer(handler)) {
-            allowed = false;
+
+            if (allowed) {
+              result = await handler.handle(session, data);
+            }
           }
-
-          if (allowed) {
-            result = await handler.handle(session, data);
-          }
-        }
-      } catch (error) {
-        log.error(`Handler error for ${getMsgIdName(msgId)} (${msgId})`, error);
-      }
-
-      if (result === null) {
-        return agentEmpty(500);
-      }
-
-      log.packet('SEND', decodeMsgId(result), result.subarray(2));
-
-      let encrypted: Uint8Array;
-      if (hasKey3) {
-        encrypted = encrypt(result, sessionKey, encryptMethod);
-      } else {
-        encrypted = encryptGCM(result, sessionKey);
-        encrypted = encryptBasic(encrypted, sessionKey);
-      }
-
-      if (session !== null) {
-        try {
-          await session.afterResponse();
         } catch (error) {
-          log.error('Session afterResponse failed', error);
+          log.error(`Handler error for ${getMsgIdName(msgId)} (${msgId})`, error);
         }
-      }
 
-      return agentResponse(encrypted, 200);
+        if (result === null) {
+          return agentEmpty(500);
+        }
+
+        log.packet('SEND', decodeMsgId(result), result.subarray(2));
+
+        let encrypted: Uint8Array;
+        if (hasKey3) {
+          encrypted = encrypt(result, sessionKey, encryptMethod);
+        } else {
+          encrypted = encryptGCM(result, sessionKey);
+          encrypted = encryptBasic(encrypted, sessionKey);
+        }
+
+        if (session !== null) {
+          try {
+            await session.afterResponse();
+          } catch (error) {
+            log.error('Session afterResponse failed', error);
+          }
+        }
+
+        return agentResponse(encrypted, 200);
+      };
+
+      if (session !== null && session.token !== null) {
+        return sessionLock.withLock(session.token, runDispatch);
+      }
+      return runDispatch();
     },
   };
 }

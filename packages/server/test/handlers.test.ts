@@ -23,16 +23,16 @@ describe('handler registry', () => {
     expect(requiresSession(ike)).toBe(false);
     expect(requiresPlayer(ike)).toBe(false);
 
-    const dummy = handlers.get(NetMsgId.player_ping_req)!;
+    const dummy = handlers.get(NetMsgId.mail_list_req)!;
     expect(dummy).toBeDefined();
     expect(requiresSession(dummy)).toBe(true);
     expect(requiresPlayer(dummy)).toBe(true);
-    expect(dummy.handle(null, new Uint8Array(0))).toEqual(encodeMsg(NetMsgId.player_ping_failed_ack));
+    expect(dummy.handle(null, new Uint8Array(0))).toEqual(encodeMsg(NetMsgId.mail_list_failed_ack));
 
-    const ping = handlers.get(NetMsgId.player_ping_req)!;
-    const result = await ping.handle(null, new Uint8Array(0));
+    const mail = handlers.get(NetMsgId.mail_list_req)!;
+    const result = await mail.handle(null, new Uint8Array(0));
     const decoded = decodeMsg(result!);
-    expect(decoded.msgId).toBe(NetMsgId.player_ping_failed_ack);
+    expect(decoded.msgId).toBe(NetMsgId.mail_list_failed_ack);
     expect(decoded.payload.length).toBe(0);
   });
 

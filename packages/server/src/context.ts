@@ -1,6 +1,6 @@
 import type { AppConfig, Logger, RegionCryptoKeys } from '@nebula/shared';
-import type { AccountStore, DatabaseClient } from '@nebula/model';
-import type { GameContext } from '@nebula/game';
+import type { AccountStore, DatabaseClient, GameData, GameStore } from '@nebula/model';
+import type { BanModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
 import type { PatchListService } from './patchlist';
 import type { GameSession } from './session';
 
@@ -23,7 +23,7 @@ export interface CommandResult {
 }
 
 export interface CommandManager {
-  invoke(sender: null, command: string): CommandResult | Promise<CommandResult>;
+  invoke(sender: unknown, command: string): CommandResult | Promise<CommandResult>;
 }
 
 export interface HttpContext {
@@ -36,4 +36,9 @@ export interface HttpContext {
   readonly patchList: PatchListService;
   readonly log: Logger;
   readonly crypto: RegionCryptoKeys;
+  readonly gameData?: GameData;
+  readonly gameStore?: GameStore;
+  readonly playerModule?: PlayerModule;
+  readonly banModule?: BanModule;
+  readonly tutorialModule?: TutorialModule;
 }

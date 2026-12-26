@@ -1,5 +1,33 @@
 import { ItemParamMap } from './collections';
 
+const INT32_MAX_VAL = 2_147_483_647;
+const INT32_MIN_VAL = -2_147_483_648;
+const MALL_COUNTER_DOT_ESCAPE = '__dot__';
+
+/** Clamped integer addition matching Java Utils.safeAdd. */
+export function safeAdd(a: number, b: number, max = INT32_MAX_VAL, min = 0): number {
+  const sum = a + b;
+  if (sum > max) return max;
+  if (sum < min) return min;
+  return Math.trunc(sum);
+}
+
+/** Clamped integer subtraction matching Java Utils.safeSubtract. */
+export function safeSubtract(a: number, b: number, max = INT32_MAX_VAL, min = INT32_MIN_VAL): number {
+  const diff = a - b;
+  if (diff > max) return max;
+  if (diff < min) return min;
+  return Math.trunc(diff);
+}
+
+export function escapeKey(key: string): string {
+  return key.includes('.') ? key.replaceAll('.', MALL_COUNTER_DOT_ESCAPE) : key;
+}
+
+export function unescapeKey(key: string): string {
+  return key.includes(MALL_COUNTER_DOT_ESCAPE) ? key.replaceAll(MALL_COUNTER_DOT_ESCAPE, '.') : key;
+}
+
 /** Random integer in [min, max] inclusive, matching Java Utils.randomRange. */
 export function randomRange(min: number, max: number): number {
   return min + Math.floor(Math.random() * (max - min + 1));
@@ -176,5 +204,30 @@ export class ItemRewardList extends Array<ItemRewardParam> {
       map.add(param.id, param.getRandomCount());
     }
     return map;
+  }
+}
+
+/** Per-key async mutex to prevent concurrent interleaving across await boundaries. */
+export class KeyedLock<K> {
+  private readonly tails = new Map<K, Promise<void>>();
+
+  async withLock<T>(key: K, fn: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => current);
+    this.tails.set(key, tail);
+
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.tails.get(key) === tail) {
+        this.tails.delete(key);
+      }
+    }
   }
 }

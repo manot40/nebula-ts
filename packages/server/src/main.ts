@@ -1,6 +1,13 @@
+import path from 'node:path';
 import { getMsgIdName } from '@nebula/proto';
-import { createAccountStore, createDatabaseClient, type DatabaseClient } from '@nebula/model';
-import { GameContext } from '@nebula/game';
+import {
+  createAccountStore,
+  createDatabaseClient,
+  createGameStore,
+  loadGameData,
+  type DatabaseClient,
+} from '@nebula/model';
+import { BanModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
 import {
   ConsoleLogSink,
   FileLogSink,
@@ -84,17 +91,47 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   const patchList = new PatchListManager(config.patchListPath, dataVersion, log);
   await patchList.reload();
 
-  const gameContext = new GameContext<GameSession>();
+  const gameStore = createGameStore(db.gameDb);
+  const { gameData, counts } = await loadGameData({
+    resourceDir: config.resourceDir,
+    defsDir: path.resolve(import.meta.dir, '../../../defs'),
+  });
+  log.info(`Loaded ${counts.length} game data tables`);
+
+  const gameContext = new GameContext<GameSession>({
+    dailyResetHour: config.serverOptions.dailyResetHour,
+    sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
+  });
+  const accountStore = createAccountStore(db.accountDb);
+  const playerModule = new PlayerModule({
+    gameStore,
+    gameData,
+    config,
+  });
+  const banModule = new BanModule({
+    gameStore,
+    getPlayer: (uid) => playerModule.getPlayer(uid),
+    getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
+    log,
+  });
+  const tutorialModule = new TutorialModule({ gameData });
+  gameContext.start();
+
   const ctx: HttpContext = {
     serverType,
     config,
     db,
-    accountStore: createAccountStore(db.accountDb),
+    accountStore,
     gameContext,
     commandManager: createStubCommandManager(),
     patchList,
     log,
     crypto,
+    gameData,
+    gameStore,
+    playerModule,
+    banModule,
+    tutorialModule,
   };
 
   const server = createHttpServer(ctx);
@@ -113,6 +150,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     }
     shuttingDown = true;
     log.info(`Shutting down (${signal})`);
+    gameContext.stop();
     try {
       await server.stop();
     } catch (error) {

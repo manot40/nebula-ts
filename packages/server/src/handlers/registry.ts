@@ -1,15 +1,31 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
-import type { Logger } from '@nebula/shared';
-import { createIkeHandler } from './ike';
-import type { NetHandler } from './types';
+import type { AccountStore, GameData } from '@nebula/model';
+import type { AppConfig, Logger } from '@nebula/shared';
+import type { BanModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
+import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
-import type { GameContext } from '@nebula/game';
+import { registerCharacterHandlers } from './character';
+import { registerDatingPhoneHandlers } from './dating-phone';
+import { registerDiscHandlers } from './disc';
+import { createIkeHandler } from './ike';
+import { registerInventoryHandlers } from './inventory';
+import { registerPlayerAuthHandlers } from './player-auth';
+import { registerPlayerProfileHandlers } from './player-profile';
+import { registerTutorialHandlers } from './tutorial';
+import type { NetHandler } from './types';
 
 export type HandlerRegistry = Map<number, NetHandler>;
 
 export interface HandlerRegistryDependencies {
   readonly gameContext: GameContext<GameSession>;
   readonly log: Logger;
+  readonly gameData?: GameData | undefined;
+  readonly config?: AppConfig | undefined;
+  readonly accountStore?: AccountStore | undefined;
+  readonly playerModule?: PlayerModule | undefined;
+  readonly banModule?: BanModule | undefined;
+  readonly tutorialModule?: TutorialModule | undefined;
+  readonly commandManager?: CommandManager | undefined;
 }
 
 function createDummyHandler(failedAckId: number): NetHandler {
@@ -24,6 +40,28 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   const handlers: HandlerRegistry = new Map();
 
   handlers.set(NetMsgId.ike_req, createIkeHandler({ gameContext: deps.gameContext }));
+  registerPlayerAuthHandlers(handlers, {
+    gameContext: deps.gameContext,
+    ...(deps.accountStore ? { accountStore: deps.accountStore } : {}),
+    ...(deps.playerModule ? { playerModule: deps.playerModule } : {}),
+    ...(deps.banModule ? { banModule: deps.banModule } : {}),
+    ...(deps.config ? { config: deps.config } : {}),
+  });
+  registerPlayerProfileHandlers(handlers, {
+    ...(deps.commandManager ? { commandManager: deps.commandManager } : {}),
+  });
+  registerInventoryHandlers(handlers);
+  registerCharacterHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+  });
+  registerDiscHandlers(handlers);
+  registerDatingPhoneHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+  });
+  registerTutorialHandlers(handlers, {
+    ...(deps.tutorialModule ? { tutorialModule: deps.tutorialModule } : {}),
+  });
+
   deps.log.info(`Registered ${handlers.size} handlers`);
 
   let dummyCount = 0;
