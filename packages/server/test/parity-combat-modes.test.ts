@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { StarTowerBuild } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
-import { UseBuildSchema } from '@nebula/proto/gen/Public_pb';
+import { I32Schema, UseBuildSchema } from '@nebula/proto/gen/Public_pb';
 import { TowerBookFateCardDetailRespSchema } from '@nebula/proto/gen/TowerBookFateCardDetail_pb';
 import { TowerBookFateCardRewardReqSchema } from '@nebula/proto/gen/TowerBookFateCardRewardReceive_pb';
+import { TraceHuntApplyReqSchema } from '@nebula/proto/gen/TraceHuntApply_pb';
 import {
   TraceHuntNpcSettleReqSchema,
   TraceHuntNpcSettleRespSchema,
 } from '@nebula/proto/gen/TraceHuntNpcSettle_pb';
+import { TraceHuntSettleReqSchema } from '@nebula/proto/gen/TraceHuntSettle_pb';
 import { TraceHuntSweepReqSchema, TraceHuntSweepRespSchema } from '@nebula/proto/gen/TraceHuntSweep_pb';
 import {
   VampireSurvivorApplyReqSchema,
@@ -22,7 +24,12 @@ import {
 } from '@nebula/proto/gen/VampireSurvivorRewardSelect_pb';
 import { VampireSurvivorSettleReqSchema } from '@nebula/proto/gen/VampireSurvivorSettle_pb';
 import { WeekBossSweepReqSchema, WeekBossSweepRespSchema } from '@nebula/proto/gen/WeekBossSweep_pb';
-import { TRACE_HUNT_TOKEN_ID, WEEKLY_ENTRY_ITEM_ID } from '@nebula/shared';
+import {
+  TRACE_HUNT_PERMIT_ITEM_ID,
+  TRACE_HUNT_REQUEST_ITEM_ID,
+  TRACE_HUNT_TOKEN_ID,
+  WEEKLY_ENTRY_ITEM_ID,
+} from '@nebula/shared';
 import { PacketTestHarness, create } from './harness';
 
 describe('CombatModesParityTest', () => {
@@ -309,6 +316,52 @@ describe('CombatModesParityTest', () => {
     const parsed = sweepResp.parse(WeekBossSweepRespSchema);
     expect(parsed.Rewards.length).toBe(2);
     expect(player.inventory.getResourceCount(WEEKLY_ENTRY_ITEM_ID)).toBe(1);
+  });
+
+  test('traceHunt self-hunt wires inventory hooks for trace, apply, and settle', async () => {
+    const client = await PacketTestHarness.createClient();
+    const player = client.player;
+    const mgr = player.traceHuntManager;
+
+    const initialRequests = 20;
+    const initialPermits = 4;
+    player.inventory.addItem(TRACE_HUNT_REQUEST_ITEM_ID, initialRequests);
+    player.inventory.addItem(TRACE_HUNT_PERMIT_ITEM_ID, initialPermits);
+
+    expect(mgr.traceRequests).toBe(initialRequests);
+    expect(mgr.huntPermits).toBe(initialPermits);
+    expect(player.inventory.hasItem(TRACE_HUNT_REQUEST_ITEM_ID, initialRequests)).toBe(true);
+    expect(player.inventory.hasItem(TRACE_HUNT_PERMIT_ITEM_ID, initialPermits)).toBe(true);
+
+    while (!mgr.isHunting()) {
+      const traceResp = await client.send(
+        NetMsgId.trace_hunt_trace_req,
+        I32Schema,
+        create(I32Schema, { Value: 1 })
+      );
+      expect(traceResp.msgId).toBe(NetMsgId.trace_hunt_trace_succeed_ack);
+    }
+    expect(mgr.traceRequests).toBeLessThan(initialRequests);
+
+    const applyResp = await client.send(
+      NetMsgId.trace_hunt_apply_req,
+      TraceHuntApplyReqSchema,
+      create(TraceHuntApplyReqSchema, {
+        OwnerUID: BigInt(player.uid),
+        BossID: mgr.bossId,
+        Build: create(UseBuildSchema, { BuildId: 1n, Type: 1 }),
+      })
+    );
+    expect(applyResp.msgId).toBe(NetMsgId.trace_hunt_apply_succeed_ack);
+
+    const costQty = mgr.getHuntCost()?.ExtraCost1Qty ?? 0;
+    const settleResp = await client.send(
+      NetMsgId.trace_hunt_settle_req,
+      TraceHuntSettleReqSchema,
+      create(TraceHuntSettleReqSchema, { Score: 1000, Star: 3 })
+    );
+    expect(settleResp.msgId).toBe(NetMsgId.trace_hunt_settle_succeed_ack);
+    expect(mgr.huntPermits).toBe(initialPermits - costQty);
   });
 
   test('traceHuntNpcSettle deducts permit, grants rewards, and persists', async () => {

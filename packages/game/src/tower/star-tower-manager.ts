@@ -156,7 +156,7 @@ export class StarTowerManager {
 
   isNewPotential(potentialId: number): boolean {
     const ch = this.host.getCharacterFromPotential(potentialId);
-    if (!ch) return false;
+    if (!ch) return true;
     return ch.getSeenPotentialLevel(potentialId) === 0;
   }
 
@@ -305,7 +305,7 @@ export class StarTowerManager {
         const pot = this.host.gameData.potentialDataTable.get(id);
         if (!pot || pot.isSpecial() || !b.hasChar(pot.CharId)) return false;
         const next = current + delta;
-        const maxLevel = Math.max(pot.MaxLevel, current);
+        const maxLevel = Math.max(pot.getMaxLevel(), current);
         return next >= 0 && next <= maxLevel;
       },
       false
@@ -390,7 +390,7 @@ export class StarTowerManager {
       for (const p of cp.Potentials) {
         const data = this.host.gameData.potentialDataTable.get(p.Id);
         if (!data || data.CharId !== cp.CharId) continue;
-        const lv = Math.min(p.Level, data.MaxLevel);
+        const lv = Math.min(p.Level, data.getMaxLevel());
         if (lv > 0) build.potentials.add(p.Id, lv);
       }
     }
@@ -537,7 +537,11 @@ export class StarTowerManager {
       else return null;
     }
 
-    this.game = new StarTowerGame(this, data, formation, req);
+    try {
+      this.game = new StarTowerGame(this, data, formation, req);
+    } catch {
+      return null;
+    }
     if (expressItemId > 0) this.host.removeItem(expressItemId, 1, change);
 
     this.host.trigger(QuestCondition.TowerEnterFloor, 1, 0, 0);

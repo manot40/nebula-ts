@@ -1,4 +1,4 @@
-import { create } from '@bufbuild/protobuf';
+import { create, isFieldSet } from '@bufbuild/protobuf';
 import type { GameData, GameDoc } from '@nebula/model';
 import { TowerVitaOptionSchema, UI32SSchema, type TowerVitaOption } from '@nebula/proto/gen/Public_pb';
 import { num, numArray } from '../doc';
@@ -20,8 +20,10 @@ export class StarTowerVitaOption {
 
     const option = new StarTowerVitaOption(proto.Id, data.OptionType);
     if (data.isSwitch()) {
+      if (!isFieldSet(proto, TowerVitaOptionSchema.field.Boolean)) return null;
       option.booleanValue = proto.Boolean;
     } else if (data.isInteger()) {
+      if (!isFieldSet(proto, TowerVitaOptionSchema.field.Integer)) return null;
       option.integerValue = proto.Integer;
     } else if (data.isList()) {
       if (!proto.List) return null;

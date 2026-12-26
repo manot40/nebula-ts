@@ -621,7 +621,7 @@ export class StarTowerGame {
     return create(StarTowerInfoSchema, {
       Meta: create(StarTowerMetaSchema, {
         Id: this.id,
-        CharHp: this.charHp >= 0 ? this.charHp : 0,
+        CharHp: this.charHp >>> 0,
         TeamLevel: this.teamLevel,
         NPCInteractions: this.npcInteractions,
         TotalTime: this.battleTime,

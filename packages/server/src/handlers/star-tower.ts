@@ -1,5 +1,10 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import type { StarTowerBuild, StarTowerGame, StarTowerPotentialPreset } from '@nebula/game';
+import {
+  PlayerChangeInfo,
+  type StarTowerBuild,
+  type StarTowerGame,
+  type StarTowerPotentialPreset,
+} from '@nebula/game';
 import type { GameData, StarTowerBookFateCardQuestDef } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
 import { PotentialPreselectionDeleteReqSchema } from '@nebula/proto/gen/PotentialPreselectionDelete_pb';
@@ -317,7 +322,7 @@ export function registerStarTowerHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = fromBinary(StarTowerBuildDeleteReqSchema, message);
-      let change = player.starTowerManager.deleteBuild(0n);
+      let change = new PlayerChangeInfo();
       for (const id of req.BuildIds) {
         change = player.starTowerManager.deleteBuild(id, change);
       }

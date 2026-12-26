@@ -30,6 +30,7 @@ import {
   type GameStore,
 } from '@nebula/model';
 import { StarTowerApplyReqSchema } from '@nebula/proto/gen/StarTowerApply_pb';
+import { StarTowerBuildGeneratorReqSchema } from '@nebula/proto/gen/StarTowerBuildGenerator_pb';
 import { StarTowerInteractReqSchema } from '@nebula/proto/gen/StarTowerInteract_pb';
 import {
   StarTowerBookCharPotentialSchema,
@@ -37,10 +38,19 @@ import {
 } from '@nebula/proto/gen/PublicStarTower_pb';
 import {
   FormationInfoSchema,
+  ItemTplSchema,
+  ItemTplsSchema,
   TowerVitaOptionSchema,
   TowerVitaProjectSchema,
 } from '@nebula/proto/gen/Public_pb';
-import { loadConfig, TOWER_COIN_ITEM_ID, VITA_ENERGY_ITEM_ID } from '@nebula/shared';
+import {
+  BUILD_MODIFIER_MIN_SCORE,
+  BUILD_POTENTIAL_MODIFIER_ITEM_ID,
+  loadConfig,
+  TOWER_COIN_ITEM_ID,
+  TOWER_EXPRESS_PASS_ID,
+  VITA_ENERGY_ITEM_ID,
+} from '@nebula/shared';
 import {
   CaseType,
   Player,
@@ -49,6 +59,7 @@ import {
   StarTowerHawkerCase,
   StarTowerNpcEventCase,
   StarTowerPotentialCase,
+  StarTowerVitaOption,
   type PlayerAccount,
 } from '../src/index';
 
@@ -531,5 +542,113 @@ describe('StarTowerManager & StarTowerGame', () => {
     await player.flushWrites();
     const buildsInStore = await store.findMany('builds', { playerUid: 1001 });
     expect(buildsInStore.length).toBe(1);
+  });
+
+  test('regular potentials allow level 6 in generateBuild, modifyBuildPotentials, and presets', async () => {
+    const store = new InMemoryGameStore();
+    const gd = buildGameData();
+    const modItem = new ItemDef();
+    modItem.Id = BUILD_POTENTIAL_MODIFIER_ITEM_ID;
+    modItem.Type = ItemType.Item;
+    modItem.onLoad();
+    gd.itemDataTable.add(modItem);
+
+    const player = createPlayer(store, gd);
+    await player.starTowerManager.loadFromDatabase();
+    player.inventory.addItem(TOWER_EXPRESS_PASS_ID, 2);
+    player.inventory.addItem(BUILD_POTENTIAL_MODIFIER_ITEM_ID, 1);
+
+    const genChange = player.starTowerManager.generateBuild(
+      create(StarTowerBuildGeneratorReqSchema, {
+        Name: 'Lv6',
+        DiscIds: [201, 202, 203],
+        CharPotentials: [
+          create(StarTowerBookCharPotentialSchema, {
+            CharId: 101,
+            Potentials: [
+              create(StarTowerBookPotentialSchema, { Id: 5001, Level: 5 }),
+              create(StarTowerBookPotentialSchema, { Id: 5002, Level: 2 }),
+            ],
+          }),
+          create(StarTowerBookCharPotentialSchema, { CharId: 102 }),
+          create(StarTowerBookCharPotentialSchema, { CharId: 103 }),
+        ],
+      })
+    );
+    expect(genChange).not.toBeNull();
+    const build = [...player.starTowerManager.getBuilds().values()][0]!;
+    expect(build.potentials.get(5001)).toBe(5);
+
+    build.score = BUILD_MODIFIER_MIN_SCORE;
+    const modChange = player.starTowerManager.modifyBuildPotentials(
+      build.uid,
+      create(ItemTplsSchema, {
+        Items: [create(ItemTplSchema, { Tid: 5001, Qty: 1 }), create(ItemTplSchema, { Tid: 5002, Qty: -1 })],
+      })
+    );
+    expect(modChange).not.toBeNull();
+    expect(build.potentials.get(5001)).toBe(6);
+
+    const preset = player.starTowerManager.importPreset('Lv6 Preset', false, [
+      create(StarTowerBookCharPotentialSchema, {
+        CharId: 101,
+        Potentials: [create(StarTowerBookPotentialSchema, { Id: 5001, Level: 6 })],
+      }),
+    ]);
+    expect(preset?.charPotentials.get(101)?.get(5001)).toBe(6);
+  });
+
+  test('CharHp preserves -1 sentinel before sync, VitaOption checks proto2 presence, isNewPotential handles unowned', async () => {
+    const store = new InMemoryGameStore();
+    const gd = buildGameData();
+    const intOpt = new TowerVitaOptionDef();
+    intOpt.Id = 2;
+    intOpt.OptionType = 2;
+    gd.towerVitaOptionDataTable.add(intOpt);
+
+    const unownedPot = new PotentialDef();
+    unownedPot.Id = 9999;
+    unownedPot.CharId = 999;
+    unownedPot.BranchType = 3;
+    unownedPot.MaxLevel = 3;
+    gd.potentialDataTable.add(unownedPot);
+
+    const player = createPlayer(store, gd);
+    await player.starTowerManager.loadFromDatabase();
+
+    // Unowned character potential counts as new (matches Java PlayerProgress.isNewPotential)
+    expect(player.starTowerManager.isNewPotential(9999)).toBe(true);
+
+    // VitaOption requires explicit proto2 scalar presence
+    expect(StarTowerVitaOption.fromProto(create(TowerVitaOptionSchema, { Id: 1 }), gd)).toBeNull();
+    expect(
+      StarTowerVitaOption.fromProto(create(TowerVitaOptionSchema, { Id: 1, Boolean: false }), gd)
+        ?.booleanValue
+    ).toBe(false);
+    expect(StarTowerVitaOption.fromProto(create(TowerVitaOptionSchema, { Id: 2 }), gd)).toBeNull();
+    expect(
+      StarTowerVitaOption.fromProto(create(TowerVitaOptionSchema, { Id: 2, Integer: 0 }), gd)?.integerValue
+    ).toBe(0);
+
+    // Uninitialized CharHp serializes as -1 (0xffffffff) until synced
+    expect(
+      player.starTowerManager.apply(create(StarTowerApplyReqSchema, { Id: 101, FormationId: 1 }))
+    ).not.toBeNull();
+    const game = player.starTowerManager.game!;
+    expect(game.toProto().Meta?.CharHp).toBe(0xffffffff);
+    game.charHp = 1234;
+    expect(game.toProto().Meta?.CharHp).toBe(1234);
+
+    // Missing stage data returns null instead of throwing
+    const badTower = new StarTowerDef();
+    badTower.Id = 999;
+    badTower.GroupId = 1;
+    badTower.Difficulty = 1;
+    badTower.FloorNum = [1];
+    badTower.onLoad();
+    gd.starTowerDataTable.add(badTower);
+    expect(
+      player.starTowerManager.apply(create(StarTowerApplyReqSchema, { Id: 999, FormationId: 1 }))
+    ).toBeNull();
   });
 });

@@ -678,6 +678,14 @@ export class Player {
       addDormFurniture: (id: number, amount: number) => {
         this.dormManager.addFurniture(id, amount);
       },
+      addTraceRequests: (amount: number, daily: number, _change: PlayerChangeInfo, shouldSave: boolean) => {
+        this.traceHuntManager.addTraceRequests(amount, daily, shouldSave);
+      },
+      addHuntPermits: (amount: number, daily: number, _change: PlayerChangeInfo, shouldSave: boolean) => {
+        this.traceHuntManager.addHuntPermits(amount, daily, shouldSave);
+      },
+      getTraceRequests: () => this.traceHuntManager.traceRequests,
+      getHuntPermits: () => this.traceHuntManager.huntPermits,
       canPurchaseMallShop: (data: MallShopDef, count: number) =>
         data.canPurchase(this.inventory.mallBuyCount.get(data.IdString), count, getCurrentServerTime()),
       getResidentGoodsStock: (data: ResidentGoodsDef) =>

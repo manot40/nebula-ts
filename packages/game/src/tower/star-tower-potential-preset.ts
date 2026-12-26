@@ -82,7 +82,7 @@ export class StarTowerPotentialPreset {
       for (const p of cp.Potentials) {
         const data = this.gameData.potentialDataTable.get(p.Id);
         if (!data) continue;
-        const clamped = Math.min(Math.max(p.Level, 0), data.MaxLevel);
+        const clamped = Math.min(Math.max(p.Level, 0), data.getMaxLevel());
         map.set(p.Id, clamped);
       }
       this.charPotentials.set(cp.CharId, map);
