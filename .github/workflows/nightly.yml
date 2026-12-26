@@ -1,0 +1,79 @@
+name: Nightly Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, Format & AOT Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun 1.5
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5"
+
+      - name: Install dependencies
+        run: bun ci
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Format check
+        run: bun run fmt:check
+
+      - name: AOT type check
+        run: bun run check
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win32-amd64
+            os: windows-latest
+            binary: dist/nebula-win32-amd64.exe
+          - target: linux-amd64
+            os: ubuntu-latest
+            binary: dist/nebula-linux-amd64
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+            binary: dist/nebula-linux-arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun 1.5
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5"
+
+      - name: Install dependencies
+        run: bun ci
+
+      - name: Compile AOT binary
+        run: bun compile --trim --outfile=${{ matrix.binary }} packages/server/src/main.ts
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nebula-nightly-${{ matrix.target }}
+          path: ${{ matrix.binary }}
+          retention-days: 14

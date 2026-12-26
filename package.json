@@ -15,13 +15,13 @@
   "scripts": {
     "proto": "bun run scripts/gen-proto.ts",
     "dev": "bun --watch packages/server/src/main.ts",
-    "start": "bun packages/server/src/main.ts",
-    "check": "bun check --no-script",
+    "build": "bun build --minify --sourcemap=linked --target=bun --outdir=dist packages/server/src/main.ts",
+    "build:aot": "bun compile --trim --outfile=dist/nebula packages/server/src/main.ts",
+    "start": "bun dist/main.js",
+    "check": "bun run scripts/check-aot.ts",
     "lint": "bun lint --no-script --max-warnings 0",
     "fmt": "bun fmt --no-script packages scripts package.json tsconfig.json tsconfig.base.json bunfig.toml",
-    "fmt:check": "bun fmt --check --no-script packages scripts package.json tsconfig.json tsconfig.base.json bunfig.toml",
-    "test": "bun test",
-    "check:aot": "bun run scripts/check-aot.ts"
+    "fmt:check": "bun fmt --check --no-script packages scripts package.json tsconfig.json tsconfig.base.json bunfig.toml"
   },
   "devDependencies": {
     "@bufbuild/protoc-gen-es": "^2.17.0",
