@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { getMsgIdName } from '@nebula/proto';
 import {
   createAccountStore,
@@ -78,25 +77,26 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   const serverType = parseServerType(args);
 
   const crypto = regionKeys(config.region);
+  const dbLog = log.child('Database');
+  const httpLog = log.child('Server');
   const db: DatabaseClient = createDatabaseClient(config);
   try {
-    await db.connect(log);
+    await db.connect(dbLog);
   } catch (error) {
-    log.error('Unable to start the database(s).', error);
+    dbLog.error('Unable to start the database(s).', error);
     await log.flush();
     await log.close();
     throw error;
   }
 
-  const patchList = new PatchListManager(config.patchListPath, dataVersion, log);
+  const patchList = new PatchListManager(config.patchListPath, dataVersion, log.child('PatchList'));
   await patchList.reload();
 
   const gameStore = createGameStore(db.gameDb);
   const { gameData, counts } = await loadGameData({
     resourceDir: config.resourceDir,
-    defsDir: path.resolve(import.meta.dir, '../../../defs'),
   });
-  log.info(`Loaded ${counts.length} game data tables`);
+  log.child('GameData').info(`Loaded ${counts.length} game data tables`);
 
   const gameContext = new GameContext<GameSession>({
     dailyResetHour: config.serverOptions.dailyResetHour,
@@ -113,7 +113,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     gameStore,
     getPlayer: (uid) => playerModule.getPlayer(uid),
     getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
-    log,
+    log: log.child('BanModule'),
   });
   const tutorialModule = new TutorialModule({ gameData });
   const payModule = new PayModule({ httpBindPort: config.httpServer.bindPort });
@@ -139,12 +139,10 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   };
 
   const server = createHttpServer(ctx);
-  log.info(`Http Server started on ${server.port}`);
+  httpLog.info(`Http Server started on ${server.port}`);
 
   if (serverTypeRunsGame(serverType)) {
     log.info('Nebula PS is free server software.');
-    log.info('Github: https://github.com/Melledy/Nebula');
-    log.info('Discord: https://discord.gg/cskCWBqdJk');
   }
 
   let shuttingDown = false;
@@ -158,12 +156,12 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     try {
       await server.stop();
     } catch (error) {
-      log.error('Failed to stop HTTP server', error);
+      httpLog.error('Failed to stop HTTP server', error);
     }
     try {
       await db.close();
     } catch (error) {
-      log.error('Failed to close database', error);
+      dbLog.error('Failed to close database', error);
     }
     await log.flush();
     await log.close();

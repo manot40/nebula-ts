@@ -109,7 +109,8 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
     ...(deps.tutorialModule ? { tutorialModule: deps.tutorialModule } : {}),
   });
 
-  deps.log.info(`Registered ${handlers.size} handlers`);
+  const log = deps.log.child('Handlers');
+  log.info(`Registered ${handlers.size} handlers`);
 
   let dummyCount = 0;
   const enumRecord = NetMsgId as unknown as Record<string, unknown>;
@@ -134,6 +135,6 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
     dummyCount++;
   }
 
-  deps.log.info(`Registered ${dummyCount} dummy handlers`);
+  log.info(`Registered ${dummyCount} dummy handlers`);
   return handlers;
 }

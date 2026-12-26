@@ -32,12 +32,13 @@ function timed<Args extends unknown[]>(
   if (!ctx.config.logOptions.httpDebug) {
     return handler;
   }
+  const log = ctx.log.child('Server');
   return async (...args) => {
     const start = performance.now();
     const response = await handler(...args);
     const request = args[0] instanceof Request ? args[0] : undefined;
     const elapsed = (performance.now() - start).toFixed(2);
-    ctx.log.info(`${request?.method ?? '?'} ${name} -> ${response.status} (${elapsed}ms)`);
+    log.info(`${request?.method ?? '?'} ${name} -> ${response.status} (${elapsed}ms)`);
     return response;
   };
 }
@@ -200,7 +201,7 @@ export function createHttpServer(ctx: HttpContext) {
       return serveStatic(request, ctx);
     },
     error(error) {
-      ctx.log.error('Unhandled HTTP error', error);
+      ctx.log.child('Server').error('Unhandled HTTP error', error);
       return new Response('{}', { status: 500 });
     },
   });

@@ -65,11 +65,11 @@ export function createAgentZoneHandler(ctx: HttpContext): {
     payModule: ctx.payModule,
     commandManager: ctx.commandManager,
   });
+  const log = ctx.log.child('AgentZone');
   const sessionLock = new KeyedLock<string>();
 
   return {
     async handle(request, server) {
-      const log = ctx.log;
       let session: GameSession | null = null;
       let sessionKey = ctx.crypto.garbleKey;
       let hasKey3 = false;

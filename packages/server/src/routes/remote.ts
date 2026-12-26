@@ -21,10 +21,11 @@ export async function handleRemoteCommand(request: Request, ctx: HttpContext): P
     return new Response('{"Code":400,"Msg":"Invalid request"}', { status: 400 });
   }
 
+  const log = ctx.log.child('Remote');
   const adminKey = ctx.config.remoteCommand.serverAdminKey;
   if (tokensEqual(token, adminKey)) {
     const commandResult = await ctx.commandManager.invoke(null, command);
-    ctx.log.warn(`\u001b[38;2;252;186;3mRemote Server (Using Admin Key) sent command: /${command}\u001b[0m`);
+    log.warn(`\u001b[38;2;252;186;3mRemote Server (Using Admin Key) sent command: /${command}\u001b[0m`);
     return new Response(JSON.stringify({ Code: 200, Data: {}, Msg: commandResult.message }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -38,7 +39,7 @@ export async function handleRemoteCommand(request: Request, ctx: HttpContext): P
   if (player !== null) {
     const uid = decodeInt32(player._id);
     const finalCommand = `${command} @${uid}`;
-    ctx.log.info(`Remote Player Request [${uid}]: ${finalCommand}`);
+    log.info(`Remote Player Request [${uid}]: ${finalCommand}`);
     const commandResult = await ctx.commandManager.invoke(null, finalCommand);
     return new Response(JSON.stringify({ Code: 200, Data: {}, Msg: commandResult.message }), {
       status: 200,

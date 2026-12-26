@@ -41,7 +41,7 @@ describe('FileLogSink', () => {
 
     const written = await readFile(latestPath, 'utf8');
     expect(written).toBe(`${stripAnsi(formatLogEntry(entry, { color: false }))}\n`);
-    expect(written).toBe('[03:04:05.006] [WARN ] [Test] persisted green text\n');
+    expect(written).toBe('[03:04:05.006] [WARN] [Test] persisted green text\n');
     expect(written).not.toContain('\u001b[');
   });
 });

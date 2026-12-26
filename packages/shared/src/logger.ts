@@ -26,8 +26,8 @@ export interface LogSink {
 
 const LEVEL_LABEL: Readonly<Record<LogLevel, string>> = {
   debug: 'DEBUG',
-  info: 'INFO ',
-  warn: 'WARN ',
+  info: 'INFO',
+  warn: 'WARN',
   error: 'ERROR',
 };
 

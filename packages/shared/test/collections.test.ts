@@ -177,9 +177,9 @@ describe('logger', () => {
       scope: 'AgentZone',
       message: 'hello',
     };
-    expect(formatLogEntry(entry, { color: false })).toBe('[03:04:05.006] [INFO ] [AgentZone] hello');
+    expect(formatLogEntry(entry, { color: false })).toBe('[03:04:05.006] [INFO] [AgentZone] hello');
     const colored = formatLogEntry(entry, { color: true });
-    expect(colored).toContain('\u001b[32mINFO \u001b[0m');
+    expect(colored).toContain('\u001b[32mINFO\u001b[0m');
   });
 
   test('respects level, formats args, packets and lifecycle', async () => {
