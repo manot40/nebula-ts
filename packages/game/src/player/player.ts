@@ -92,6 +92,7 @@ import { QuestManager } from '../quest/quest-manager';
 import { ScoreBossManager } from '../scoreboss/score-boss-manager';
 import { StoryManager } from '../story/story-manager';
 import { TraceHuntManager } from '../tracehunt/trace-hunt-manager';
+import { SoldierManager } from '../soldier/soldier-manager';
 import { StarTowerManager } from '../tower/star-tower-manager';
 import { VampireSurvivorManager } from '../vampire/vampire-survivor-manager';
 import { PlayerChangeInfo } from './player-change-info';
@@ -224,6 +225,7 @@ export class Player {
   readonly scoreBossManager: ScoreBossManager;
   readonly traceHuntManager: TraceHuntManager;
   readonly starTowerManager: StarTowerManager;
+  readonly soldierManager: SoldierManager;
   readonly activityManager: ActivityManager;
 
   get levelRewards(): Bitset {
@@ -501,6 +503,16 @@ export class Player {
       triggerAchievementOne: (id, prog, p1, p2) => this.achievementManager.triggerOne(id, prog, p1, p2),
       handleClientEvents: (events) => this.achievementManager.handleClientEvents(events),
       addWeeklyTowerTicketLog: (tickets) => this.progress.addWeeklyTowerTicketLog(tickets),
+    });
+    this.soldierManager = new SoldierManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      hasItem: (id, count) => this.inventory.hasItem(id, count),
+      addItem: (id, count, change) => this.inventory.addItem(id, count, change),
+      addItems: (items, change) => this.inventory.addItems(items, change),
+      removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
     });
     this.traceHuntManager = new TraceHuntManager({
       uid: this.uid,
@@ -824,6 +836,7 @@ export class Player {
       dormDoc,
       traceDoc,
       activityDoc,
+      soldierDoc,
     ] = await Promise.all([
       this.deps.gameStore.findOne('inventory', { _id: this.uid }),
       this.deps.gameStore.findOne('formations', { _id: this.uid }),
@@ -838,6 +851,7 @@ export class Player {
       this.deps.gameStore.findOne('dorm', { _id: this.uid }),
       this.deps.gameStore.findOne('trace_hunts', { _id: this.uid }),
       this.deps.gameStore.findOne('activity', { _id: this.uid }),
+      this.deps.gameStore.findOne('soldier', { _id: this.uid }),
       this.friendList.loadFromDatabase(),
       this.starTowerManager.loadFromDatabase(),
     ]);
@@ -856,6 +870,7 @@ export class Player {
     this.dormManager.loadFromDocument(dormDoc);
     this.traceHuntManager.loadFromDocument(traceDoc);
     this.activityManager.loadFromDocument(activityDoc);
+    this.soldierManager.loadFromDocument(soldierDoc);
 
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
@@ -1674,7 +1689,7 @@ export class Player {
         CharAffinityRewards: [],
         TraceHunt: { BossRewardCanReceive: false },
         DormStateFlag: this.dormManager.getState(),
-        Soldier: {},
+        Soldier: this.soldierManager.getStateProto(),
         StarTowerBook: { CharIds: bookCharIds },
       }),
       Titles: [...this.inventory.titles].map((TitleId) => create(TitleSchema, { TitleId })),

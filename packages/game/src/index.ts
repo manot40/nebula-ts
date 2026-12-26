@@ -63,6 +63,8 @@ export * from './tower/star-tower-build';
 export * from './tower/star-tower-potential-preset';
 export * from './tower/star-tower-game';
 export * from './tower/star-tower-manager';
+export * from './soldier/soldier-game';
+export * from './soldier/soldier-manager';
 export * from './activity/activity-type';
 export * from './activity/activity-task-quest';
 export * from './activity/game-activity';

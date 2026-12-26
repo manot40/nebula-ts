@@ -37,6 +37,7 @@ import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
 import { registerScoreBossHandlers } from './score-boss';
+import { registerSoldierHandlers } from './soldier';
 import { registerStarTowerHandlers } from './star-tower';
 import { registerStoryHandlers } from './story';
 import { registerTraceHuntHandlers } from './trace-hunt';
@@ -130,6 +131,7 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   registerScoreBossHandlers(handlers, {
     ...(deps.scoreBossModule ? { scoreBossModule: deps.scoreBossModule } : {}),
   });
+  registerSoldierHandlers(handlers);
   registerStarTowerHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });
