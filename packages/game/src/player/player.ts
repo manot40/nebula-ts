@@ -7,6 +7,9 @@ import {
   type GameDoc,
   type GameStore,
   type MallMonthlyCardDef,
+  type MallPackageDef,
+  type MallShopDef,
+  type ResidentGoodsDef,
 } from '@nebula/model';
 import { NetMsgId, createQueuedPacketFromMessage, type NetMsgPacket } from '@nebula/proto';
 import { MonthlyCardRewardsSchema, SigninRewardUpdateSchema } from '@nebula/proto/gen/Notify_pb';
@@ -68,6 +71,7 @@ import {
   type AppConfig,
 } from '@nebula/shared';
 import { AchievementManager } from '../achievement/achievement-manager';
+import { BattlePassManager } from '../battlepass/battle-pass-manager';
 import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
 import { FormationManager } from '../formation/formation-manager';
@@ -192,6 +196,7 @@ export class Player {
   readonly storyManager: StoryManager;
   readonly instanceManager: InstanceManager;
   readonly gachaManager: GachaManager;
+  readonly battlePassManager: BattlePassManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -324,6 +329,20 @@ export class Player {
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
     });
+    this.battlePassManager = new BattlePassManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      dailyResetHour: deps.config.serverOptions.dailyResetHour,
+      getLevel: () => this.level,
+      hasSession: () => this.hasSession(),
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      addItem: (itemId, count, changes) => this.inventory.addItem(itemId, count, changes),
+      addItems: (items, changes) => this.inventory.addItems(items, changes),
+      getResourceCount: (itemId) => this.inventory.getResourceCount(itemId),
+    });
   }
 
   static createNew(
@@ -356,6 +375,7 @@ export class Player {
     p.achievementManager.save();
     p.storyManager.save();
     p.gachaManager.save();
+    p.battlePassManager.battlePass.initNew();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -478,6 +498,18 @@ export class Player {
       setUpdateCharHandbook: (v: boolean) => {
         this.characters.updateCharHandbook = v;
       },
+      canPurchaseMallShop: (data: MallShopDef, count: number) =>
+        data.canPurchase(this.inventory.mallBuyCount.get(data.IdString), count, getCurrentServerTime()),
+      getResidentGoodsStock: (data: ResidentGoodsDef) =>
+        data.MaximumLimit > 0 ? data.getStock(this.inventory.shopBuyCount.get(data.Id)) : Number.MAX_SAFE_INTEGER,
+      canPurchaseMallPackage: (data: MallPackageDef) =>
+        data.canPurchase(
+          this.inventory.getMallPackagePurchaseCount(data.IdString),
+          getCurrentServerTime(),
+          this.deps.config.serverOptions.showAllSkinInMall,
+          true,
+          true
+        ),
     };
   }
 
@@ -534,6 +566,7 @@ export class Player {
   trigger(condition: number, progress: number, param1 = 0, param2 = 0): void {
     this.questManager.trigger(condition, progress, param1, param2);
     this.achievementManager.trigger(condition, progress, param1, param2);
+    this.battlePassManager.battlePass.trigger(condition, progress, param1, param2);
     this.onTriggerHook?.(condition, progress, param1, param2);
   }
 
@@ -541,16 +574,18 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc] = await Promise.all([
-      this.deps.gameStore.findOne('inventory', { _id: this.uid }),
-      this.deps.gameStore.findOne('formations', { _id: this.uid }),
-      this.deps.gameStore.findOne('progress', { _id: this.uid }),
-      this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
-      this.deps.gameStore.findOne('achievements', { _id: this.uid }),
-      this.deps.gameStore.findOne('quests', { _id: this.uid }),
-      this.deps.gameStore.findOne('story', { _id: this.uid }),
-      this.deps.gameStore.findOne('gacha', { _id: this.uid }),
-    ]);
+    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc, bpDoc] =
+      await Promise.all([
+        this.deps.gameStore.findOne('inventory', { _id: this.uid }),
+        this.deps.gameStore.findOne('formations', { _id: this.uid }),
+        this.deps.gameStore.findOne('progress', { _id: this.uid }),
+        this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
+        this.deps.gameStore.findOne('achievements', { _id: this.uid }),
+        this.deps.gameStore.findOne('quests', { _id: this.uid }),
+        this.deps.gameStore.findOne('story', { _id: this.uid }),
+        this.deps.gameStore.findOne('gacha', { _id: this.uid }),
+        this.deps.gameStore.findOne('battlepass', { _id: this.uid }),
+      ]);
 
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
@@ -558,6 +593,7 @@ export class Player {
     this.mailbox.loadFromDocument(mailDoc);
     this.storyManager.loadFromDocument(storyDoc);
     this.gachaManager.loadFromDocument(gachaDoc);
+    this.battlePassManager.loadFromDocument(bpDoc);
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
 
@@ -833,6 +869,7 @@ export class Player {
         create(WorldClassRewardStateSchema, { Flag: this.levelRewards.toBigEndianByteArray() })
       );
       this.trigger(AchievementCondition.WorldClassSpecific, this.level, 0, 0);
+      this.battlePassManager.queueUnlockNotify(oldLevel);
     }
 
     changes.add(
@@ -1057,6 +1094,7 @@ export class Player {
       this.inventory.resetMonthlyMallPackagePurchases();
     }
     this.questManager.resetDailyQuests(resetWeekly);
+    this.battlePassManager.battlePass.resetDailyQuests(resetWeekly);
     this.onResetDailiesHook?.(resetWeekly, resetMonthly);
   }
 
@@ -1357,11 +1395,11 @@ export class Player {
         StorySet: this.storyManager.hasNew(),
         Friend: false,
         Mail: { New: this.mailbox.hasNewMail() },
-        BattlePass: {},
+        BattlePass: this.battlePassManager.getStateProto(),
         WorldClassReward: { Flag: this.levelRewards.toBigEndianByteArray() },
         Achievement: { New: this.achievementManager.hasNewAchievements() },
         FriendEnergy: { State: false },
-        MallPackage: {},
+        MallPackage: { New: this.hasAvailableFreeMallPackage() },
         TravelerDuelQuest: create(QuestStateSchema, { Type: QuestType.TravelerDuel }),
         StarTower: {},
         ScoreBoss: {},

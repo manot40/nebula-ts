@@ -1,0 +1,451 @@
+import { create } from '@bufbuild/protobuf';
+import type { MallLoginActivityLike, PayModule } from '@nebula/game';
+import { QuestCondition, type GameData } from '@nebula/model';
+import { NetMsgId, decodeMessage } from '@nebula/proto';
+import {
+  MallActivityInfoSchema,
+  MallActivityListSchema,
+} from '@nebula/proto/gen/MallActivityListOuterClass_pb';
+import { MallCustomPackageListSchema } from '@nebula/proto/gen/MallCustomPackageListOuterClass_pb';
+import { GemInfoSchema, MallGemListSchema } from '@nebula/proto/gen/MallGemListOuterClass_pb';
+import { OrderInfoSchema } from '@nebula/proto/gen/MallGemOrder_pb';
+import {
+  MallMonthlyCardListSchema,
+  MonthlyCardInfoSchema,
+} from '@nebula/proto/gen/MallMonthlycardList_pb';
+import {
+  MallPackageListSchema,
+  PackageInfoSchema,
+} from '@nebula/proto/gen/MallPackageListOuterClass_pb';
+import { MallPackageOrderSchema } from '@nebula/proto/gen/MallPackageOrderOuterClass_pb';
+import { MallShopProductListSchema, ProductInfoSchema } from '@nebula/proto/gen/MallShopList_pb';
+import { MallShopOrderReqSchema } from '@nebula/proto/gen/MallShopOrder_pb';
+import {
+  BoughtGoodsSchema,
+  ChangeInfoSchema,
+  CollectRespSchema,
+  ErrorSchema,
+  NilSchema,
+  ResidentShopSchema,
+  StringSchema,
+  type ResidentShop,
+} from '@nebula/proto/gen/Public_pb';
+import { ResidentShopGetReqSchema, ResidentShopGetRespSchema } from '@nebula/proto/gen/ResidentShopGet_pb';
+import {
+  ResidentShopPurchaseReqSchema,
+  ResidentShopPurchaseRespSchema,
+} from '@nebula/proto/gen/ResidentShopPurchase_pb';
+import {
+  PlayerErrorCode,
+  UNLIMITED_STOCK,
+  getCurrentServerTime,
+  javaStringHashCode,
+  type AppConfig,
+} from '@nebula/shared';
+import type { Player } from '@nebula/game';
+import { getPlayer } from './helpers';
+import type { NetHandler } from './types';
+
+export interface MallHandlerDeps {
+  readonly gameData?: GameData;
+  readonly config?: AppConfig;
+  readonly payModule?: PayModule;
+  readonly getMallLoginActivity?: (player: Player, activityId: number) => MallLoginActivityLike | undefined;
+}
+
+export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: MallHandlerDeps): void {
+  const dailyResetHour = () => deps.config?.serverOptions.dailyResetHour ?? 4;
+  const showAllSkins = () => deps.config?.serverOptions.showAllSkinInMall ?? false;
+
+  handlers.set(NetMsgId.mall_order_collect_req, {
+    async handle(session) {
+      const player = getPlayer(session);
+      const rsp = create(CollectRespSchema, { Status: 1 });
+      const collectResult = deps.payModule
+        ? await deps.payModule.consumePendingCollect(player.uid, player)
+        : null;
+      if (collectResult?.hasDisplayChange()) {
+        rsp.Items = collectResult.displayChange;
+      }
+      if (collectResult?.hasStateChange()) {
+        deps.payModule?.pushInventoryNotifies(player, collectResult.stateChange);
+      }
+      return session!.encodeMessage(NetMsgId.mall_order_collect_succeed_ack, CollectRespSchema, rsp);
+    },
+  });
+
+  handlers.set(NetMsgId.mall_order_cancel_req, {
+    handle(session) {
+      deps.payModule?.clearPendingCollect(getPlayer(session).uid);
+      return session!.encodeMsg(NetMsgId.mall_order_cancel_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.mall_gem_list_req, {
+    handle(session) {
+      const player = getPlayer(session);
+      const list = [];
+      if (deps.gameData) {
+        for (const data of deps.gameData.mallGemDataTable) {
+          list.push(
+            create(GemInfoSchema, {
+              Id: data.IdString,
+              Maiden: player.inventory.hasMallGemMaidenBonus(data.IdString),
+            })
+          );
+        }
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_gem_list_succeed_ack,
+        MallGemListSchema,
+        create(MallGemListSchema, { List: list })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_gem_order_req, {
+    handle(session, message) {
+      const req = decodeMessage(OrderInfoSchema, message);
+      const data = deps.gameData?.mallGemDataTable.get(javaStringHashCode(req.Id));
+      if (!data || !deps.payModule) {
+        return session!.encodeMsg(NetMsgId.mall_gem_order_failed_ack);
+      }
+      const order = deps.payModule.createGemOrder(getPlayer(session), data);
+      return session!.encodeMessage(NetMsgId.mall_gem_order_succeed_ack, OrderInfoSchema, order);
+    },
+  });
+
+  handlers.set(NetMsgId.mall_monthlyCard_list_req, {
+    handle(session) {
+      const player = getPlayer(session);
+      const list = [];
+      if (deps.gameData) {
+        for (const data of deps.gameData.mallMonthlyCardDataTable) {
+          list.push(
+            create(MonthlyCardInfoSchema, {
+              Id: data.IdString,
+              Remaining: player.getMonthlyCardRemainingDays(data.IdString),
+              Receive: player.receivedMonthlyCardRewardToday(data.IdString),
+              EndTime: BigInt(player.getMonthlyCardEndTime(data.IdString)),
+            })
+          );
+        }
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_monthlyCard_list_succeed_ack,
+        MallMonthlyCardListSchema,
+        create(MallMonthlyCardListSchema, { List: list })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_monthlyCard_order_req, {
+    handle(session, message) {
+      const req = decodeMessage(MonthlyCardInfoSchema, message);
+      const data = deps.gameData?.mallMonthlyCardDataTable.get(javaStringHashCode(req.Id));
+      if (!data || !deps.payModule) {
+        return session!.encodeMsg(NetMsgId.mall_monthlyCard_order_failed_ack);
+      }
+      const order = deps.payModule.createMonthlyCardOrder(getPlayer(session), data);
+      if (!order) {
+        return session!.encodeMsg(NetMsgId.mall_monthlyCard_order_failed_ack);
+      }
+      return session!.encodeMessage(NetMsgId.mall_monthlyCard_order_succeed_ack, OrderInfoSchema, order);
+    },
+  });
+
+  handlers.set(NetMsgId.mall_package_list_req, {
+    handle(session) {
+      const player = getPlayer(session);
+      player.queueMallPackageStateNotify();
+      const now = getCurrentServerTime();
+      const list = [];
+      if (deps.gameData) {
+        for (const data of deps.gameData.mallPackageDataTable) {
+          if (!data.isVisible(now, showAllSkins(), true)) continue;
+          const bought = player.inventory.getMallPackagePurchaseCount(data.IdString);
+          list.push(
+            create(PackageInfoSchema, {
+              Id: data.IdString,
+              Stock: data.getStock(bought),
+              RefreshTime: BigInt(data.getNextRefreshTime(now, dailyResetHour())),
+            })
+          );
+        }
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_package_list_succeed_ack,
+        MallPackageListSchema,
+        create(MallPackageListSchema, { List: list })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_package_order_req, {
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = decodeMessage(OrderInfoSchema, message);
+      const data = deps.gameData?.mallPackageDataTable.get(javaStringHashCode(req.Id));
+      if (!data) {
+        return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+      }
+
+      const now = getCurrentServerTime();
+      const bought = player.inventory.getMallPackagePurchaseCount(data.IdString);
+      const canBuy = data.canPurchase(bought, now, showAllSkins(), true, true);
+
+      if (data.isCashPackage()) {
+        const order = deps.payModule?.createPackageOrder(player, data, canBuy) ?? null;
+        if (!order) {
+          return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+        }
+        return session!.encodeMessage(
+          NetMsgId.mall_package_order_succeed_ack,
+          MallPackageOrderSchema,
+          create(MallPackageOrderSchema, {
+            Order: order,
+            ...(order.NextPackage.length > 0 ? { NextPackage: order.NextPackage } : {}),
+          })
+        );
+      }
+
+      if (!canBuy) {
+        return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+      }
+      const change = player.inventory.buyMallPackage(data);
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+      }
+      if (data.isFreePackage()) {
+        player.queueMallPackageStateNotify();
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_package_order_succeed_ack,
+        MallPackageOrderSchema,
+        create(MallPackageOrderSchema, { Change: change.toProto() })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_shop_list_req, {
+    handle(session) {
+      const player = getPlayer(session);
+      const now = getCurrentServerTime();
+      const list = [];
+      if (deps.gameData) {
+        for (const data of deps.gameData.mallShopDataTable) {
+          if (!data.isVisible(now)) continue;
+          const bought = player.inventory.mallBuyCount.get(data.IdString);
+          list.push(
+            create(ProductInfoSchema, {
+              Id: data.IdString,
+              Stock: data.Stock > 0 ? data.getStock(bought) : UNLIMITED_STOCK,
+              RefreshTime: BigInt(data.getNextRefreshTime(now, dailyResetHour())),
+            })
+          );
+        }
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_shop_list_succeed_ack,
+        MallShopProductListSchema,
+        create(MallShopProductListSchema, { List: list })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_shop_order_req, {
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = decodeMessage(MallShopOrderReqSchema, message);
+      const data = deps.gameData?.mallShopDataTable.get(javaStringHashCode(req.Id));
+      if (!data) {
+        return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
+      }
+      const now = getCurrentServerTime();
+      const bought = player.inventory.mallBuyCount.get(data.IdString);
+      if (!data.canPurchase(bought, req.Qty, now)) {
+        return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
+      }
+      const change = player.inventory.buyMallItem(data, req.Qty);
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_shop_order_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_activity_list_req, {
+    handle(session) {
+      const player = getPlayer(session);
+      const list = [];
+      if (deps.gameData && deps.getMallLoginActivity) {
+        for (const data of deps.gameData.mallActivityDataTable) {
+          const activity = deps.getMallLoginActivity(player, data.ActivityId);
+          if (!activity) continue;
+          list.push(
+            create(MallActivityInfoSchema, {
+              Id: data.IdString,
+              Purchased: activity.isActive(),
+            })
+          );
+        }
+      }
+      return session!.encodeMessage(
+        NetMsgId.mall_activity_list_succeed_ack,
+        MallActivityListSchema,
+        create(MallActivityListSchema, { List: list })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.mall_activity_order_req, {
+    handle(session, message) {
+      const req = decodeMessage(StringSchema, message);
+      const data = deps.gameData?.mallActivityDataTable.get(javaStringHashCode(req.Value));
+      if (!data || !deps.payModule) {
+        return session!.encodeMsg(NetMsgId.mall_activity_order_failed_ack);
+      }
+      const order = deps.payModule.createActivityOrder(getPlayer(session), data);
+      if (!order) {
+        return session!.encodeMsg(NetMsgId.mall_activity_order_failed_ack);
+      }
+      return session!.encodeMessage(NetMsgId.mall_activity_order_succeed_ack, OrderInfoSchema, order);
+    },
+  });
+
+  handlers.set(NetMsgId.mall_custom_package_list_req, {
+    handle(session) {
+      return session!.encodeMessage(
+        NetMsgId.mall_custom_package_list_succeed_ack,
+        MallCustomPackageListSchema,
+        create(MallCustomPackageListSchema, {})
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.daily_mall_reward_receive_req, {
+    handle(session) {
+      const change = getPlayer(session).questManager.claimDailyMallGift();
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.daily_mall_reward_receive_failed_ack);
+      }
+      return session!.encodeMessage(
+        NetMsgId.daily_mall_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.daily_shop_reward_receive_req, {
+    handle(session) {
+      const change = getPlayer(session).questManager.claimDailyShopGift();
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.daily_shop_reward_receive_failed_ack);
+      }
+      return session!.encodeMessage(
+        NetMsgId.daily_shop_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.resident_shop_get_req, {
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = decodeMessage(ResidentShopGetReqSchema, message);
+      const filter = req.ShopIds.length > 0 ? new Set(req.ShopIds) : null;
+      const now = getCurrentServerTime();
+      const shops = new Map<number, ResidentShop>();
+
+      if (deps.gameData) {
+        for (const data of deps.gameData.residentShopDataTable) {
+          if ((filter && !filter.has(data.Id)) || !data.isVisible(now)) continue;
+          shops.set(
+            data.Id,
+            create(ResidentShopSchema, {
+              Id: data.Id,
+              RefreshTime: BigInt(data.getNextRefreshTime(now, dailyResetHour())),
+              Infos: [],
+            })
+          );
+        }
+        for (const data of deps.gameData.residentGoodsDataTable) {
+          const bought = player.inventory.shopBuyCount.get(data.Id);
+          if (bought === 0) continue;
+          const shop = shops.get(data.ShopId);
+          if (!shop) continue;
+          shop.Infos.push(create(BoughtGoodsSchema, { Id: data.Id, Number: bought }));
+        }
+      }
+
+      return session!.encodeMessage(
+        NetMsgId.resident_shop_get_succeed_ack,
+        ResidentShopGetRespSchema,
+        create(ResidentShopGetRespSchema, { Shops: [...shops.values()] })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.resident_shop_purchase_req, {
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = decodeMessage(ResidentShopPurchaseReqSchema, message);
+      const data = deps.gameData?.residentGoodsDataTable.get(req.GoodsId);
+      if (!data) {
+        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+      }
+      const shopData = deps.gameData?.residentShopDataTable.get(data.ShopId);
+      const now = getCurrentServerTime();
+      if (!shopData || !shopData.isVisible(now)) {
+        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+      }
+      const bought = player.inventory.shopBuyCount.get(data.Id);
+      if (data.MaximumLimit > 0 && req.Number > data.getStock(bought)) {
+        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+      }
+      const change = player.inventory.buyShopItem(data, req.Number);
+      if (!change) {
+        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+      }
+      return session!.encodeMessage(
+        NetMsgId.resident_shop_purchase_succeed_ack,
+        ResidentShopPurchaseRespSchema,
+        create(ResidentShopPurchaseRespSchema, {
+          Change: change.toProto(),
+          PurchasedNumber: req.Number,
+          Shop: create(ResidentShopSchema, {
+            Id: data.ShopId,
+            RefreshTime: BigInt(shopData.getNextRefreshTime(now, dailyResetHour())),
+          }),
+        })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.redeem_code_req, {
+    handle(session) {
+      return session!.encodeMessage(
+        NetMsgId.redeem_code_failed_ack,
+        ErrorSchema,
+        create(ErrorSchema, { Code: PlayerErrorCode.ErrRedeemCodeInvalid })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.client_event_report_req, {
+    handle(session) {
+      getPlayer(session).trigger(QuestCondition.ClientReport, 1, 1005, 0);
+      return session!.encodeMessage(
+        NetMsgId.client_event_report_succeed_ack,
+        NilSchema,
+        create(NilSchema, {})
+      );
+    },
+  });
+}

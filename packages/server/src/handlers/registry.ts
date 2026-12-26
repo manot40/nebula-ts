@@ -1,10 +1,11 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
 import type { AccountStore, GameData } from '@nebula/model';
 import type { AppConfig, Logger } from '@nebula/shared';
-import type { BanModule, GachaModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
+import type { BanModule, GachaModule, GameContext, PayModule, PlayerModule, TutorialModule } from '@nebula/game';
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
 import { registerAchievementHandlers } from './achievement';
+import { registerBattlePassHandlers } from './battlepass';
 import { registerCharacterHandlers } from './character';
 import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
@@ -13,6 +14,7 @@ import { createIkeHandler } from './ike';
 import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
 import { registerMailHandlers } from './mail';
+import { registerMallHandlers } from './mall';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
@@ -32,6 +34,7 @@ export interface HandlerRegistryDependencies {
   readonly banModule?: BanModule | undefined;
   readonly tutorialModule?: TutorialModule | undefined;
   readonly gachaModule?: GachaModule | undefined;
+  readonly payModule?: PayModule | undefined;
   readonly commandManager?: CommandManager | undefined;
 }
 
@@ -70,6 +73,15 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   registerGachaHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
     ...(deps.gachaModule ? { gachaModule: deps.gachaModule } : {}),
+  });
+  registerMallHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+    ...(deps.config ? { config: deps.config } : {}),
+    ...(deps.payModule ? { payModule: deps.payModule } : {}),
+  });
+  registerBattlePassHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+    ...(deps.payModule ? { payModule: deps.payModule } : {}),
   });
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),

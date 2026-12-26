@@ -7,7 +7,7 @@ import {
   loadGameData,
   type DatabaseClient,
 } from '@nebula/model';
-import { BanModule, GachaModule, GameContext, PlayerModule, TutorialModule } from '@nebula/game';
+import { BanModule, GachaModule, GameContext, PayModule, PlayerModule, TutorialModule } from '@nebula/game';
 import {
   ConsoleLogSink,
   FileLogSink,
@@ -116,6 +116,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     log,
   });
   const tutorialModule = new TutorialModule({ gameData });
+  const payModule = new PayModule({ httpBindPort: config.httpServer.bindPort });
   gameContext.start();
 
   const ctx: HttpContext = {
@@ -134,6 +135,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     banModule,
     tutorialModule,
     gachaModule,
+    payModule,
   };
 
   const server = createHttpServer(ctx);
