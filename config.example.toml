@@ -1,0 +1,22 @@
+[game]
+autoCreateAccount = true
+leaderboardRefreshTime = 60
+rateExp = 1
+unlockAllStoryCgs = true
+unlockInstances = true
+showAllSkinInMall = true
+skipIntro = true
+
+# Uncomment for adding new player custom welcome pack
+# [welcome]
+# title = ""
+# sender = ""
+# content = ""
+# [[welcome.attachments]]
+# id = 0
+# count = 1
+
+[raid]
+seasonId = 0
+forceOpen = true
+unlockAll = true

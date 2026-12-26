@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod/v4';
 import type { ItemParam } from './collections';
 
@@ -87,19 +88,29 @@ export async function loadRegionConfig(region: string, versionsPath?: string): P
   return getRegionConfig(region, versions);
 }
 
+/** Extracts the database name from a `mongodb://` or `mongodb+srv://` URL (including replica sets). */
+export function parseMongoDatabaseName(url: string): string | undefined {
+  if (!/^mongodb(\+srv)?:\/\//.test(url)) return undefined;
+  const afterScheme = url.slice(url.indexOf('://') + 3);
+  const slashIdx = afterScheme.indexOf('/');
+  if (slashIdx === -1) return undefined;
+  const pathPart =
+    afterScheme
+      .slice(slashIdx + 1)
+      .split(/[?#]/, 1)[0]
+      ?.trim() ?? '';
+  if (pathPart.length === 0) return undefined;
+  try {
+    return decodeURIComponent(pathPart);
+  } catch {
+    return undefined;
+  }
+}
+
 export const WelcomeMailAttachmentSchema = z.object({
   id: z.coerce.number().int(),
   count: z.coerce.number().int(),
 });
-
-export const WelcomeMailSchema = z.object({
-  title: z.string(),
-  sender: z.string(),
-  content: z.string(),
-  attachments: z.array(WelcomeMailAttachmentSchema).default([]),
-});
-
-export type WelcomeMail = z.infer<typeof WelcomeMailSchema>;
 
 export function defaultWelcomeMail(): WelcomeMail {
   const attachments: ItemParam[] = [
@@ -116,6 +127,50 @@ export function defaultWelcomeMail(): WelcomeMail {
   };
 }
 
+export const WelcomeMailSchema = z.object({
+  title: z.string().default(() => defaultWelcomeMail().title),
+  sender: z.string().default(() => defaultWelcomeMail().sender),
+  content: z.string().default(() => defaultWelcomeMail().content),
+  attachments: z.array(WelcomeMailAttachmentSchema).default(() => defaultWelcomeMail().attachments),
+});
+
+export interface WelcomeMail {
+  title: string;
+  sender: string;
+  content: string;
+  attachments: ItemParam[];
+}
+
+export const GameSectionSchema = z.object({
+  defaultPermissions: z.array(z.string()).default(['*']),
+  autoCreateAccount: z.boolean().default(true),
+  skipIntro: z.boolean().default(false),
+  unlockInstances: z.boolean().default(true),
+  unlockAllStoryCgs: z.boolean().default(false),
+  showAllSkinInMall: z.boolean().default(true),
+  sessionTimeout: z.number().int().default(300),
+  dailyResetHour: z.number().int().default(4),
+  leaderboardRefreshTime: z.number().int().default(60),
+  rateExp: z.number().default(1.0),
+});
+
+export const RaidConfigSchema = z.object({
+  seasonId: z.number().int().default(0),
+  forceOpen: z.boolean().default(true),
+  unlockAll: z.boolean().default(true),
+});
+
+export type RaidConfig = z.infer<typeof RaidConfigSchema>;
+
+export const GameConfigFileSchema = z.object({
+  game: GameSectionSchema.default(() => GameSectionSchema.parse({})),
+  welcome: WelcomeMailSchema.optional(),
+  raid: RaidConfigSchema.default(() => RaidConfigSchema.parse({})),
+});
+
+export type GameConfigFile = z.infer<typeof GameConfigFileSchema>;
+export type GameConfigFileInput = z.input<typeof GameConfigFileSchema>;
+
 const envString = (fallback: string) =>
   z.preprocess((value) => (value === '' ? undefined : value), z.string().default(fallback));
 
@@ -128,68 +183,60 @@ const envBool = (fallback: boolean) =>
 const envInt = (fallback: number) =>
   z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().default(fallback));
 
-const envOptionalInt = () =>
-  z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().optional());
-
-const envNumber = (fallback: number) =>
-  z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().default(fallback));
+const envMongoUrl = (label: string) =>
+  z
+    .string({ error: `${label} is required` })
+    .trim()
+    .min(1, `${label} is required`)
+    .refine(
+      (value) => parseMongoDatabaseName(value) !== undefined,
+      `${label} must be a valid mongodb:// or mongodb+srv:// URL including a database name`
+    );
 
 const LogLevelSchema = z.preprocess(
   (value) => (value === '' ? undefined : value),
   z.enum(['debug', 'info', 'warn', 'error']).default('info')
 );
 
-export const EnvVarsSchema = z.object({
-  // General & Paths
-  NEBULA_REGION: envString('global'),
-  NEBULA_LANGUAGE: envString('en_US'),
-  NEBULA_CUSTOM_DATA_VERSION: envInt(0),
-  NEBULA_RESOURCE_DIR: envString('./resources'),
-  NEBULA_WEB_FILES_DIR: envString('./web'),
-  NEBULA_PATCH_LIST_PATH: envString('./patchlist.json'),
+export const EnvVarsSchema = z
+  .object({
+    // HTTP / Game Server & TLS
+    HOST: envString('127.0.0.1'),
+    PORT: envInt(3121),
+    TLS_CERT_PATH: envOptionalString(),
+    TLS_KEY_PATH: envOptionalString(),
 
-  // Database
-  NEBULA_USE_SAME_DATABASE: envBool(true),
-  NEBULA_ACCOUNT_DB_URI: envString('mongodb://localhost:27017'),
-  NEBULA_GAME_DB_URI: envString('mongodb://localhost:27017'),
-  NEBULA_ACCOUNT_DB_NAME: envString('nebula'),
-  NEBULA_GAME_DB_NAME: envString('nebula'),
-  NEBULA_MONGODB_HOST: envOptionalString(),
-  NEBULA_MONGODB_PORT: envOptionalInt(),
+    // General & Paths
+    NEBULA_REGION: envString('global'),
+    NEBULA_LANGUAGE: envString('en_US'),
+    NEBULA_CUSTOM_DATA_VERSION: envInt(0),
+    NEBULA_RESOURCE_DIR: envString('./resources'),
+    NEBULA_WEB_FILES_DIR: envString('./web'),
+    NEBULA_PATCH_LIST_PATH: envString('./patchlist.json'),
 
-  // HTTP / Game Server & TLS
-  NEBULA_HTTP_BIND_ADDRESS: envString('0.0.0.0'),
-  NEBULA_HTTP_BIND_PORT: envInt(80),
-  NEBULA_HTTP_USE_SSL: envBool(false),
-  NEBULA_PUBLIC_HOST: envOptionalString(),
-  NEBULA_PUBLIC_PORT: envOptionalInt(),
-  NEBULA_TLS_CERT_PATH: envString('./cert.pem'),
-  NEBULA_TLS_KEY_PATH: envString('./key.pem'),
+    // Database (mandatory URLs with database name)
+    NEBULA_DB_ACCOUNT_URL: envMongoUrl('NEBULA_DB_ACCOUNT_URL'),
+    NEBULA_DB_GAME_URL: envMongoUrl('NEBULA_DB_GAME_URL'),
 
-  // Server Options & Rates
-  NEBULA_DEFAULT_PERMISSIONS: envString('*'),
-  NEBULA_AUTO_CREATE_ACCOUNT: envBool(true),
-  NEBULA_SKIP_INTRO: envBool(false),
-  NEBULA_UNLOCK_INSTANCES: envBool(true),
-  NEBULA_UNLOCK_ALL_STORY_CGS: envBool(false),
-  NEBULA_SHOW_ALL_SKIN_IN_MALL: envBool(true),
-  NEBULA_SESSION_TIMEOUT: envInt(300),
-  NEBULA_DAILY_RESET_HOUR: envInt(4),
-  NEBULA_LEADERBOARD_REFRESH_TIME: envInt(60),
-  NEBULA_FINALE_ECHOING_FORCE_OPEN: envBool(true),
-  NEBULA_FINALE_ECHOING_SEASON_ID: envInt(0),
-  NEBULA_FINALE_ECHOING_UNLOCK_ALL: envBool(true),
-  NEBULA_WELCOME_MAIL_JSON: envOptionalString(),
-  NEBULA_RATE_EXP: envNumber(1.0),
-
-  // Logging & Remote GM
-  NEBULA_LOG_LEVEL: LogLevelSchema,
-  NEBULA_LOG_COMMANDS: envBool(true),
-  NEBULA_LOG_PACKETS: envBool(false),
-  NEBULA_LOG_HTTP_DEBUG: envBool(false),
-  NEBULA_REMOTE_ENABLED: envBool(false),
-  NEBULA_REMOTE_ADMIN_KEY: envString('HJHASDPIIQWEASDHHAN'),
-});
+    // Logging & Remote GM
+    NEBULA_LOG_LEVEL: LogLevelSchema,
+    NEBULA_LOG_COMMANDS: envBool(true),
+    NEBULA_LOG_PACKETS: envBool(false),
+    NEBULA_LOG_HTTP_DEBUG: envBool(false),
+    NEBULA_REMOTE_ENABLED: envBool(false),
+    NEBULA_REMOTE_ADMIN_KEY: envString('HJHASDPIIQWEASDHHAN'),
+  })
+  .superRefine((env, ctx) => {
+    const hasCert = Boolean(env.TLS_CERT_PATH);
+    const hasKey = Boolean(env.TLS_KEY_PATH);
+    if (hasCert !== hasKey) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'TLS_CERT_PATH and TLS_KEY_PATH must both be set to enable TLS',
+        path: [hasCert ? 'TLS_KEY_PATH' : 'TLS_CERT_PATH'],
+      });
+    }
+  });
 
 export type LogLevelName = z.infer<typeof LogLevelSchema>;
 
@@ -221,10 +268,7 @@ export interface ServerOptions {
   sessionTimeout: number;
   dailyResetHour: number;
   leaderboardRefreshTime: number;
-  finaleEchoingForceOpen: boolean;
-  finaleEchoingSeasonId: number;
-  finaleEchoingUnlockAll: boolean;
-  welcomeMail: WelcomeMail;
+  welcome: WelcomeMail;
 }
 
 export interface ServerRates {
@@ -257,6 +301,7 @@ export interface AppConfig {
   httpServer: HttpServerConfig;
   serverOptions: ServerOptions;
   serverRates: ServerRates;
+  raid: RaidConfig;
   logOptions: LogOptions;
   remoteCommand: RemoteCommandConfig;
 }
@@ -265,37 +310,29 @@ export function getDisplayAddress(server: HttpServerConfig): string {
   return `${server.useSSL ? 'https' : 'http'}://${server.publicAddress}:${server.publicPort}`;
 }
 
-export const EnvConfigSchema = EnvVarsSchema.transform((env, ctx): AppConfig => {
-  const mongoHost = env.NEBULA_MONGODB_HOST;
-  let accountUri = env.NEBULA_ACCOUNT_DB_URI;
-  let gameUri = env.NEBULA_GAME_DB_URI;
-  if (mongoHost && mongoHost.length > 0) {
-    const mongoPort = env.NEBULA_MONGODB_PORT ?? 27017;
-    const override = `mongodb://${mongoHost}:${mongoPort}`;
-    accountUri = override;
-    gameUri = override;
+/** Loads and validates `config.toml` using Bun's native TOML parser; returns defaults if missing. */
+export function loadGameConfigFile(configPath = './config.toml'): GameConfigFile {
+  if (!existsSync(configPath)) {
+    return GameConfigFileSchema.parse({});
   }
+  const raw: unknown = Bun.TOML.parse(readFileSync(configPath, 'utf8'));
+  return GameConfigFileSchema.parse(raw);
+}
 
-  let welcomeMail: WelcomeMail;
-  if (env.NEBULA_WELCOME_MAIL_JSON && env.NEBULA_WELCOME_MAIL_JSON.trim().length > 0) {
-    try {
-      const raw: unknown = JSON.parse(env.NEBULA_WELCOME_MAIL_JSON);
-      welcomeMail = WelcomeMailSchema.parse(raw);
-    } catch (error) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `Invalid NEBULA_WELCOME_MAIL_JSON: ${error instanceof Error ? error.message : String(error)}`,
-        path: ['NEBULA_WELCOME_MAIL_JSON'],
-      });
-      return z.NEVER;
-    }
-  } else {
-    welcomeMail = defaultWelcomeMail();
-  }
+/** Parses env vars and `config.toml` (or an explicit object/path override) into a validated AppConfig. */
+export function loadConfig(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+  gameConfig?: string | GameConfigFileInput
+): AppConfig {
+  const env = EnvVarsSchema.parse(source);
+  const toml =
+    typeof gameConfig === 'object' && gameConfig !== null
+      ? GameConfigFileSchema.parse(gameConfig)
+      : loadGameConfigFile(gameConfig);
 
-  const permissions = env.NEBULA_DEFAULT_PERMISSIONS.split(',')
-    .map((permission) => permission.trim())
-    .filter((permission) => permission.length > 0);
+  const accountDbName = parseMongoDatabaseName(env.NEBULA_DB_ACCOUNT_URL)!;
+  const gameDbName = parseMongoDatabaseName(env.NEBULA_DB_GAME_URL)!;
+  const useSSL = Boolean(env.TLS_CERT_PATH && env.TLS_KEY_PATH);
 
   return {
     region: env.NEBULA_REGION,
@@ -304,44 +341,42 @@ export const EnvConfigSchema = EnvVarsSchema.transform((env, ctx): AppConfig => 
     resourceDir: env.NEBULA_RESOURCE_DIR,
     webFilesDir: env.NEBULA_WEB_FILES_DIR,
     patchListPath: env.NEBULA_PATCH_LIST_PATH,
-    useSameDatabase: env.NEBULA_USE_SAME_DATABASE,
+    useSameDatabase: env.NEBULA_DB_ACCOUNT_URL === env.NEBULA_DB_GAME_URL,
     accountDatabase: {
-      uri: accountUri,
-      collection: env.NEBULA_ACCOUNT_DB_NAME,
+      uri: env.NEBULA_DB_ACCOUNT_URL,
+      collection: accountDbName,
     },
     gameDatabase: {
-      uri: gameUri,
-      collection: env.NEBULA_GAME_DB_NAME,
+      uri: env.NEBULA_DB_GAME_URL,
+      collection: gameDbName,
     },
     keystore: {
-      certPath: env.NEBULA_TLS_CERT_PATH,
-      keyPath: env.NEBULA_TLS_KEY_PATH,
+      certPath: env.TLS_CERT_PATH ?? '',
+      keyPath: env.TLS_KEY_PATH ?? '',
     },
     httpServer: {
-      bindAddress: env.NEBULA_HTTP_BIND_ADDRESS,
-      bindPort: env.NEBULA_HTTP_BIND_PORT,
-      useSSL: env.NEBULA_HTTP_USE_SSL,
-      publicAddress: env.NEBULA_PUBLIC_HOST ?? '127.0.0.1',
-      publicPort: env.NEBULA_PUBLIC_PORT ?? env.NEBULA_HTTP_BIND_PORT,
+      bindAddress: env.HOST,
+      bindPort: env.PORT,
+      useSSL,
+      publicAddress: env.HOST,
+      publicPort: env.PORT,
     },
     serverOptions: {
-      defaultPermissions: permissions,
-      autoCreateAccount: env.NEBULA_AUTO_CREATE_ACCOUNT,
-      skipIntro: env.NEBULA_SKIP_INTRO,
-      unlockInstances: env.NEBULA_UNLOCK_INSTANCES,
-      unlockAllStoryCGs: env.NEBULA_UNLOCK_ALL_STORY_CGS,
-      showAllSkinInMall: env.NEBULA_SHOW_ALL_SKIN_IN_MALL,
-      sessionTimeout: env.NEBULA_SESSION_TIMEOUT,
-      dailyResetHour: env.NEBULA_DAILY_RESET_HOUR,
-      leaderboardRefreshTime: env.NEBULA_LEADERBOARD_REFRESH_TIME,
-      finaleEchoingForceOpen: env.NEBULA_FINALE_ECHOING_FORCE_OPEN,
-      finaleEchoingSeasonId: env.NEBULA_FINALE_ECHOING_SEASON_ID,
-      finaleEchoingUnlockAll: env.NEBULA_FINALE_ECHOING_UNLOCK_ALL,
-      welcomeMail,
+      defaultPermissions: toml.game.defaultPermissions,
+      autoCreateAccount: toml.game.autoCreateAccount,
+      skipIntro: toml.game.skipIntro,
+      unlockInstances: toml.game.unlockInstances,
+      unlockAllStoryCGs: toml.game.unlockAllStoryCgs,
+      showAllSkinInMall: toml.game.showAllSkinInMall,
+      sessionTimeout: toml.game.sessionTimeout,
+      dailyResetHour: toml.game.dailyResetHour,
+      leaderboardRefreshTime: toml.game.leaderboardRefreshTime,
+      welcome: toml.welcome ?? defaultWelcomeMail(),
     },
     serverRates: {
-      exp: env.NEBULA_RATE_EXP,
+      exp: toml.game.rateExp,
     },
+    raid: toml.raid,
     logOptions: {
       level: env.NEBULA_LOG_LEVEL,
       commands: env.NEBULA_LOG_COMMANDS,
@@ -353,11 +388,6 @@ export const EnvConfigSchema = EnvVarsSchema.transform((env, ctx): AppConfig => 
       serverAdminKey: env.NEBULA_REMOTE_ADMIN_KEY,
     },
   };
-});
-
-/** Parses `NEBULA_*` environment variables into a validated AppConfig. */
-export function loadConfig(source: Readonly<Record<string, string | undefined>> = process.env): AppConfig {
-  return EnvConfigSchema.parse(source);
 }
 
-export type EnvConfigInput = z.input<typeof EnvConfigSchema>;
+export type EnvConfigInput = z.input<typeof EnvVarsSchema>;

@@ -197,14 +197,17 @@ describe('HTTP server + AgentZone integration', () => {
   beforeAll(async () => {
     webDir = await mkdtemp(path.join(tmpdir(), 'nebula-web-'));
     await writeFile(path.join(webDir, 'hello.txt'), 'hello static', 'utf8');
-    config = loadConfig({
-      NEBULA_HTTP_BIND_ADDRESS: '127.0.0.1',
-      NEBULA_HTTP_BIND_PORT: '0',
-      NEBULA_PUBLIC_HOST: '127.0.0.1',
-      NEBULA_PUBLIC_PORT: '8080',
-      NEBULA_LOG_LEVEL: 'error',
-      NEBULA_WEB_FILES_DIR: webDir,
-    });
+    config = loadConfig(
+      {
+        HOST: '127.0.0.1',
+        PORT: '0',
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_LOG_LEVEL: 'error',
+        NEBULA_WEB_FILES_DIR: webDir,
+      },
+      {}
+    );
     log = createLogger('Test', { sinks: [], level: 'error' });
     db = new DatabaseClient(config);
     accountStore = new InMemoryAccountStore();
@@ -244,7 +247,7 @@ describe('HTTP server + AgentZone integration', () => {
     expect(os.headers.get('content-type')).toContain('application/json');
     const osText = await os.text();
     expect(osText).toContain('"Code":200');
-    expect(osText).toContain('http://127.0.0.1:8080/meta/serverlist.html');
+    expect(osText).toContain('http://127.0.0.1:0/meta/serverlist.html');
     expect(osText).toContain('"YOSTAR_PREFIX":"yoyo"');
 
     const cn = await fetch(`${baseUrl}/common/config`, {
@@ -253,7 +256,7 @@ describe('HTTP server + AgentZone integration', () => {
     });
     const cnText = await cn.text();
     expect(cnText).toContain('"Captcha":{"AppID":191947906');
-    expect(cnText).toContain('http://127.0.0.1:8080/meta/serverlist.html');
+    expect(cnText).toContain('http://127.0.0.1:0/meta/serverlist.html');
 
     const clientCode = (await (await fetch(`${baseUrl}/common/client-code`, { method: 'POST' })).json()) as {
       Code: number;
@@ -410,10 +413,10 @@ describe('HTTP server + AgentZone integration', () => {
     const plain = decryptCBC(wire, regionKeys('global').metaKey);
     const meta = fromBinary(ServerListMetaSchema, plain);
     expect(meta.version).toBe(155n);
-    expect(meta.reportEndpoint).toBe('http://127.0.0.1:8080/report');
+    expect(meta.reportEndpoint).toBe('http://127.0.0.1:0/report');
     expect(meta.agent.length).toBe(1);
     expect(meta.agent[0]!.name).toBe('Nebula');
-    expect(meta.agent[0]!.addr).toBe('http://127.0.0.1:8080/agent-zone-1/');
+    expect(meta.agent[0]!.addr).toBe('http://127.0.0.1:0/agent-zone-1/');
     expect(meta.agent[0]!.status).toBe(1);
     expect(meta.agent[0]!.zone).toBe(1n);
   });

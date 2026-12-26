@@ -15,7 +15,7 @@ const describeIfData = resolveResourceDir() ? describe : describe.skip;
 
 describeIfData('End-to-end Login → Lobby → Character Upgrade → Relog', () => {
   test('full onboarding flow and ban rejection', async () => {
-    const rt = await PacketTestHarness.createRuntime({ NEBULA_SKIP_INTRO: 'false' });
+    const rt = await PacketTestHarness.createRuntime({}, false);
     const account = (await rt.accountStore.create('lobby@nebula.test'))!;
     const loginToken = await rt.accountStore.generateLoginToken(account);
 

@@ -203,7 +203,13 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
   test('creates player with Java defaults, starters, and skipIntro newbieInfo', async () => {
     const store = createMemStore();
     const gd = makeGameData();
-    const config = loadConfig({ NEBULA_SKIP_INTRO: 'true' });
+    const config = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+      },
+      { game: { skipIntro: true } }
+    );
     const account: PlayerAccount = { uid: 'acc-1', reservedPlayerUid: 0 };
 
     const module = new PlayerModule({
@@ -244,7 +250,13 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
   test('energy regen, battery extraction, addExp, worldClass advance, dictionary claim', async () => {
     const store = createMemStore();
     const gd = makeGameData();
-    const config = loadConfig({});
+    const config = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+      },
+      {}
+    );
     const account: PlayerAccount = { uid: 'acc-2', reservedPlayerUid: 0 };
     const module = new PlayerModule({ gameStore: store, gameData: gd, config });
     const p = (await module.createPlayer(account, 'Tester', false))!;
@@ -292,7 +304,13 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
   test('profile edits, toProto(), searchPlayersByName, and deletePlayer', async () => {
     const store = createMemStore();
     const gd = makeGameData();
-    const config = loadConfig({});
+    const config = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+      },
+      {}
+    );
     const module = new PlayerModule({ gameStore: store, gameData: gd, config });
     const p1 = (await module.createPlayer({ uid: 'a1', reservedPlayerUid: 0 }, 'Alice', false))!;
     const p2 = (await module.createPlayer({ uid: 'a2', reservedPlayerUid: 0 }, 'Alicia', true))!;

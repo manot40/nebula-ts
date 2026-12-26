@@ -13,6 +13,7 @@ node_modules/
 *.key
 patchlist.json
 Nebula Handbook.txt
+config.toml
 .env
 .env.local
 .env.*.local

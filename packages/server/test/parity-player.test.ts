@@ -25,7 +25,7 @@ function assertAllGuideGroupsCompleted(
 
 describeIfData('PlayerLearnTest, WorldClassAdvanceTest & DictionaryRewardTest (Tier 1)', () => {
   test('playerLearn_persistsNewbieInfoAcrossRelog', async () => {
-    const rt = await PacketTestHarness.createRuntime({ NEBULA_SKIP_INTRO: 'true' });
+    const rt = await PacketTestHarness.createRuntime();
     const client = await PacketTestHarness.createClient(rt);
     const prevSkipIntro = rt.config.serverOptions.skipIntro;
     try {
@@ -54,7 +54,7 @@ describeIfData('PlayerLearnTest, WorldClassAdvanceTest & DictionaryRewardTest (T
   });
 
   test('establishedAccounts_seedAllGuideGroupsOnLoad', async () => {
-    const rt = await PacketTestHarness.createRuntime({ NEBULA_SKIP_INTRO: 'true' });
+    const rt = await PacketTestHarness.createRuntime();
     const legacyClient = await PacketTestHarness.createClient(rt);
     const migratedClient = await PacketTestHarness.createClient(rt);
     const prevSkipIntro = rt.config.serverOptions.skipIntro;

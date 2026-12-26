@@ -3,18 +3,24 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  EnvConfigSchema,
   getDisplayAddress,
   getRegionConfig,
   getRegionKeys,
   loadConfig,
+  loadGameConfigFile,
   loadRegionConfig,
   loadVersions,
+  parseMongoDatabaseName,
 } from '../src/index';
 
+const BASE_ENV = {
+  NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+  NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+};
+
 describe('config', () => {
-  test('defaults match Java Config.java', () => {
-    const config = loadConfig({});
+  test('defaults match new env and config.toml layout', () => {
+    const config = loadConfig(BASE_ENV, {});
     expect(config.region).toBe('global');
     expect(config.language).toBe('en_US');
     expect(config.customDataVersion).toBe(0);
@@ -22,14 +28,14 @@ describe('config', () => {
     expect(config.webFilesDir).toBe('./web');
     expect(config.patchListPath).toBe('./patchlist.json');
     expect(config.useSameDatabase).toBe(true);
-    expect(config.accountDatabase).toEqual({ uri: 'mongodb://localhost:27017', collection: 'nebula' });
-    expect(config.gameDatabase).toEqual({ uri: 'mongodb://localhost:27017', collection: 'nebula' });
+    expect(config.accountDatabase).toEqual({ uri: 'mongodb://localhost:27017/nebula', collection: 'nebula' });
+    expect(config.gameDatabase).toEqual({ uri: 'mongodb://localhost:27017/nebula', collection: 'nebula' });
     expect(config.httpServer).toEqual({
-      bindAddress: '0.0.0.0',
-      bindPort: 80,
+      bindAddress: '127.0.0.1',
+      bindPort: 3121,
       useSSL: false,
       publicAddress: '127.0.0.1',
-      publicPort: 80,
+      publicPort: 3121,
     });
     expect(config.serverOptions.defaultPermissions).toEqual(['*']);
     expect(config.serverOptions.autoCreateAccount).toBe(true);
@@ -40,16 +46,14 @@ describe('config', () => {
     expect(config.serverOptions.sessionTimeout).toBe(300);
     expect(config.serverOptions.dailyResetHour).toBe(4);
     expect(config.serverOptions.leaderboardRefreshTime).toBe(60);
-    expect(config.serverOptions.finaleEchoingForceOpen).toBe(true);
-    expect(config.serverOptions.finaleEchoingSeasonId).toBe(0);
-    expect(config.serverOptions.finaleEchoingUnlockAll).toBe(true);
-    expect(config.serverOptions.welcomeMail.title).toBe('Welcome to a Nebula server');
-    expect(config.serverOptions.welcomeMail.attachments).toEqual([
+    expect(config.serverOptions.welcome.title).toBe('Welcome to a Nebula server');
+    expect(config.serverOptions.welcome.attachments).toEqual([
       { id: 86009, count: 1 },
       { id: 86002, count: 1 },
       { id: 1, count: 1_000_000 },
       { id: 2, count: 30_000 },
     ]);
+    expect(config.raid).toEqual({ seasonId: 0, forceOpen: true, unlockAll: true });
     expect(config.serverRates.exp).toBe(1.0);
     expect(config.logOptions).toEqual({
       level: 'info',
@@ -61,84 +65,116 @@ describe('config', () => {
       useRemoteServices: false,
       serverAdminKey: 'HJHASDPIIQWEASDHHAN',
     });
-    expect(getDisplayAddress(config.httpServer)).toBe('http://127.0.0.1:80');
+    expect(getDisplayAddress(config.httpServer)).toBe('http://127.0.0.1:3121');
   });
 
-  test('parses env overrides and permission list', () => {
-    const config = loadConfig({
-      NEBULA_REGION: 'jp',
-      NEBULA_HTTP_BIND_PORT: '5000',
-      NEBULA_HTTP_USE_SSL: 'true',
-      NEBULA_PUBLIC_HOST: 'example.com',
-      NEBULA_PUBLIC_PORT: '443',
-      NEBULA_DEFAULT_PERMISSIONS: 'player.*, gm.admin ,,',
-      NEBULA_USE_SAME_DATABASE: 'false',
-      NEBULA_ACCOUNT_DB_URI: 'mongodb://account:27017',
-      NEBULA_GAME_DB_URI: 'mongodb://game:27017',
-      NEBULA_ACCOUNT_DB_NAME: 'acc',
-      NEBULA_GAME_DB_NAME: 'game',
-      NEBULA_LOG_LEVEL: 'debug',
-      NEBULA_SESSION_TIMEOUT: '120',
-      NEBULA_RATE_EXP: '1.5',
-      NEBULA_REMOTE_ENABLED: 'true',
-      NEBULA_REMOTE_ADMIN_KEY: 'secret',
-      NEBULA_UNKNOWN_VARIABLE: 'ignored',
-    });
+  test('requires both MongoDB URLs with database names and infers same database', () => {
+    expect(() => loadConfig({}, {})).toThrow();
+    expect(() => loadConfig({ NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula' }, {})).toThrow();
+    expect(() =>
+      loadConfig(
+        {
+          NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017',
+          NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+        },
+        {}
+      )
+    ).toThrow();
 
-    expect(config.region).toBe('jp');
+    expect(parseMongoDatabaseName('mongodb://u:p@h1:27017,h2:27017/my_db?replicaSet=rs0')).toBe('my_db');
+    expect(parseMongoDatabaseName('mongodb+srv://cluster.example.net/prod')).toBe('prod');
+    expect(parseMongoDatabaseName('mongodb://localhost:27017/')).toBeUndefined();
+    expect(parseMongoDatabaseName('http://localhost:27017/db')).toBeUndefined();
+
+    const split = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://account:27017/acc',
+        NEBULA_DB_GAME_URL: 'mongodb://game:27017/game',
+      },
+      {}
+    );
+    expect(split.useSameDatabase).toBe(false);
+    expect(split.accountDatabase).toEqual({ uri: 'mongodb://account:27017/acc', collection: 'acc' });
+    expect(split.gameDatabase).toEqual({ uri: 'mongodb://game:27017/game', collection: 'game' });
+  });
+
+  test('uses unprefixed HOST, PORT, and paired TLS paths', () => {
+    const config = loadConfig(
+      {
+        ...BASE_ENV,
+        HOST: '0.0.0.0',
+        PORT: '8443',
+        TLS_CERT_PATH: './cert.pem',
+        TLS_KEY_PATH: './key.pem',
+        NEBULA_REGION: 'jp',
+        NEBULA_LOG_LEVEL: 'debug',
+        NEBULA_REMOTE_ENABLED: 'true',
+        NEBULA_REMOTE_ADMIN_KEY: 'secret',
+      },
+      {}
+    );
     expect(config.httpServer).toEqual({
       bindAddress: '0.0.0.0',
-      bindPort: 5000,
+      bindPort: 8443,
       useSSL: true,
-      publicAddress: 'example.com',
-      publicPort: 443,
+      publicAddress: '0.0.0.0',
+      publicPort: 8443,
     });
-    expect(getDisplayAddress(config.httpServer)).toBe('https://example.com:443');
-    expect(config.serverOptions.defaultPermissions).toEqual(['player.*', 'gm.admin']);
-    expect(config.useSameDatabase).toBe(false);
-    expect(config.accountDatabase).toEqual({ uri: 'mongodb://account:27017', collection: 'acc' });
-    expect(config.gameDatabase).toEqual({ uri: 'mongodb://game:27017', collection: 'game' });
-    expect(config.logOptions.level).toBe('debug');
-    expect(config.serverOptions.sessionTimeout).toBe(120);
-    expect(config.serverRates.exp).toBe(1.5);
-    expect(config.remoteCommand).toEqual({ useRemoteServices: true, serverAdminKey: 'secret' });
+    expect(config.keystore).toEqual({ certPath: './cert.pem', keyPath: './key.pem' });
+    expect(getDisplayAddress(config.httpServer)).toBe('https://0.0.0.0:8443');
+
+    expect(() => loadConfig({ ...BASE_ENV, TLS_CERT_PATH: './cert.pem' }, {})).toThrow();
+    expect(() => loadConfig({ ...BASE_ENV, TLS_KEY_PATH: './key.pem' }, {})).toThrow();
   });
 
-  test('NEBULA_MONGODB_HOST overrides both database URIs', () => {
-    const config = loadConfig({
-      NEBULA_MONGODB_HOST: 'mongo',
-      NEBULA_MONGODB_PORT: '27018',
-      NEBULA_ACCOUNT_DB_URI: 'mongodb://ignored:1',
-      NEBULA_GAME_DB_URI: 'mongodb://ignored:2',
-    });
-    expect(config.accountDatabase.uri).toBe('mongodb://mongo:27018');
-    expect(config.gameDatabase.uri).toBe('mongodb://mongo:27018');
+  test('loads native TOML config with [game], fine-tuned [welcome], and [raid]', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'nebula-toml-'));
+    try {
+      const missing = loadGameConfigFile(path.join(dir, 'missing.toml'));
+      expect(missing.raid).toEqual({ seasonId: 0, forceOpen: true, unlockAll: true });
 
-    const defaultPort = loadConfig({ NEBULA_MONGODB_HOST: 'mongo' });
-    expect(defaultPort.accountDatabase.uri).toBe('mongodb://mongo:27017');
-  });
+      const file = path.join(dir, 'config.toml');
+      await writeFile(
+        file,
+        `
+[game]
+autoCreateAccount = false
+leaderboardRefreshTime = 120
+rateExp = 2.5
+unlockAllStoryCgs = true
+unlockInstances = false
+showAllSkinInMall = false
+skipIntro = true
 
-  test('publicPort falls back to bindPort when unset', () => {
-    const config = loadConfig({ NEBULA_HTTP_BIND_PORT: '8080' });
-    expect(config.httpServer.publicPort).toBe(8080);
-  });
+[welcome]
+title = "Custom Welcome"
+attachments = []
 
-  test('welcome mail JSON override and invalid JSON failures', () => {
-    const config = loadConfig({
-      NEBULA_WELCOME_MAIL_JSON:
-        '{"title":"Hello","sender":"GM","content":"Welcome","attachments":[{"id":9,"count":2}]}',
-    });
-    expect(config.serverOptions.welcomeMail).toEqual({
-      title: 'Hello',
-      sender: 'GM',
-      content: 'Welcome',
-      attachments: [{ id: 9, count: 2 }],
-    });
+[raid]
+seasonId = 7
+forceOpen = false
+unlockAll = false
+`,
+        'utf8'
+      );
 
-    const result = EnvConfigSchema.safeParse({ NEBULA_WELCOME_MAIL_JSON: '{bad json' });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.path).toContain('NEBULA_WELCOME_MAIL_JSON');
+      const config = loadConfig(BASE_ENV, file);
+      expect(config.serverOptions.autoCreateAccount).toBe(false);
+      expect(config.serverOptions.leaderboardRefreshTime).toBe(120);
+      expect(config.serverRates.exp).toBe(2.5);
+      expect(config.serverOptions.unlockAllStoryCGs).toBe(true);
+      expect(config.serverOptions.unlockInstances).toBe(false);
+      expect(config.serverOptions.showAllSkinInMall).toBe(false);
+      expect(config.serverOptions.skipIntro).toBe(true);
+      expect(config.serverOptions.welcome).toEqual({
+        title: 'Custom Welcome',
+        sender: 'Server',
+        content: 'Welcome to Nebula! Please take these items as a starter gift.',
+        attachments: [],
+      });
+      expect(config.raid).toEqual({ seasonId: 7, forceOpen: false, unlockAll: false });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

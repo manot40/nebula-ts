@@ -375,7 +375,7 @@ export class PacketTestClient {
 }
 
 export const PacketTestHarness = {
-  async createRuntime(overrides: Record<string, string> = {}): Promise<HarnessRuntime> {
+  async createRuntime(overrides: Record<string, string> = {}, skipIntro = true): Promise<HarnessRuntime> {
     const resourceDir = resolveResourceDir();
     if (!resourceDir) {
       throw new Error('resources/bin not found; set NEBULA_RESOURCE_DIR');
@@ -388,12 +388,16 @@ export const PacketTestHarness = {
       cachedGameData = loaded.gameData;
     }
 
-    const config = loadConfig({
-      NEBULA_SKIP_INTRO: 'true',
-      NEBULA_LOG_PACKETS: 'false',
-      NEBULA_LOG_LEVEL: 'error',
-      ...overrides,
-    });
+    const config = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_LOG_PACKETS: 'false',
+        NEBULA_LOG_LEVEL: 'error',
+        ...overrides,
+      },
+      { game: { skipIntro } }
+    );
     const log = createLogger('Test', { sinks: [], level: 'error' });
     const accountStore = new InMemoryAccountStore();
     const gameStore = new InMemoryGameStore();

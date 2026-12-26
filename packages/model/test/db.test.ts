@@ -122,19 +122,27 @@ describe('DatabaseCounter', () => {
 });
 
 describe('DatabaseClient wiring', () => {
-  test('shares handles when useSameDatabase is true and splits them otherwise', async () => {
-    const sameConfig = loadConfig({});
+  test('shares handles when DB URLs match and splits them otherwise', async () => {
+    const sameConfig = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/nebula',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/nebula',
+      },
+      {}
+    );
     const same = new DatabaseClient(sameConfig);
     expect(same.accountClient).toBe(same.gameClient);
     expect(same.accountDb).toBe(same.gameDb);
     expect(same.accountDb.databaseName).toBe('nebula');
     await same.close();
 
-    const splitConfig = loadConfig({
-      NEBULA_USE_SAME_DATABASE: 'false',
-      NEBULA_ACCOUNT_DB_NAME: 'accounts',
-      NEBULA_GAME_DB_NAME: 'game',
-    });
+    const splitConfig = loadConfig(
+      {
+        NEBULA_DB_ACCOUNT_URL: 'mongodb://localhost:27017/accounts',
+        NEBULA_DB_GAME_URL: 'mongodb://localhost:27017/game',
+      },
+      {}
+    );
     const split = new DatabaseClient(splitConfig);
     expect(split.accountClient).not.toBe(split.gameClient);
     expect(split.accountDb).not.toBe(split.gameDb);
