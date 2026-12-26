@@ -88,7 +88,7 @@ export class ScoreBossTeamEntry {
     skillScore: number
   ): ScoreBossTeamEntry {
     const entry = new ScoreBossTeamEntry();
-    entry.buildId = build.uid;
+    entry.buildId = Number(build.uid);
     entry.buildScore = build.score;
     entry.stars = stars;
     entry.levelScore = score;

@@ -37,6 +37,7 @@ import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
 import { registerScoreBossHandlers } from './score-boss';
+import { registerStarTowerHandlers } from './star-tower';
 import { registerStoryHandlers } from './story';
 import { registerTraceHuntHandlers } from './trace-hunt';
 import { registerTutorialHandlers } from './tutorial';
@@ -115,6 +116,9 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   });
   registerAgentHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
+    getNpcAffinities: (player) => player.starTowerManager.getNpcAffinities().map((n) => n.toProto()),
+    receiveNpcAffinityPlotReward: (player, plotId) =>
+      player.starTowerManager.receiveNpcAffinityPlotReward(plotId),
   });
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
@@ -125,6 +129,9 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   registerVampireHandlers(handlers);
   registerScoreBossHandlers(handlers, {
     ...(deps.scoreBossModule ? { scoreBossModule: deps.scoreBossModule } : {}),
+  });
+  registerStarTowerHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });
   registerTraceHuntHandlers(handlers);
   registerActivityHandlers(handlers, {

@@ -102,7 +102,7 @@ export class JointDrillTeamEntry {
     damage: number
   ): JointDrillTeamEntry {
     const entry = new JointDrillTeamEntry();
-    entry.buildId = build.uid;
+    entry.buildId = Number(build.uid);
     entry.buildScore = build.score;
     entry.time = time;
     entry.damage = damage;

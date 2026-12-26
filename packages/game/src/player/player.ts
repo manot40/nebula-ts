@@ -92,6 +92,7 @@ import { QuestManager } from '../quest/quest-manager';
 import { ScoreBossManager } from '../scoreboss/score-boss-manager';
 import { StoryManager } from '../story/story-manager';
 import { TraceHuntManager } from '../tracehunt/trace-hunt-manager';
+import { StarTowerManager } from '../tower/star-tower-manager';
 import { VampireSurvivorManager } from '../vampire/vampire-survivor-manager';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from './player-manager';
@@ -222,6 +223,7 @@ export class Player {
   readonly vampireSurvivorManager: VampireSurvivorManager;
   readonly scoreBossManager: ScoreBossManager;
   readonly traceHuntManager: TraceHuntManager;
+  readonly starTowerManager: StarTowerManager;
   readonly activityManager: ActivityManager;
 
   get levelRewards(): Bitset {
@@ -271,13 +273,19 @@ export class Player {
       queueWrite: (fn) => this.queueWrite(fn),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
       trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1 ?? 0, p2 ?? 0),
-      getBuilds: () => [],
+      getBuilds: () => this.starTowerManager.getBuilds().values(),
     });
     this.formations = new FormationManager({
       uid: this.uid,
       queueWrite: (fn) => this.queueWrite(fn),
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      getValidPresetId: (presetId, charIds) => {
+        if (presetId <= 0n) return 0n;
+        const preset = this.starTowerManager.getPresetById(presetId);
+        if (!preset) return 0n;
+        return charIds.some((cid) => preset.charPotentials.has(cid)) ? presetId : 0n;
+      },
     });
     this.progress = new PlayerProgress({
       uid: this.uid,
@@ -287,6 +295,8 @@ export class Player {
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
+      hasGrowthNode: (nodeId) => this.starTowerManager.hasGrowthNode(nodeId),
+      isNewPotential: (potId) => this.starTowerManager.isNewPotential(potId),
     });
     this.datingManager = new DatingManager(deps.gameData, (cond, prog) => {
       this.trigger(cond, prog, 0, 0);
@@ -324,6 +334,7 @@ export class Player {
       trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
       getTowerNpcLevel: (npcId) => this.progress.getTowerNpcLevel(npcId),
       hasCompletedStory: (storyId) => this.storyManager.completedStories.has(storyId),
+      hasGrowthNode: (nodeId) => this.starTowerManager.hasGrowthNode(nodeId),
     });
     this.storyManager = new StoryManager({
       uid: this.uid,
@@ -438,7 +449,7 @@ export class Player {
       gameData: deps.gameData,
       progress: this.progress,
       getLevel: () => this.level,
-      hasBuild: () => false,
+      hasBuild: (id) => this.starTowerManager.hasBuild(id),
       queueWrite: (fn) => this.queueWrite(fn),
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
@@ -464,9 +475,32 @@ export class Player {
         getCharacterLevel: (charId) => this.characters.getCharacterById(charId)?.level,
         getCharacterAffinityLevel: (charId) => this.characters.getCharacterById(charId)?.affinityLevel,
       }),
-      getBuildById: () => null,
+      getBuildById: (id) => this.starTowerManager.getBuildById(id) ?? null,
       queueWrite: (fn) => this.queueWrite(fn),
       addItems: (items) => this.inventory.addItems(items),
+    });
+    this.starTowerManager = new StarTowerManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      gameStore: deps.gameStore,
+      progress: this.progress,
+      unlockInstances: deps.config.serverOptions.unlockInstances,
+      queueWrite: (fn) => this.queueWrite(fn),
+      hasItem: (id, count) => this.inventory.hasItem(id, count),
+      getResourceCount: (id) => this.inventory.getResourceCount(id),
+      addItem: (id, count, change) => this.inventory.addItem(id, count, change),
+      removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
+      getCharacterById: (charId) => this.characters.getCharacterById(charId),
+      getCharacterCollection: () => this.characters.getCharacterCollection(),
+      getCharacterFromPotential: (potId) => this.characters.getCharacterFromPotential(potId),
+      getDiscById: (discId) => this.characters.getDiscById(discId),
+      getFormationById: (id) => this.formations.getFormationById(id),
+      trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
+      triggerQuestOnly: (cond, prog, p1, p2) => this.questManager.trigger(cond, prog, p1, p2),
+      triggerAchievement: (cond, prog, p1, p2) => this.achievementManager.trigger(cond, prog, p1, p2),
+      triggerAchievementOne: (id, prog, p1, p2) => this.achievementManager.triggerOne(id, prog, p1, p2),
+      handleClientEvents: (events) => this.achievementManager.handleClientEvents(events),
+      addWeeklyTowerTicketLog: (tickets) => this.progress.addWeeklyTowerTicketLog(tickets),
     });
     this.traceHuntManager = new TraceHuntManager({
       uid: this.uid,
@@ -515,7 +549,7 @@ export class Player {
       removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
       removeItems: (items, change) => this.inventory.removeItems(items, change),
       buyItem: (currencyId, price, items, count) => this.inventory.buyItem(currencyId, price, items, count),
-      getBuildById: () => null,
+      getBuildById: (id) => this.starTowerManager.getBuildById(id) ?? null,
       getRankPlayerView: () => ({
         uid: this.uid,
         name: this.name,
@@ -805,11 +839,13 @@ export class Player {
       this.deps.gameStore.findOne('trace_hunts', { _id: this.uid }),
       this.deps.gameStore.findOne('activity', { _id: this.uid }),
       this.friendList.loadFromDatabase(),
+      this.starTowerManager.loadFromDatabase(),
     ]);
 
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
     this.progress.loadFromDocument(progDoc);
+    this.starTowerManager.loadProgressExtras();
     this.mailbox.loadFromDocument(mailDoc);
     this.storyManager.loadFromDocument(storyDoc);
     this.gachaManager.loadFromDocument(gachaDoc, this.deps.gameData);

@@ -1,17 +1,262 @@
 import { describe, expect, test } from 'bun:test';
+import { StarTowerBuild } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
+import { UseBuildSchema } from '@nebula/proto/gen/Public_pb';
+import { TowerBookFateCardDetailRespSchema } from '@nebula/proto/gen/TowerBookFateCardDetail_pb';
+import { TowerBookFateCardRewardReqSchema } from '@nebula/proto/gen/TowerBookFateCardRewardReceive_pb';
 import {
   TraceHuntNpcSettleReqSchema,
   TraceHuntNpcSettleRespSchema,
 } from '@nebula/proto/gen/TraceHuntNpcSettle_pb';
 import { TraceHuntSweepReqSchema, TraceHuntSweepRespSchema } from '@nebula/proto/gen/TraceHuntSweep_pb';
+import {
+  VampireSurvivorApplyReqSchema,
+  VampireSurvivorApplyRespSchema,
+} from '@nebula/proto/gen/VampireSurvivorApply_pb';
+import { VampireSurvivorAreaChangeReqSchema } from '@nebula/proto/gen/VampireSurvivorAreaChange_pb';
+import { VampireSurvivorInfoRespSchema } from '@nebula/proto/gen/VampireSurvivorInfo_pb';
+import { VampireSurvivorQuestRewardReceiveReqSchema } from '@nebula/proto/gen/VampireSurvivorQuestRewardReceive_pb';
+import {
+  VampireSurvivorRewardSelectReqSchema,
+  VampireSurvivorRewardSelectRespSchema,
+} from '@nebula/proto/gen/VampireSurvivorRewardSelect_pb';
+import { VampireSurvivorSettleReqSchema } from '@nebula/proto/gen/VampireSurvivorSettle_pb';
 import { WeekBossSweepReqSchema, WeekBossSweepRespSchema } from '@nebula/proto/gen/WeekBossSweep_pb';
 import { TRACE_HUNT_TOKEN_ID, WEEKLY_ENTRY_ITEM_ID } from '@nebula/shared';
 import { PacketTestHarness, create } from './harness';
 
 describe('CombatModesParityTest', () => {
-  // Note: towerBookFateCard_detailAndClaimPersist and vampireSurvivor_infoExtraRewardRestartAndQuestClaim
-  // depend on StarTowerBuild and will be added in Task 5.
+  test('towerBookFateCard detail and claim persist', async () => {
+    const client = await PacketTestHarness.createClient();
+    const player = client.player;
+
+    const detailResp = await client.send(NetMsgId.tower_book_fate_card_detail_req);
+    expect(detailResp.msgId).toBe(NetMsgId.tower_book_fate_card_detail_succeed_ack);
+    const detail = detailResp.parse(TowerBookFateCardDetailRespSchema);
+    expect(detail.Quests.length).toBe(0);
+
+    const earlyClaim = await client.send(
+      NetMsgId.tower_book_fate_card_reward_receive_req,
+      TowerBookFateCardRewardReqSchema,
+      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 10101 })
+    );
+    expect(earlyClaim.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+
+    const fateCards = player.progress.fateCards;
+    for (let id = 98001; id <= 98015; id++) fateCards.add(id);
+    fateCards.add(98201);
+    fateCards.add(98202);
+    fateCards.add(98203);
+
+    const beforeGem = player.inventory.getResourceCount(2);
+
+    const mismatch = await client.send(
+      NetMsgId.tower_book_fate_card_reward_receive_req,
+      TowerBookFateCardRewardReqSchema,
+      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 102, QuestId: 10101 })
+    );
+    expect(mismatch.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+
+    const claimOne = await client.send(
+      NetMsgId.tower_book_fate_card_reward_receive_req,
+      TowerBookFateCardRewardReqSchema,
+      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 10101 })
+    );
+    expect(claimOne.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_succeed_ack);
+    expect(player.inventory.getResourceCount(2)).toBe(beforeGem + 5);
+
+    const reclaim = await client.send(
+      NetMsgId.tower_book_fate_card_reward_receive_req,
+      TowerBookFateCardRewardReqSchema,
+      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 10101 })
+    );
+    expect(reclaim.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+
+    const claimBundle = await client.send(
+      NetMsgId.tower_book_fate_card_reward_receive_req,
+      TowerBookFateCardRewardReqSchema,
+      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 101, QuestId: 0 })
+    );
+    expect(claimBundle.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_succeed_ack);
+    expect(player.inventory.getResourceCount(2)).toBe(beforeGem + 15);
+
+    await client.relog();
+    const afterDetail = (await client.send(NetMsgId.tower_book_fate_card_detail_req)).parse(
+      TowerBookFateCardDetailRespSchema
+    );
+    expect(afterDetail.Quests).toContain(10101);
+    expect(afterDetail.Quests).toContain(10104);
+
+    const claimNone = await client.send(
+      NetMsgId.tower_book_fate_card_reward_receive_req,
+      TowerBookFateCardRewardReqSchema,
+      create(TowerBookFateCardRewardReqSchema, { CardBundleId: 0, QuestId: 0 })
+    );
+    expect(claimNone.msgId).toBe(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+  });
+
+  test('vampireSurvivor info extraReward restart and quest claim', async () => {
+    const client = await PacketTestHarness.createClient();
+    const player = client.player;
+    player.level = 20;
+
+    expect((await client.send(NetMsgId.vampire_survivor_info_req)).msgId).toBe(
+      NetMsgId.vampire_survivor_info_failed_ack
+    );
+    expect((await client.send(NetMsgId.vampire_survivor_restart_req)).msgId).toBe(
+      NetMsgId.vampire_survivor_restart_failed_ack
+    );
+    expect(
+      (
+        await client.send(
+          NetMsgId.vampire_survivor_extra_reward_select_req,
+          VampireSurvivorRewardSelectReqSchema,
+          create(VampireSurvivorRewardSelectReqSchema, { Index: 0 })
+        )
+      ).msgId
+    ).toBe(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
+    expect(
+      (
+        await client.send(
+          NetMsgId.vampire_survivor_area_change_req,
+          VampireSurvivorAreaChangeReqSchema,
+          create(VampireSurvivorAreaChangeReqSchema, { Time: 10 })
+        )
+      ).msgId
+    ).toBe(NetMsgId.vampire_survivor_area_change_failed_ack);
+    expect(
+      (
+        await client.send(
+          NetMsgId.vampire_survivor_settle_req,
+          VampireSurvivorSettleReqSchema,
+          create(VampireSurvivorSettleReqSchema, { Defeat: true })
+        )
+      ).msgId
+    ).toBe(NetMsgId.vampire_survivor_settle_failed_ack);
+
+    const build = new StarTowerBuild(player.starTowerManager);
+    player.starTowerManager.addBuild(build);
+    const buildId = build.uid;
+
+    const applyResp = await client.send(
+      NetMsgId.vampire_survivor_apply_req,
+      VampireSurvivorApplyReqSchema,
+      create(VampireSurvivorApplyReqSchema, {
+        Id: 101,
+        Builds: [create(UseBuildSchema, { BuildId: buildId, Type: 1 })],
+      })
+    );
+    expect(applyResp.msgId).toBe(NetMsgId.vampire_survivor_apply_succeed_ack);
+    const apply = applyResp.parse(VampireSurvivorApplyRespSchema);
+    expect((apply.Select?.Cards.length ?? 0) > 0).toBe(true);
+
+    const infoResp = await client.send(NetMsgId.vampire_survivor_info_req);
+    expect(infoResp.msgId).toBe(NetMsgId.vampire_survivor_info_succeed_ack);
+    const info = infoResp.parse(VampireSurvivorInfoRespSchema);
+    expect(info.Id).toBe(101);
+    expect(info.Scenes.length).toBe(1);
+    expect(info.Scenes[0]?.Build?.BuildId).toBe(buildId);
+
+    const rerollResp = await client.send(
+      NetMsgId.vampire_survivor_extra_reward_select_req,
+      VampireSurvivorRewardSelectReqSchema,
+      create(VampireSurvivorRewardSelectReqSchema, { ReRoll: true })
+    );
+    expect(rerollResp.msgId).toBe(NetMsgId.vampire_survivor_extra_reward_select_succeed_ack);
+    const rerolled = rerollResp.parse(VampireSurvivorRewardSelectRespSchema);
+    expect(rerolled.Pkg?.Cards.length).toBe(2);
+    expect(rerolled.Pkg?.Cards[0]?.Id).not.toBe(rerolled.Pkg?.Cards[1]?.Id);
+
+    expect(
+      (
+        await client.send(
+          NetMsgId.vampire_survivor_extra_reward_select_req,
+          VampireSurvivorRewardSelectReqSchema,
+          create(VampireSurvivorRewardSelectReqSchema, { Index: 9, ReRoll: false })
+        )
+      ).msgId
+    ).toBe(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
+
+    const selectResp = await client.send(
+      NetMsgId.vampire_survivor_extra_reward_select_req,
+      VampireSurvivorRewardSelectReqSchema,
+      create(VampireSurvivorRewardSelectReqSchema, { Index: 0, ReRoll: false })
+    );
+    expect(selectResp.msgId).toBe(NetMsgId.vampire_survivor_extra_reward_select_succeed_ack);
+    const selected = selectResp.parse(VampireSurvivorRewardSelectRespSchema);
+    const chosenCard = selected.Resp?.FateCardId ?? 0;
+    expect(chosenCard).toBeGreaterThan(0);
+    expect(player.vampireSurvivorManager.game?.cards.has(chosenCard)).toBe(true);
+
+    expect(
+      (
+        await client.send(
+          NetMsgId.vampire_survivor_extra_reward_select_req,
+          VampireSurvivorRewardSelectReqSchema,
+          create(VampireSurvivorRewardSelectReqSchema, { Index: 0, ReRoll: false })
+        )
+      ).msgId
+    ).toBe(NetMsgId.vampire_survivor_extra_reward_select_failed_ack);
+
+    expect(
+      (
+        await client.send(
+          NetMsgId.vampire_survivor_area_change_req,
+          VampireSurvivorAreaChangeReqSchema,
+          create(VampireSurvivorAreaChangeReqSchema, {
+            Time: 42,
+            KillCount: [10, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          })
+        )
+      ).msgId
+    ).toBe(NetMsgId.vampire_survivor_area_change_succeed_ack);
+    const infoWithArea = (await client.send(NetMsgId.vampire_survivor_info_req)).parse(
+      VampireSurvivorInfoRespSchema
+    );
+    expect(infoWithArea.Scenes[0]?.Time).toBe(42);
+    expect(infoWithArea.Scenes[0]?.KillCount[0]).toBe(10);
+
+    expect((await client.send(NetMsgId.vampire_survivor_restart_req)).msgId).toBe(
+      NetMsgId.vampire_survivor_restart_succeed_ack
+    );
+    expect(player.vampireSurvivorManager.game?.cards.size).toBe(0);
+    expect((await client.send(NetMsgId.vampire_survivor_info_req)).msgId).toBe(
+      NetMsgId.vampire_survivor_info_succeed_ack
+    );
+
+    const settleResp = await client.send(
+      NetMsgId.vampire_survivor_settle_req,
+      VampireSurvivorSettleReqSchema,
+      create(VampireSurvivorSettleReqSchema, {
+        Defeat: false,
+        Time: 60,
+        KillCount: [500, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+      })
+    );
+    expect(settleResp.msgId).toBe(NetMsgId.vampire_survivor_settle_succeed_ack);
+
+    const beforeToken = player.inventory.getResourceCount(31);
+    const claimReq = create(VampireSurvivorQuestRewardReceiveReqSchema, {
+      QuestType: 1,
+      QuestIds: [10101, 10102],
+    });
+    const claimResp = await client.send(
+      NetMsgId.vampire_survivor_quest_reward_receive_req,
+      VampireSurvivorQuestRewardReceiveReqSchema,
+      claimReq
+    );
+    expect(claimResp.msgId).toBe(NetMsgId.vampire_survivor_quest_reward_receive_succeed_ack);
+    expect(player.inventory.getResourceCount(31)).toBe(beforeToken + 600);
+
+    await client.relog();
+    const reclaimResp = await client.send(
+      NetMsgId.vampire_survivor_quest_reward_receive_req,
+      VampireSurvivorQuestRewardReceiveReqSchema,
+      claimReq
+    );
+    expect(reclaimResp.msgId).toBe(NetMsgId.vampire_survivor_quest_reward_receive_failed_ack);
+    expect(client.player.questManager.getQuest(8, 10101)?.canClaim()).toBe(false);
+  });
 
   test('weekBossSweep validates clear and entries and grants rewards', async () => {
     const rt = await PacketTestHarness.createRuntime();
