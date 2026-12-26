@@ -11,6 +11,7 @@ import { ItemParamMap } from '@nebula/shared';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import type { PlayerChangeInfo } from '../../player/player-change-info';
+import { docEntries, mapToDoc, numEntries } from '../../doc';
 
 export class ActivityShopInfo {
   boughtGoods = new ItemParamMap();
@@ -21,12 +22,7 @@ export class ActivityShopInfo {
 
   static fromDocument(doc: GameDoc): ActivityShopInfo {
     const info = new ActivityShopInfo();
-    if (doc.boughtGoods && typeof doc.boughtGoods === 'object' && !Array.isArray(doc.boughtGoods)) {
-      for (const [k, v] of Object.entries(doc.boughtGoods as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'number') info.boughtGoods.set(id, v);
-      }
-    }
+    for (const [id, v] of numEntries(doc.boughtGoods)) info.boughtGoods.set(id, v);
     return info;
   }
 
@@ -82,19 +78,11 @@ export class ShopActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.shops && typeof doc.shops === 'object' && !Array.isArray(doc.shops)) {
-      for (const [k, v] of Object.entries(doc.shops as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.shops.set(id, ActivityShopInfo.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.shops)) this.shops.set(id, ActivityShopInfo.fromDocument(v));
   }
 
   toDocument(): GameDoc {
-    const shops: GameDoc = {};
-    for (const [k, v] of this.shops.entries()) shops[String(k)] = v.toDocument();
+    const shops = mapToDoc(this.shops, (v) => v.toDocument());
     return { _t: this.activityKind, id: this.id, shops };
   }
 

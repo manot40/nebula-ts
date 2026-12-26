@@ -11,6 +11,7 @@ import {
 } from '@nebula/shared';
 import { GameMail } from '../mail/game-mail';
 import { JointDrillRankEntry } from './joint-drill-rank-entry';
+import { num } from '../doc';
 
 export interface RankPosition {
   readonly rank: number;
@@ -194,9 +195,7 @@ export class JointDrillModule {
 
   private async findScored(activityId: number): Promise<ScoredDoc[]> {
     const docs = await this.deps.gameStore.findMany('joint_drill_rank', { activityId });
-    return docs
-      .map((doc) => ({ uid: doc._id, score: typeof doc.score === 'number' ? doc.score : 0, doc }))
-      .filter((e) => e.score > 0);
+    return docs.map((doc) => ({ uid: doc._id, score: num(doc.score), doc })).filter((e) => e.score > 0);
   }
 
   private async updateRanking(activityId: number): Promise<void> {

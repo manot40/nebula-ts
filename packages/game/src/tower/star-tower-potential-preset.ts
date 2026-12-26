@@ -9,6 +9,7 @@ import {
 } from '@nebula/proto/gen/PublicStarTower_pb';
 import { getCurrentServerTime, newUid } from '@nebula/shared';
 import type { StarTowerManager } from './star-tower-manager';
+import { isDoc, mapToDoc } from '../doc';
 
 /** Ported from emu.nebula.game.tower.StarTowerPotentialPreset. */
 export class StarTowerPotentialPreset {
@@ -45,14 +46,14 @@ export class StarTowerPotentialPreset {
     const preset = new StarTowerPotentialPreset(manager, name, preference, [], uid);
     preset.playerUid = typeof doc.playerUid === 'number' ? doc.playerUid : manager.playerUid;
     preset.timestamp = typeof doc.timestamp === 'number' ? doc.timestamp : getCurrentServerTime();
-    if (doc.charPotentials && typeof doc.charPotentials === 'object' && !Array.isArray(doc.charPotentials)) {
-      for (const [charKey, inner] of Object.entries(doc.charPotentials as GameDoc)) {
+    if (isDoc(doc.charPotentials)) {
+      for (const [charKey, inner] of Object.entries(doc.charPotentials)) {
         const charId = Number(charKey);
-        if (!Number.isInteger(charId) || !inner || typeof inner !== 'object' || Array.isArray(inner)) {
+        if (!Number.isInteger(charId) || !isDoc(inner)) {
           continue;
         }
         const map = new Map<number, number>();
-        for (const [potKey, lv] of Object.entries(inner as GameDoc)) {
+        for (const [potKey, lv] of Object.entries(inner)) {
           const potId = Number(potKey);
           if (Number.isInteger(potId) && typeof lv === 'number') map.set(potId, lv);
         }
@@ -111,8 +112,7 @@ export class StarTowerPotentialPreset {
   toDocument(): GameDoc {
     const charPotentials: GameDoc = {};
     for (const [charId, pots] of this.charPotentials.entries()) {
-      const inner: GameDoc = {};
-      for (const [potId, lv] of pots.entries()) inner[String(potId)] = lv;
+      const inner = mapToDoc(pots);
       charPotentials[String(charId)] = inner;
     }
     return {

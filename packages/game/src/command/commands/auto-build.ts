@@ -11,6 +11,7 @@ import {
   randomChance,
   randomElement,
   randomRange,
+  shuffle,
 } from '@nebula/shared';
 import type { GameCharacter } from '../../character/game-character';
 import type { GameDisc } from '../../character/game-disc';
@@ -18,15 +19,6 @@ import type { CommandHandler } from '../command-manager';
 import { StarTowerBuildData } from './build';
 
 const COMMON_SUB_NOTE_SKILLS = [90011, 90012, 90013, 90014, 90015, 90016, 90017] as const;
-
-function shuffle<T>(arr: T[]): void {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = arr[i]!;
-    arr[i] = arr[j]!;
-    arr[j] = tmp;
-  }
-}
 
 function pickRandomCharacter(builder: StarTowerBuildData): void {
   const candidates = [...builder.player.characters.getCharacterCollection()].filter(

@@ -85,6 +85,14 @@ export function randomElement<T>(array: readonly T[]): T | undefined {
   return array[randomInt(array.length)];
 }
 
+/** Fisher-Yates shuffle, in place. */
+export function shuffle<T>(array: T[]): void {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j]!, array[i]!];
+  }
+}
+
 /** Safely parses JSON, returning null on nullish input or parse error (matches Java JsonUtils.decode). */
 export function safeJsonDecode<T = unknown>(jsonData: string | null | undefined): T | null {
   if (jsonData == null) {

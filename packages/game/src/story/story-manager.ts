@@ -23,6 +23,7 @@ import { AchievementCondition } from '../achievement/achievement-condition';
 import { ActivityStoryInfo, type StoryActivity } from '../activity/type/story-activity';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { StoryOptionLog } from './story-option-log';
+import { big, docEntries, mapToDoc, numArray, numEntries } from '../doc';
 
 export interface StoryManagerHost {
   readonly uid: number;
@@ -45,26 +46,15 @@ class ArchiveChapterData {
 
   static fromDocument(doc: GameDoc): ArchiveChapterData {
     const out = new ArchiveChapterData();
-    if (doc.stories && typeof doc.stories === 'object' && !Array.isArray(doc.stories)) {
-      for (const [k, v] of Object.entries(doc.stories as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          out.stories.set(id, ActivityStoryInfo.fromDocument(v as GameDoc));
-        }
-      }
-    }
-    if (Array.isArray(doc.evidences)) {
-      out.evidences = new Set(doc.evidences.filter((v): v is number => typeof v === 'number'));
-    }
-    if (typeof doc.buildId === 'bigint') out.buildId = doc.buildId;
-    else if (typeof doc.buildId === 'number') out.buildId = BigInt(doc.buildId);
+    for (const [id, v] of docEntries(doc.stories)) out.stories.set(id, ActivityStoryInfo.fromDocument(v));
+    if (Array.isArray(doc.evidences)) out.evidences = new Set(numArray(doc.evidences));
+    out.buildId = big(doc.buildId, out.buildId);
     if (typeof doc.buildType === 'number') out.buildType = doc.buildType;
     return out;
   }
 
   toDocument(): GameDoc {
-    const stories: GameDoc = {};
-    for (const [k, v] of this.stories.entries()) stories[String(k)] = v.toDocument();
+    const stories = mapToDoc(this.stories, (v) => v.toDocument());
     return {
       stories,
       evidences: [...this.evidences],
@@ -342,36 +332,14 @@ export class StoryManager {
     if (Array.isArray(doc.completedStories)) {
       for (const v of doc.completedStories) if (typeof v === 'number') this.completedStories.add(v);
     }
-    if (doc.completedSets && typeof doc.completedSets === 'object' && !Array.isArray(doc.completedSets)) {
-      for (const [k, v] of Object.entries(doc.completedSets as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'number') this.completedSets.set(id, v);
-      }
-    }
+    for (const [id, v] of numEntries(doc.completedSets)) this.completedSets.set(id, v);
     if (Array.isArray(doc.evidences)) {
       for (const v of doc.evidences) if (typeof v === 'number') this.evidences.add(v);
     }
-    if (doc.options && typeof doc.options === 'object' && !Array.isArray(doc.options)) {
-      for (const [k, v] of Object.entries(doc.options as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.options.set(id, StoryOptionLog.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.options)) this.options.set(id, StoryOptionLog.fromDocument(v));
     this.archiveChapters = new Map();
-    if (
-      doc.archiveChapters &&
-      typeof doc.archiveChapters === 'object' &&
-      !Array.isArray(doc.archiveChapters)
-    ) {
-      for (const [k, v] of Object.entries(doc.archiveChapters as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.archiveChapters.set(id, ArchiveChapterData.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.archiveChapters))
+      this.archiveChapters.set(id, ArchiveChapterData.fromDocument(v));
     if (typeof doc.lastReadType === 'number') this.lastReadType = doc.lastReadType;
     if (typeof doc.lastReadStoryIdx === 'number') this.lastReadStoryIdx = doc.lastReadStoryIdx;
     if (typeof doc.lastReadChapterId === 'number') this.lastReadChapterId = doc.lastReadChapterId;
@@ -379,12 +347,9 @@ export class StoryManager {
   }
 
   toDocument(): GameDoc {
-    const setsObj: GameDoc = {};
-    for (const [k, v] of this.completedSets.entries()) setsObj[String(k)] = v;
-    const optsObj: GameDoc = {};
-    for (const [k, v] of this.options.entries()) optsObj[String(k)] = v.toDocument();
-    const archiveObj: GameDoc = {};
-    for (const [k, v] of this.archiveChapters.entries()) archiveObj[String(k)] = v.toDocument();
+    const setsObj = mapToDoc(this.completedSets);
+    const optsObj = mapToDoc(this.options, (v) => v.toDocument());
+    const archiveObj = mapToDoc(this.archiveChapters, (v) => v.toDocument());
     return {
       _id: this.host.uid,
       completedStories: this.completedStories,

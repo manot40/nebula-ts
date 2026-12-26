@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { DormRoleInfoSchema, type DormRoleInfo } from '@nebula/proto/gen/PublicDorm_pb';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.dorm.DormRole. */
 export class DormRole {
@@ -13,7 +14,7 @@ export class DormRole {
   }
 
   static fromDocument(doc: GameDoc): DormRole {
-    const role = new DormRole(typeof doc.roleId === 'number' ? doc.roleId : 0);
+    const role = new DormRole(num(doc.roleId));
     role.isVisit = doc.isVisit === true;
     role.isInvitationRole = doc.isInvitationRole === true;
     return role;

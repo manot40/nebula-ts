@@ -15,6 +15,7 @@ import {
   VITA_ENERGY_ITEM_ID,
   randomChance,
   randomRange,
+  shuffle,
 } from '@nebula/shared';
 import { PlayerChangeInfo } from '../../player/player-change-info';
 import { AchievementCondition } from '../../player/player-manager';
@@ -48,13 +49,7 @@ export class StarTowerNpcEventCase extends StarTowerBaseCase {
       }
     }
 
-    // Fisher-Yates shuffle
-    for (let i = this.options.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = this.options[i]!;
-      this.options[i] = this.options[j]!;
-      this.options[j] = tmp;
-    }
+    shuffle(this.options);
   }
 
   override getType(): CaseType {

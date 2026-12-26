@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { TowerVitaProjectSchema, type TowerVitaProject } from '@nebula/proto/gen/Public_pb';
 import { StarTowerVitaOption } from './star-tower-vita-option';
+import { isDoc, mapToDoc, num } from '../doc';
 
 /** Ported from emu.nebula.game.tower.StarTowerVitaProject. */
 export class StarTowerVitaProject {
@@ -27,13 +28,13 @@ export class StarTowerVitaProject {
   }
 
   static fromDocument(doc: GameDoc): StarTowerVitaProject {
-    const id = typeof doc.id === 'number' ? doc.id : 1;
+    const id = num(doc.id, 1);
     const project = new StarTowerVitaProject(id);
     if (typeof doc.name === 'string') project.name = doc.name;
-    if (doc.options && typeof doc.options === 'object' && !Array.isArray(doc.options)) {
-      for (const [k, v] of Object.entries(doc.options as GameDoc)) {
-        if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-        const opt = StarTowerVitaOption.fromDocument(v as GameDoc);
+    if (isDoc(doc.options)) {
+      for (const [k, v] of Object.entries(doc.options)) {
+        if (!isDoc(v)) continue;
+        const opt = StarTowerVitaOption.fromDocument(v);
         if (opt) project.options.set(Number(k), opt);
       }
     }
@@ -41,10 +42,7 @@ export class StarTowerVitaProject {
   }
 
   toDocument(): GameDoc {
-    const options: GameDoc = {};
-    for (const [k, v] of this.options.entries()) {
-      options[String(k)] = v.toDocument();
-    }
+    const options = mapToDoc(this.options, (v) => v.toDocument());
     return {
       id: this.id,
       name: this.name,

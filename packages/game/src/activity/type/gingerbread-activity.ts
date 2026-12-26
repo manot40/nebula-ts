@@ -27,6 +27,7 @@ import {
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { PlayerChangeInfo } from '../../player/player-change-info';
+import { isDoc, mapToDoc, numArray, numEntries } from '../../doc';
 
 const MULTIPLIERS = ['1', '1.2', '1.5', '2', '2.5', '3', '3.5', '4', '5'] as const;
 const BASE_SCORE_PER_COOKIE = 10;
@@ -162,40 +163,33 @@ export class GingerbreadActivity extends GameActivity {
   loadFromDocument(doc: GameDoc): void {
     if (typeof doc.score === 'number') this.score = doc.score;
     if (typeof doc.energyOverflow === 'number') this.energyOverflow = doc.energyOverflow;
-    if (doc.plates && typeof doc.plates === 'object' && !Array.isArray(doc.plates)) {
+    if (isDoc(doc.plates)) {
       this.plates = new Map();
-      for (const [k, v] of Object.entries(doc.plates as GameDoc)) {
+      for (const [k, v] of Object.entries(doc.plates)) {
         const plateId = Number(k);
-        if (!Number.isInteger(plateId) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+        if (!Number.isInteger(plateId) || !isDoc(v)) continue;
         const inner = new Map<number, number>();
-        for (const [sk, sv] of Object.entries(v as GameDoc)) {
+        for (const [sk, sv] of Object.entries(v)) {
           const slot = Number(sk);
           if (Number.isInteger(slot) && typeof sv === 'number') inner.set(slot, sv);
         }
         this.plates.set(plateId, inner);
       }
     }
-    if (doc.book && typeof doc.book === 'object' && !Array.isArray(doc.book)) {
+    if (isDoc(doc.book)) {
       this.book = new Map();
-      for (const [k, v] of Object.entries(doc.book as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'number') this.book.set(id, v);
-      }
+      for (const [id, v] of numEntries(doc.book)) this.book.set(id, v);
     }
-    if (Array.isArray(doc.rewardReceived)) {
-      this.rewardReceived = new Set(doc.rewardReceived.filter((v): v is number => typeof v === 'number'));
-    }
+    if (Array.isArray(doc.rewardReceived)) this.rewardReceived = new Set(numArray(doc.rewardReceived));
   }
 
   toDocument(): GameDoc {
     const plates: GameDoc = {};
     for (const [pid, inner] of this.plates.entries()) {
-      const innerDoc: GameDoc = {};
-      for (const [slot, cookie] of inner.entries()) innerDoc[String(slot)] = cookie;
+      const innerDoc = mapToDoc(inner);
       plates[String(pid)] = innerDoc;
     }
-    const book: GameDoc = {};
-    for (const [k, v] of this.book.entries()) book[String(k)] = v;
+    const book = mapToDoc(this.book);
     return {
       _t: this.activityKind,
       id: this.id,

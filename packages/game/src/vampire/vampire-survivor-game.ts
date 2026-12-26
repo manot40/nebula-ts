@@ -13,7 +13,7 @@ import {
   VampireSurvivorInfoRespSchema,
   type VampireSurvivorInfoResp,
 } from '@nebula/proto/gen/VampireSurvivorInfo_pb';
-import { WeightedList } from '@nebula/shared';
+import { WeightedList, shuffle } from '@nebula/shared';
 import { VampireSurvivorArea } from './vampire-survivor-area';
 import type { VampireSurvivorManager } from './vampire-survivor-manager';
 
@@ -96,12 +96,7 @@ export class VampireSurvivorGame {
     for (const card of this.randomCards) {
       if (!this.cards.has(card.Id)) pool.push(card.Id);
     }
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = pool[i]!;
-      pool[i] = pool[j]!;
-      pool[j] = tmp;
-    }
+    shuffle(pool);
     const count = Math.min(2, pool.length);
     for (let i = 0; i < count; i++) this.extraRewards.push(pool[i]!);
   }

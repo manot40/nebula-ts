@@ -50,6 +50,7 @@ import { DormPreset } from './dorm-preset';
 import { DormRole } from './dorm-role';
 import { DormRoleInteractionResult, type DormRoleInteraction } from './dorm-role-interaction-result';
 import { DormRoomState } from './dorm-room-state';
+import { docEntries, mapToDoc, num, numArray, numEntries } from '../doc';
 
 export interface DormHost {
   readonly uid: number;
@@ -72,31 +73,6 @@ export interface DormHost {
   saveQuests(): void;
   syncQuest(quest: GameQuest): void;
   getFriendDorm(uid: number): Promise<DormManager | null>;
-}
-
-function readIntMap(raw: unknown): Map<number, number> {
-  const map = new Map<number, number>();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function readIntSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) if (typeof v === 'number') out.add(v);
-  }
-  return out;
-}
-
-function intMapToDoc(map: ReadonlyMap<number, number>): GameDoc {
-  const out: GameDoc = {};
-  for (const [k, v] of map.entries()) out[String(k)] = v;
-  return out;
 }
 
 /** Ported from emu.nebula.game.dorm.DormManager. */
@@ -156,55 +132,40 @@ export class DormManager {
     }
 
     this.dormName = typeof doc.dormName === 'string' ? doc.dormName : '';
-    this.dormNameRestTime = typeof doc.dormNameRestTime === 'number' ? doc.dormNameRestTime : 0;
-    this.defaultRoomId = typeof doc.defaultRoomId === 'number' ? doc.defaultRoomId : 0;
-    this.roleSkins = readIntMap(doc.roleSkins);
-    this.newbieInfo = readIntMap(doc.newbieInfo);
-    this.furnitureCollection = readIntMap(doc.furnitureCollection);
+    this.dormNameRestTime = num(doc.dormNameRestTime);
+    this.defaultRoomId = num(doc.defaultRoomId);
+    this.roleSkins = new Map(numEntries(doc.roleSkins));
+    this.newbieInfo = new Map(numEntries(doc.newbieInfo));
+    this.furnitureCollection = new Map(numEntries(doc.furnitureCollection));
 
     this.rooms = new Map();
-    if (doc.rooms && typeof doc.rooms === 'object' && !Array.isArray(doc.rooms)) {
-      for (const [k, v] of Object.entries(doc.rooms as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'object' && v !== null && !Array.isArray(v)) {
-          this.rooms.set(id, DormRoomState.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.rooms)) this.rooms.set(id, DormRoomState.fromDocument(v));
 
     this.presets = new Map();
-    if (doc.presets && typeof doc.presets === 'object' && !Array.isArray(doc.presets)) {
-      for (const [k, v] of Object.entries(doc.presets as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'object' && v !== null && !Array.isArray(v)) {
-          this.presets.set(id, DormPreset.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.presets)) this.presets.set(id, DormPreset.fromDocument(v));
 
-    this.receivedLayoutRewardIds = readIntSet(doc.receivedLayoutRewardIds);
-    this.receivedRewardIds = readIntSet(doc.receivedRewardIds);
-    this.completedAchievements = readIntMap(doc.completedAchievements);
+    this.receivedLayoutRewardIds = new Set(numArray(doc.receivedLayoutRewardIds));
+    this.receivedRewardIds = new Set(numArray(doc.receivedRewardIds));
+    this.completedAchievements = new Map(numEntries(doc.completedAchievements));
 
-    this.likeNum = typeof doc.likeNum === 'number' ? doc.likeNum : 0;
-    this.dayVisitNum = typeof doc.dayVisitNum === 'number' ? doc.dayVisitNum : 0;
-    this.visitTotalNum = typeof doc.visitTotalNum === 'number' ? doc.visitTotalNum : 0;
+    this.likeNum = num(doc.likeNum);
+    this.dayVisitNum = num(doc.dayVisitNum);
+    this.visitTotalNum = num(doc.visitTotalNum);
 
     this.lastResetDay =
       typeof doc.lastResetDay === 'number'
         ? doc.lastResetDay
         : getResetEpochDay(getCurrentServerTime(), this.host.dailyResetHour);
-    this.likedFriendUids = readIntSet(doc.likedFriendUids);
-    this.dailyVisitorUids = readIntSet(doc.dailyVisitorUids);
-    this.dailyInteractionRoleIds = readIntSet(doc.dailyInteractionRoleIds);
-    this.dailyAffinityGiftCounts = readIntMap(doc.dailyAffinityGiftCounts);
-    this.dailyAffinityGiftTotal =
-      typeof doc.dailyAffinityGiftTotal === 'number' ? doc.dailyAffinityGiftTotal : 0;
+    this.likedFriendUids = new Set(numArray(doc.likedFriendUids));
+    this.dailyVisitorUids = new Set(numArray(doc.dailyVisitorUids));
+    this.dailyInteractionRoleIds = new Set(numArray(doc.dailyInteractionRoleIds));
+    this.dailyAffinityGiftCounts = new Map(numEntries(doc.dailyAffinityGiftCounts));
+    this.dailyAffinityGiftTotal = num(doc.dailyAffinityGiftTotal);
 
-    this.questGroup = typeof doc.questGroup === 'number' ? doc.questGroup : 0;
-    this.questGroupState = typeof doc.questGroupState === 'number' ? doc.questGroupState : 0;
-    this.interactionTotal = typeof doc.interactionTotal === 'number' ? doc.interactionTotal : 0;
-    this.rewardClaimTotal = typeof doc.rewardClaimTotal === 'number' ? doc.rewardClaimTotal : 0;
+    this.questGroup = num(doc.questGroup);
+    this.questGroupState = num(doc.questGroupState);
+    this.interactionTotal = num(doc.interactionTotal);
+    this.rewardClaimTotal = num(doc.rewardClaimTotal);
 
     if (this.initQuests()) {
       this.save();
@@ -212,23 +173,21 @@ export class DormManager {
   }
 
   toDocument(): GameDoc {
-    const roomsDoc: GameDoc = {};
-    for (const [k, v] of this.rooms.entries()) roomsDoc[String(k)] = v.toDocument();
-    const presetsDoc: GameDoc = {};
-    for (const [k, v] of this.presets.entries()) presetsDoc[String(k)] = v.toDocument();
+    const roomsDoc = mapToDoc(this.rooms, (v) => v.toDocument());
+    const presetsDoc = mapToDoc(this.presets, (v) => v.toDocument());
     return {
       _id: this.uid,
       dormName: this.dormName,
       dormNameRestTime: this.dormNameRestTime,
       defaultRoomId: this.defaultRoomId,
-      roleSkins: intMapToDoc(this.roleSkins),
-      newbieInfo: intMapToDoc(this.newbieInfo),
-      furnitureCollection: intMapToDoc(this.furnitureCollection),
+      roleSkins: mapToDoc(this.roleSkins),
+      newbieInfo: mapToDoc(this.newbieInfo),
+      furnitureCollection: mapToDoc(this.furnitureCollection),
       rooms: roomsDoc,
       presets: presetsDoc,
       receivedLayoutRewardIds: [...this.receivedLayoutRewardIds],
       receivedRewardIds: [...this.receivedRewardIds],
-      completedAchievements: intMapToDoc(this.completedAchievements),
+      completedAchievements: mapToDoc(this.completedAchievements),
       likeNum: this.likeNum,
       dayVisitNum: this.dayVisitNum,
       visitTotalNum: this.visitTotalNum,
@@ -236,7 +195,7 @@ export class DormManager {
       likedFriendUids: [...this.likedFriendUids],
       dailyVisitorUids: [...this.dailyVisitorUids],
       dailyInteractionRoleIds: [...this.dailyInteractionRoleIds],
-      dailyAffinityGiftCounts: intMapToDoc(this.dailyAffinityGiftCounts),
+      dailyAffinityGiftCounts: mapToDoc(this.dailyAffinityGiftCounts),
       dailyAffinityGiftTotal: this.dailyAffinityGiftTotal,
       questGroup: this.questGroup,
       questGroupState: this.questGroupState,

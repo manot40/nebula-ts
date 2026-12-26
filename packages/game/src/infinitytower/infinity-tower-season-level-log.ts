@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { InfinityTowerSeasonLevelSchema, type InfinityTowerSeasonLevel } from '@nebula/proto/gen/Public_pb';
+import { big, num } from '../doc';
 
 /** Ported from emu.nebula.game.infinitytower.InfinityTowerSeasonLevelLog. */
 export class InfinityTowerSeasonLevelLog {
@@ -15,9 +16,8 @@ export class InfinityTowerSeasonLevelLog {
   }
 
   static fromDocument(doc: GameDoc): InfinityTowerSeasonLevelLog {
-    const log = new InfinityTowerSeasonLevelLog(typeof doc.id === 'number' ? doc.id : 0);
-    if (typeof doc.buildId === 'bigint') log.buildId = doc.buildId;
-    else if (typeof doc.buildId === 'number') log.buildId = BigInt(doc.buildId);
+    const log = new InfinityTowerSeasonLevelLog(num(doc.id));
+    log.buildId = big(doc.buildId, log.buildId);
     if (typeof doc.buildType === 'number') log.buildType = doc.buildType;
     if (typeof doc.score === 'number') log.score = doc.score;
     if (typeof doc.costSeconds === 'number') log.costSeconds = doc.costSeconds;

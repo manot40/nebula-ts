@@ -15,39 +15,10 @@ import { ItemParamMap, newUid } from '@nebula/shared';
 import type { StarTowerBuildSnapshot } from '../jointdrill/joint-drill-build';
 import type { StarTowerGame } from './star-tower-game';
 import type { StarTowerManager } from './star-tower-manager';
+import { mapToDoc, num, numArray, toItemParamMap } from '../doc';
 
 export const BUILD_MODIFIER_POTENTIAL = 1 << 0;
 export const BUILD_MODIFIER_NOTE = 1 << 1;
-
-function toIntArray(raw: unknown, fallback: number[]): number[] {
-  if (!Array.isArray(raw)) return fallback;
-  return raw.filter((v): v is number => typeof v === 'number');
-}
-
-function toItemParamMap(raw: unknown): ItemParamMap {
-  const map = new ItemParamMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function toNumberSet(raw: unknown): Set<number> {
-  const out = new Set<number>();
-  if (Array.isArray(raw)) {
-    for (const v of raw) if (typeof v === 'number') out.add(v);
-  }
-  return out;
-}
-
-function mapToDoc(map: ItemParamMap): GameDoc {
-  const doc: GameDoc = {};
-  for (const [k, v] of map.entries()) doc[String(k)] = v;
-  return doc;
-}
 
 /** Ported from emu.nebula.game.tower.StarTowerBuild. */
 export class StarTowerBuild implements StarTowerBuildSnapshot {
@@ -114,15 +85,15 @@ export class StarTowerBuild implements StarTowerBuildSnapshot {
     build.lock = Boolean(doc.lock);
     build.preference = Boolean(doc.preference);
     build.discard = Boolean(doc.discard);
-    build.score = typeof doc.score === 'number' ? doc.score : 0;
-    build.modifierState = typeof doc.modifierState === 'number' ? doc.modifierState : 0;
-    build.charIds = toIntArray(doc.charIds, [0, 0, 0]);
-    build.discIds = toIntArray(doc.discIds, [0, 0, 0, 0, 0, 0]);
+    build.score = num(doc.score);
+    build.modifierState = num(doc.modifierState);
+    build.charIds = Array.isArray(doc.charIds) ? numArray(doc.charIds) : [0, 0, 0];
+    build.discIds = Array.isArray(doc.discIds) ? numArray(doc.discIds) : [0, 0, 0, 0, 0, 0];
     build.charPots = toItemParamMap(doc.charPots);
     build.potentials = toItemParamMap(doc.potentials);
     build.subNoteSkills = toItemParamMap(doc.subNoteSkills);
     const hasSecondary = Array.isArray(doc.secondarySkills);
-    build.secondarySkillsSet = toNumberSet(doc.secondarySkills);
+    build.secondarySkillsSet = new Set(numArray(doc.secondarySkills));
     if (!hasSecondary) {
       build.refreshSecondarySkills();
       build.calculateScore();

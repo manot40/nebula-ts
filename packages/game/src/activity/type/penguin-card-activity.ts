@@ -8,6 +8,7 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
+import { isDoc, mapToDoc, num, numEntries } from '../../doc';
 
 export interface PenguinCardLevelStats {
   stars: number;
@@ -25,39 +26,25 @@ export class PenguinCardActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (
-      doc.completedLevels &&
-      typeof doc.completedLevels === 'object' &&
-      !Array.isArray(doc.completedLevels)
-    ) {
-      for (const [k, v] of Object.entries(doc.completedLevels as GameDoc)) {
+    if (isDoc(doc.completedLevels)) {
+      for (const [k, v] of Object.entries(doc.completedLevels)) {
         const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          const obj = v as GameDoc;
+        if (Number.isInteger(id) && isDoc(v)) {
+          const obj = v;
           this.completedLevels.set(id, {
-            stars: typeof obj.stars === 'number' ? obj.stars : 0,
-            score: typeof obj.score === 'number' ? obj.score : 0,
+            stars: num(obj.stars),
+            score: num(obj.score),
           });
         }
       }
     }
-    if (
-      doc.completedQuests &&
-      typeof doc.completedQuests === 'object' &&
-      !Array.isArray(doc.completedQuests)
-    ) {
-      for (const [k, v] of Object.entries(doc.completedQuests as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'number') this.completedQuests.set(id, v);
-      }
-    }
+    for (const [id, v] of numEntries(doc.completedQuests)) this.completedQuests.set(id, v);
   }
 
   toDocument(): GameDoc {
     const completedLevels: GameDoc = {};
     for (const [k, v] of this.completedLevels.entries()) completedLevels[String(k)] = { ...v };
-    const completedQuests: GameDoc = {};
-    for (const [k, v] of this.completedQuests.entries()) completedQuests[String(k)] = v;
+    const completedQuests = mapToDoc(this.completedQuests);
     return {
       _t: this.activityKind,
       id: this.id,

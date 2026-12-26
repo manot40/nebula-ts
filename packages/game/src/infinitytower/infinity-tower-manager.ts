@@ -17,6 +17,7 @@ import { PlayerChangeInfo } from '../player/player-change-info';
 import type { PlayerProgress } from '../player/player-progress';
 import { InfinityTowerSeasonLevelLog } from './infinity-tower-season-level-log';
 import { InfinityTowerSeasonLog } from './infinity-tower-season-log';
+import { docEntries, isDoc } from '../doc';
 
 export interface InfinityTowerHost {
   readonly uid: number;
@@ -55,14 +56,7 @@ export class InfinityTowerManager {
     if (this.seasonLogsCache) return this.seasonLogsCache;
     const map = new Map<number, InfinityTowerSeasonLog>();
     const raw = this.progress.getExtraField('infinityTowerSeasonLog');
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      for (const [k, v] of Object.entries(raw as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          map.set(id, InfinityTowerSeasonLog.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(raw)) map.set(id, InfinityTowerSeasonLog.fromDocument(v));
     this.seasonLogsCache = map;
     return map;
   }
@@ -346,8 +340,7 @@ export class InfinityTowerManager {
   private saveSeasonLog(seasonLog: InfinityTowerSeasonLog): void {
     const doc = seasonLog.toDocument();
     const existing = this.progress.getExtraField('infinityTowerSeasonLog');
-    const container: GameDoc =
-      existing && typeof existing === 'object' && !Array.isArray(existing) ? (existing as GameDoc) : {};
+    const container: GameDoc = isDoc(existing) ? existing : {};
     container[String(seasonLog.seasonId)] = doc;
     this.progress.setExtraField('infinityTowerSeasonLog', container);
     this.host.queueWrite(() =>

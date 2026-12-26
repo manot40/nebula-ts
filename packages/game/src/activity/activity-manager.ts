@@ -22,6 +22,7 @@ import { TaskActivity } from './type/task-activity';
 import { TowerDefenseActivity } from './type/tower-defense-activity';
 import { TrekkerVersusActivity } from './type/trekker-versus-activity';
 import { TrialActivity } from './type/trial-activity';
+import { isDoc, mapToDoc } from '../doc';
 
 export interface ActivityManagerHost {
   readonly uid: number;
@@ -77,10 +78,10 @@ export class ActivityManager {
 
   loadFromDocument(doc: GameDoc | null): void {
     this.activities.clear();
-    if (doc && doc.activities && typeof doc.activities === 'object' && !Array.isArray(doc.activities)) {
-      for (const [k, raw] of Object.entries(doc.activities as GameDoc)) {
+    if (doc && isDoc(doc.activities)) {
+      for (const [k, raw] of Object.entries(doc.activities)) {
         const id = Number(k);
-        if (!Number.isInteger(id) || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+        if (!Number.isInteger(id) || !isDoc(raw)) continue;
         const data = this.host.gameData.activityDataTable.get(id);
         if (!data) {
           this.queueSave = true;
@@ -88,7 +89,7 @@ export class ActivityManager {
         }
         const activity = this.createActivityFromData(data);
         if (!activity) continue;
-        activity.loadFromDocument(raw as GameDoc);
+        activity.loadFromDocument(raw);
         this.activities.set(id, activity);
       }
     }
@@ -198,8 +199,7 @@ export class ActivityManager {
   }
 
   toDocument(): GameDoc {
-    const activities: GameDoc = {};
-    for (const [k, v] of this.activities.entries()) activities[String(k)] = v.toDocument();
+    const activities = mapToDoc(this.activities, (v) => v.toDocument());
     return { _id: this.uid, activities };
   }
 

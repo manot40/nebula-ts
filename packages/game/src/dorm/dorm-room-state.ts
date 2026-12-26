@@ -3,6 +3,7 @@ import type { GameDoc } from '@nebula/model';
 import { DormRoomInfoSchema, type DormRoomInfo } from '@nebula/proto/gen/PublicDorm_pb';
 import { DormFurniture } from './dorm-furniture';
 import { DormRole } from './dorm-role';
+import { docArray, num } from '../doc';
 
 /** Ported from emu.nebula.game.dorm.DormRoomState. */
 export class DormRoomState {
@@ -19,21 +20,13 @@ export class DormRoomState {
   }
 
   static fromDocument(doc: GameDoc): DormRoomState {
-    const room = new DormRoomState(typeof doc.dormRoomId === 'number' ? doc.dormRoomId : 0);
-    room.discId = typeof doc.discId === 'number' ? doc.discId : 0;
+    const room = new DormRoomState(num(doc.dormRoomId));
+    room.discId = num(doc.discId);
     room.roomName = typeof doc.roomName === 'string' ? doc.roomName : '';
-    room.roomScene = typeof doc.roomScene === 'number' ? doc.roomScene : 0;
-    room.restNameTime = typeof doc.restNameTime === 'number' ? doc.restNameTime : 0;
-    if (Array.isArray(doc.furnitureList)) {
-      room.furnitureList = doc.furnitureList
-        .filter((f): f is GameDoc => typeof f === 'object' && f !== null && !Array.isArray(f))
-        .map((f) => DormFurniture.fromDocument(f));
-    }
-    if (Array.isArray(doc.roleList)) {
-      room.roleList = doc.roleList
-        .filter((r): r is GameDoc => typeof r === 'object' && r !== null && !Array.isArray(r))
-        .map((r) => DormRole.fromDocument(r));
-    }
+    room.roomScene = num(doc.roomScene);
+    room.restNameTime = num(doc.restNameTime);
+    room.furnitureList = docArray(doc.furnitureList).map((f) => DormFurniture.fromDocument(f));
+    room.roleList = docArray(doc.roleList).map((r) => DormRole.fromDocument(r));
     return room;
   }
 

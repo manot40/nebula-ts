@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { FurniturePresetInfoSchema, type FurniturePresetInfo } from '@nebula/proto/gen/PublicDorm_pb';
 import { DormFurniture } from './dorm-furniture';
+import { docArray, num } from '../doc';
 
 /** Ported from emu.nebula.game.dorm.DormPreset. */
 export class DormPreset {
@@ -18,17 +19,9 @@ export class DormPreset {
   }
 
   static fromDocument(doc: GameDoc): DormPreset {
-    const preset = new DormPreset(
-      typeof doc.buildId === 'number' ? doc.buildId : 0,
-      typeof doc.dormType === 'number' ? doc.dormType : 0,
-      typeof doc.createTime === 'number' ? doc.createTime : 0
-    );
+    const preset = new DormPreset(num(doc.buildId), num(doc.dormType), num(doc.createTime));
     preset.buildName = typeof doc.buildName === 'string' ? doc.buildName : '';
-    if (Array.isArray(doc.furnitureList)) {
-      preset.furnitureList = doc.furnitureList
-        .filter((f): f is GameDoc => typeof f === 'object' && f !== null && !Array.isArray(f))
-        .map((f) => DormFurniture.fromDocument(f));
-    }
+    preset.furnitureList = docArray(doc.furnitureList).map((f) => DormFurniture.fromDocument(f));
     return preset;
   }
 

@@ -1,5 +1,5 @@
 import type { GameData, GameStore } from '@nebula/model';
-import { KeyedLock, type AppConfig } from '@nebula/shared';
+import { KeyedLock, type AppConfig, shuffle } from '@nebula/shared';
 import type { ActivityModule } from '../activity/activity-module';
 import type { JointDrillModule } from '../jointdrill/joint-drill-module';
 import { Player, type PlayerAccount, type PlayerDeps } from './player';
@@ -129,12 +129,7 @@ export class PlayerModule {
       if (p !== exclude) list.push(p);
       if (list.length >= 10) break;
     }
-    for (let i = list.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = list[i]!;
-      list[i] = list[j]!;
-      list[j] = tmp;
-    }
+    shuffle(list);
     return list;
   }
 }

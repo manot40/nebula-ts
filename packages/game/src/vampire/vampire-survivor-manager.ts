@@ -8,6 +8,7 @@ import { AchievementCondition } from '../achievement/achievement-condition';
 import type { PlayerProgress } from '../player/player-progress';
 import { VampireSurvivorGame } from './vampire-survivor-game';
 import { VampireSurvivorLog } from './vampire-survivor-log';
+import { docEntries, isDoc } from '../doc';
 
 export interface VampireSurvivorHost {
   readonly uid: number;
@@ -116,8 +117,7 @@ export class VampireSurvivorManager {
       log.builds = [...game.builds];
       const doc = log.toDocument();
       const existing = this.progress.getExtraField('vampireLog');
-      const container: GameDoc =
-        existing && typeof existing === 'object' && !Array.isArray(existing) ? (existing as GameDoc) : {};
+      const container: GameDoc = isDoc(existing) ? existing : {};
       container[String(game.id)] = doc;
       this.progress.setExtraField('vampireLog', container);
       this.host.queueWrite(() =>
@@ -133,14 +133,7 @@ export class VampireSurvivorManager {
     if (this.vampireLogCache) return this.vampireLogCache;
     const map = new Map<number, VampireSurvivorLog>();
     const raw = this.progress.getExtraField('vampireLog');
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      for (const [k, v] of Object.entries(raw as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          map.set(id, VampireSurvivorLog.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(raw)) map.set(id, VampireSurvivorLog.fromDocument(v));
     this.vampireLogCache = map;
     return map;
   }

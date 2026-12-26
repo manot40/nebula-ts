@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { VampireSurvivorLevelSchema, type VampireSurvivorLevel } from '@nebula/proto/gen/Public_pb';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.vampire.VampireSurvivorLog. */
 export class VampireSurvivorLog {
@@ -14,7 +15,7 @@ export class VampireSurvivorLog {
   }
 
   static fromDocument(doc: GameDoc): VampireSurvivorLog {
-    const log = new VampireSurvivorLog(typeof doc.id === 'number' ? doc.id : 0);
+    const log = new VampireSurvivorLog(num(doc.id));
     if (typeof doc.score === 'number') log.score = doc.score;
     log.passed = doc.passed === true;
     if (Array.isArray(doc.builds)) {

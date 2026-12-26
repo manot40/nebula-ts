@@ -8,6 +8,7 @@ import {
 } from '@nebula/shared';
 import type { PlayerChangeInfo } from '../player/player-change-info';
 import { StarTowerVitaProject } from './star-tower-vita-project';
+import { isDoc, mapToDoc } from '../doc';
 
 export interface StarTowerVitaHost {
   readonly uid: number;
@@ -67,28 +68,24 @@ export class StarTowerVitaData {
     return change;
   }
 
-  loadFromDocument(raw: unknown): void {
+  loadFromDocument(doc: unknown): void {
     this.selectedProjectId = 1;
     this.projects.clear();
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-    const doc = raw as GameDoc;
+    if (!isDoc(doc)) return;
     if (typeof doc.selectedProjectId === 'number' && doc.selectedProjectId > 0) {
       this.selectedProjectId = doc.selectedProjectId;
     }
-    if (doc.projects && typeof doc.projects === 'object' && !Array.isArray(doc.projects)) {
-      for (const [k, v] of Object.entries(doc.projects as GameDoc)) {
-        if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-        const proj = StarTowerVitaProject.fromDocument(v as GameDoc);
+    if (isDoc(doc.projects)) {
+      for (const [k, v] of Object.entries(doc.projects)) {
+        if (!isDoc(v)) continue;
+        const proj = StarTowerVitaProject.fromDocument(v);
         this.projects.set(Number(k), proj);
       }
     }
   }
 
   toDocument(): GameDoc {
-    const projects: GameDoc = {};
-    for (const [k, v] of this.projects.entries()) {
-      projects[String(k)] = v.toDocument();
-    }
+    const projects = mapToDoc(this.projects, (v) => v.toDocument());
     return {
       selectedProjectId: this.selectedProjectId,
       projects,

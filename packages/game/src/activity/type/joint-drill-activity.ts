@@ -23,6 +23,7 @@ import { JointDrillQuest } from '../../jointdrill/joint-drill-quest';
 import { JointDrillRankEntry } from '../../jointdrill/joint-drill-rank-entry';
 import { JointDrillScore } from '../../jointdrill/joint-drill-score';
 import { PlayerChangeInfo } from '../../player/player-change-info';
+import { docEntries, isDoc, mapToDoc, numEntries } from '../../doc';
 
 const INT32_MAX = UNLIMITED_STOCK;
 const DAY_SECONDS = 86_400;
@@ -584,31 +585,21 @@ export class JointDrillActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.passedLevels && typeof doc.passedLevels === 'object' && !Array.isArray(doc.passedLevels)) {
+    if (isDoc(doc.passedLevels)) {
       this.passedLevels = new Map();
-      for (const [k, v] of Object.entries(doc.passedLevels as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && typeof v === 'number') this.passedLevels.set(id, v);
-      }
+      for (const [id, v] of numEntries(doc.passedLevels)) this.passedLevels.set(id, v);
     }
     if (typeof doc.totalScore === 'number') this.totalScore = doc.totalScore;
-    if (doc.quests && typeof doc.quests === 'object' && !Array.isArray(doc.quests)) {
+    if (isDoc(doc.quests)) {
       const map = new Map<number, JointDrillQuest>();
-      for (const [k, v] of Object.entries(doc.quests as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          map.set(id, JointDrillQuest.fromDocument(v as GameDoc));
-        }
-      }
+      for (const [id, v] of docEntries(doc.quests)) map.set(id, JointDrillQuest.fromDocument(v));
       this.questsMap = map;
     }
   }
 
   toDocument(): GameDoc {
-    const passedLevels: GameDoc = {};
-    for (const [k, v] of this.passedLevels.entries()) passedLevels[String(k)] = v;
-    const quests: GameDoc = {};
-    for (const [k, v] of this.quests.entries()) quests[String(k)] = v.toDocument();
+    const passedLevels = mapToDoc(this.passedLevels);
+    const quests = mapToDoc(this.quests, (v) => v.toDocument());
     return {
       _t: this.activityKind,
       id: this.id,

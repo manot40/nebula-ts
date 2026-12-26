@@ -48,6 +48,7 @@ import {
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { GameMail } from '../../mail/game-mail';
+import { big, docEntries, mapToDoc, num, numArray } from '../../doc';
 
 const INIT_HOT_VALUE = 100000n;
 const RIVAL_HOT_VALUE_PER_MINUTE = 2000n;
@@ -75,7 +76,7 @@ export class TrekkerVersusQuest {
   }
 
   static fromDocument(doc: GameDoc): TrekkerVersusQuest {
-    const q = new TrekkerVersusQuest(typeof doc.id === 'number' ? doc.id : 0);
+    const q = new TrekkerVersusQuest(num(doc.id));
     if (typeof doc.curProgress === 'number') q.curProgress = doc.curProgress;
     if (typeof doc.maxProgress === 'number') q.maxProgress = doc.maxProgress;
     q.claimed = doc.claimed === true;
@@ -430,40 +431,25 @@ export class TrekkerVersusActivity extends GameActivity {
     if (typeof doc.startDay === 'number') this.startDay = doc.startDay;
     if (typeof doc.level === 'number') this.level = doc.level;
     if (typeof doc.exp === 'number') this.exp = doc.exp;
-    if (typeof doc.buildId === 'bigint') this.buildId = doc.buildId;
-    else if (typeof doc.buildId === 'number') this.buildId = BigInt(doc.buildId);
+    this.buildId = big(doc.buildId, this.buildId);
     if (typeof doc.buildType === 'number') this.buildType = doc.buildType;
     if (typeof doc.difficult === 'number') this.difficult = doc.difficult;
     if (typeof doc.idleTime === 'number') this.idleTime = doc.idleTime;
-    if (typeof doc.selfHotValue === 'bigint') this.selfHotValue = doc.selfHotValue;
-    else if (typeof doc.selfHotValue === 'number') this.selfHotValue = BigInt(doc.selfHotValue);
+    this.selfHotValue = big(doc.selfHotValue, this.selfHotValue);
     if (Array.isArray(doc.duelHotValues)) {
       this.duelHotValues = doc.duelHotValues
         .filter((v): v is bigint | number => typeof v === 'bigint' || typeof v === 'number')
         .map((v) => (typeof v === 'bigint' ? v : BigInt(v)));
     }
-    if (Array.isArray(doc.hotValueRewardIds)) {
-      this.hotValueRewardIds = new Set(
-        doc.hotValueRewardIds.filter((v): v is number => typeof v === 'number')
-      );
-    }
-    if (Array.isArray(doc.duelRewardIds)) {
-      this.duelRewardIds = new Set(doc.duelRewardIds.filter((v): v is number => typeof v === 'number'));
-    }
+    if (Array.isArray(doc.hotValueRewardIds))
+      this.hotValueRewardIds = new Set(numArray(doc.hotValueRewardIds));
+    if (Array.isArray(doc.duelRewardIds)) this.duelRewardIds = new Set(numArray(doc.duelRewardIds));
     if (typeof doc.titleLevel === 'number') this.titleLevel = doc.titleLevel;
-    if (doc.quests && typeof doc.quests === 'object' && !Array.isArray(doc.quests)) {
-      for (const [k, v] of Object.entries(doc.quests as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.quests.set(id, TrekkerVersusQuest.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.quests)) this.quests.set(id, TrekkerVersusQuest.fromDocument(v));
   }
 
   toDocument(): GameDoc {
-    const quests: GameDoc = {};
-    for (const [k, v] of this.quests.entries()) quests[String(k)] = v.toDocument();
+    const quests = mapToDoc(this.quests, (v) => v.toDocument());
     return {
       _t: this.activityKind,
       id: this.id,

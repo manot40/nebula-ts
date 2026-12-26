@@ -12,6 +12,7 @@ import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { InstanceSettleData } from '../../instance/instance-settle-data';
 import { PlayerChangeInfo } from '../../player/player-change-info';
+import { big, docEntries, mapToDoc } from '../../doc';
 
 export class ActivityLevelInfo {
   star = 0;
@@ -20,8 +21,7 @@ export class ActivityLevelInfo {
   static fromDocument(doc: GameDoc): ActivityLevelInfo {
     const info = new ActivityLevelInfo();
     if (typeof doc.star === 'number') info.star = doc.star;
-    if (typeof doc.buildId === 'bigint') info.buildId = doc.buildId;
-    else if (typeof doc.buildId === 'number') info.buildId = BigInt(doc.buildId);
+    info.buildId = big(doc.buildId, info.buildId);
     return info;
   }
 
@@ -137,19 +137,11 @@ export class LevelsActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.levels && typeof doc.levels === 'object' && !Array.isArray(doc.levels)) {
-      for (const [k, v] of Object.entries(doc.levels as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.levels.set(id, ActivityLevelInfo.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.levels)) this.levels.set(id, ActivityLevelInfo.fromDocument(v));
   }
 
   toDocument(): GameDoc {
-    const levels: GameDoc = {};
-    for (const [k, v] of this.levels.entries()) levels[String(k)] = v.toDocument();
+    const levels = mapToDoc(this.levels, (v) => v.toDocument());
     return { _t: this.activityKind, id: this.id, levels };
   }
 

@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameData, GameDoc } from '@nebula/model';
 import { TowerVitaOptionSchema, UI32SSchema, type TowerVitaOption } from '@nebula/proto/gen/Public_pb';
+import { num, numArray } from '../doc';
 
 /** Ported from emu.nebula.game.tower.StarTowerVitaOption. */
 export class StarTowerVitaOption {
@@ -32,15 +33,13 @@ export class StarTowerVitaOption {
   }
 
   static fromDocument(doc: GameDoc): StarTowerVitaOption | null {
-    const id = typeof doc.id === 'number' ? doc.id : 0;
-    const type = typeof doc.type === 'number' ? doc.type : 0;
+    const id = num(doc.id);
+    const type = num(doc.type);
     if (id <= 0 || type <= 0) return null;
     const opt = new StarTowerVitaOption(id, type);
     if (typeof doc.booleanValue === 'boolean') opt.booleanValue = doc.booleanValue;
     if (typeof doc.integerValue === 'number') opt.integerValue = doc.integerValue;
-    if (Array.isArray(doc.listValues)) {
-      opt.listValues = doc.listValues.filter((v): v is number => typeof v === 'number');
-    }
+    if (Array.isArray(doc.listValues)) opt.listValues = numArray(doc.listValues);
     return opt;
   }
 

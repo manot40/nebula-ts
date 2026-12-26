@@ -1,5 +1,5 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import type { Player, TraceHuntLog } from '@nebula/game';
+import type { TraceHuntLog } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { I32Schema } from '@nebula/proto/gen/Public_pb';
 import { TraceHuntApplyReqSchema } from '@nebula/proto/gen/TraceHuntApply_pb';
@@ -13,6 +13,7 @@ import { TraceHuntRecommendRespSchema } from '@nebula/proto/gen/TraceHuntRecomme
 import { TraceHuntSettleReqSchema, TraceHuntSettleRespSchema } from '@nebula/proto/gen/TraceHuntSettle_pb';
 import { TraceHuntSweepReqSchema, TraceHuntSweepRespSchema } from '@nebula/proto/gen/TraceHuntSweep_pb';
 import { TraceHuntTraceRespSchema } from '@nebula/proto/gen/TraceHuntTrace_pb';
+import { getPlayer } from './helpers';
 import type { HandlerRegistry } from './registry';
 
 /** Registers all 8 Trace Hunt packet handlers. */
@@ -20,7 +21,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.trace_hunt_apply_req, {
     handle(session, message) {
       const req = fromBinary(TraceHuntApplyReqSchema, message);
-      const ok = (session!.player as Player).traceHuntManager.apply(
+      const ok = getPlayer(session).traceHuntManager.apply(
         Number(req.OwnerUID),
         req.BossID,
         req.Build?.BuildId ?? 0n
@@ -33,7 +34,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.trace_hunt_boss_reward_receive_req, {
     handle(session) {
-      const manager = (session!.player as Player).traceHuntManager;
+      const manager = getPlayer(session).traceHuntManager;
       const change = manager.claimReward();
       if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_boss_reward_receive_failed_ack);
       return session!.encodeMessage(
@@ -53,14 +54,14 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       return session!.encodeMessage(
         NetMsgId.trace_hunt_info_succeed_ack,
         TraceHuntInfoSchema,
-        (session!.player as Player).traceHuntManager.toProto()
+        getPlayer(session).traceHuntManager.toProto()
       );
     },
   });
 
   handlers.set(NetMsgId.trace_hunt_npc_settle_req, {
     handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const manager = player.traceHuntManager;
       const req = fromBinary(TraceHuntNpcSettleReqSchema, message);
       const change = manager.settleNpc(req.BossID, req.Difficulty, req.Score, req.Star);
@@ -91,7 +92,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.trace_hunt_settle_req, {
     handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const manager = player.traceHuntManager;
       const req = fromBinary(TraceHuntSettleReqSchema, message);
       const change = manager.settle(req.Score, req.Star);
@@ -115,7 +116,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.trace_hunt_sweep_req, {
     handle(session, message) {
-      const manager = (session!.player as Player).traceHuntManager;
+      const manager = getPlayer(session).traceHuntManager;
       const req = fromBinary(TraceHuntSweepReqSchema, message);
       const change = manager.sweep(Number(req.OwnerUID), req.BossID, req.BossCreateTime, req.Difficulty);
       if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_sweep_failed_ack);
@@ -133,7 +134,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.trace_hunt_trace_req, {
     handle(session, message) {
-      const manager = (session!.player as Player).traceHuntManager;
+      const manager = getPlayer(session).traceHuntManager;
       const req = fromBinary(I32Schema, message);
       const change = manager.trace(req.Value);
       if (!change) return session!.encodeMsg(NetMsgId.trace_hunt_trace_failed_ack);

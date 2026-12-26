@@ -17,6 +17,7 @@ import {
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { TraceHuntBoss } from './trace-hunt-boss';
 import { TraceHuntLog } from './trace-hunt-log';
+import { big, docArray, docEntries, mapToDoc } from '../doc';
 
 export interface TraceHuntHost {
   readonly uid: number;
@@ -99,34 +100,17 @@ export class TraceHuntManager {
     if (typeof doc.huntProgress === 'number') this.huntProgress = doc.huntProgress;
     if (typeof doc.huntCount === 'number') this.huntCount = doc.huntCount;
     if (typeof doc.assistCount === 'number') this.assistCount = doc.assistCount;
-    if (typeof doc.buildId === 'bigint') this.buildId = doc.buildId;
-    else if (typeof doc.buildId === 'number') this.buildId = BigInt(doc.buildId);
+    this.buildId = big(doc.buildId, this.buildId);
 
-    this.traceLogs = Array.isArray(doc.traceLogs)
-      ? doc.traceLogs
-          .filter((l): l is GameDoc => typeof l === 'object' && l !== null && !Array.isArray(l))
-          .map((l) => TraceHuntLog.fromDocument(l))
-      : [];
-    this.huntLogs = Array.isArray(doc.huntLogs)
-      ? doc.huntLogs
-          .filter((l): l is GameDoc => typeof l === 'object' && l !== null && !Array.isArray(l))
-          .map((l) => TraceHuntLog.fromDocument(l))
-      : [];
+    this.traceLogs = docArray(doc.traceLogs).map((l) => TraceHuntLog.fromDocument(l));
+    this.huntLogs = docArray(doc.huntLogs).map((l) => TraceHuntLog.fromDocument(l));
 
     this.bosses = new Map();
-    if (doc.bosses && typeof doc.bosses === 'object' && !Array.isArray(doc.bosses)) {
-      for (const [k, v] of Object.entries(doc.bosses as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.bosses.set(id, TraceHuntBoss.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.bosses)) this.bosses.set(id, TraceHuntBoss.fromDocument(v));
   }
 
   toDocument(): GameDoc {
-    const bosses: GameDoc = {};
-    for (const [k, v] of this.bosses.entries()) bosses[String(k)] = v.toDocument();
+    const bosses = mapToDoc(this.bosses, (v) => v.toDocument());
     return {
       _id: this.uid,
       controlId: this.controlId,

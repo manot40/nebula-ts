@@ -1,5 +1,5 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import { DormFurniture, type Player } from '@nebula/game';
+import { DormFurniture } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { DormAchievementRewardReceiveReqSchema } from '@nebula/proto/gen/DormAchievementRewardReceive_pb';
 import {
@@ -45,6 +45,7 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import { QuestDormRewardReceiveSucceedAckSchema } from '@nebula/proto/gen/QuestDormRewardRecevie_pb';
 import { DORM_DEFAULT_PRESET_NUM, DORM_LIKE_LIMIT, ItemParamMap, UNLIMITED_STOCK } from '@nebula/shared';
+import { getPlayer } from './helpers';
 import type { HandlerRegistry } from './registry';
 
 const INT32_MAX = UNLIMITED_STOCK;
@@ -61,7 +62,7 @@ function itemParamMapFromTemplates(items: readonly { Tid: number; Qty: number }[
 export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_achievement_reward_receive_req, {
     handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const req = fromBinary(DormAchievementRewardReceiveReqSchema, message);
       const rsp = player.dormManager.receiveAchievements(req.AchievementIds);
       if (!rsp) return session!.encodeMsg(NetMsgId.dorm_achievement_reward_receive_failed_ack);
@@ -75,7 +76,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_affinity_gift_send_req, {
     handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const manager = player.dormManager;
       const req = fromBinary(DormAffinityGiftSendReqSchema, message);
       const character = player.characters.getCharacterById(req.CharId);
@@ -99,7 +100,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_blocks_convert_req, {
     handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const req = fromBinary(UI32Schema, message);
       const change = player.dormManager.convertBlocks(req.Value);
       if (!change) return session!.encodeMsg(NetMsgId.dorm_blocks_convert_failed_ack);
@@ -113,7 +114,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_friend_like_req, {
     async handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const manager = player.dormManager;
       const req = fromBinary(DormFriendLikeReqSchema, message);
       const friendId = req.FriendId;
@@ -141,7 +142,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_friend_list_req, {
     async handle(session) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const manager = player.dormManager;
       const friends = await Promise.all(
         [...player.friendList.friends.values()].map(async ({ friendUid: uid }) => {
@@ -166,7 +167,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_friend_visit_req, {
     async handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const req = fromBinary(DormFriendVisitReqSchema, message);
       const friendId = req.FriendId;
       if (friendId <= 0n || friendId > BigInt(INT32_MAX)) {
@@ -210,7 +211,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_furniture_build_dec_req, {
     handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const req = fromBinary(DormFurnitureBuildDecInfoSchema, message);
       const change = player.dormManager.buildOrDecomposeFurniture(req);
       if (!change) return session!.encodeMsg(NetMsgId.dorm_furniture_build_dec_failed_ack);
@@ -224,7 +225,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_bag_list_req, {
     handle(session) {
-      const dorm = (session!.player as Player).dormManager;
+      const dorm = getPlayer(session).dormManager;
       const list = [];
       for (const [tid, qty] of dorm.furnitureCollection.entries()) {
         if (qty <= 0) continue;
@@ -249,7 +250,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
         }
       }
       if (buildId > 0) {
-        (session!.player as Player).dormManager.deletePreset(buildId);
+        getPlayer(session).dormManager.deletePreset(buildId);
       }
       return session!.encodeMsg(NetMsgId.dorm_furniture_preset_delete_succeed_ack);
     },
@@ -257,7 +258,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_furniture_preset_list_req, {
     handle(session) {
-      const dorm = (session!.player as Player).dormManager;
+      const dorm = getPlayer(session).dormManager;
       const presets = [...dorm.presets.values()].sort((a, b) => a.buildId - b.buildId);
       return session!.encodeMessage(
         NetMsgId.dorm_furniture_preset_list_succeed_ack,
@@ -274,7 +275,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(DormFurnitureSaveReqSchema, message);
       const list = req.FurniturePosInfoList.map((info) => DormFurniture.fromProto(info));
-      const createTime = (session!.player as Player).dormManager.saveFurnitureLayout(
+      const createTime = getPlayer(session).dormManager.saveFurnitureLayout(
         req.DormRoomId,
         list,
         req.BuildId
@@ -290,7 +291,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_get_change_data_req, {
     handle(session) {
-      const dorm = (session!.player as Player).dormManager;
+      const dorm = getPlayer(session).dormManager;
       return session!.encodeMessage(
         NetMsgId.dorm_get_change_data_succeed_ack,
         DormChangeDataRespSchema,
@@ -309,7 +310,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_get_furniture_num_req, {
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
-      const qty = (session!.player as Player).dormManager.getFurnitureCount(req.Value);
+      const qty = getPlayer(session).dormManager.getFurnitureCount(req.Value);
       return session!.encodeMessage(
         NetMsgId.dorm_get_furniture_num_succeed_ack,
         ItemTplSchema,
@@ -320,7 +321,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
 
   handlers.set(NetMsgId.dorm_info_list_req, {
     handle(session) {
-      const rsp = (session!.player as Player).dormManager.toProto();
+      const rsp = getPlayer(session).dormManager.toProto();
       return session!.encodeMessage(NetMsgId.dorm_info_list_succeed_ack, DormInfoListRespSchema, rsp);
     },
   });
@@ -328,7 +329,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_info_update_name_req, {
     handle(session, message) {
       const req = fromBinary(StringVSchema, message);
-      if (!(session!.player as Player).dormManager.renameRoom(req.Version, req.Value)) {
+      if (!getPlayer(session).dormManager.renameRoom(req.Version, req.Value)) {
         return session!.encodeMsg(NetMsgId.dorm_info_update_name_failed_ack);
       }
       return session!.encodeMsg(NetMsgId.dorm_info_update_name_succeed_ack);
@@ -339,7 +340,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
     handle(session, message) {
       const req = fromBinary(DormInvitationRoleReqSchema, message);
       const roleIds = req.InvitationRoleList.map((info) => info.RoleId);
-      if (!(session!.player as Player).dormManager.updateInvitationRoles(req.DormRoomId, roleIds)) {
+      if (!getPlayer(session).dormManager.updateInvitationRoles(req.DormRoomId, roleIds)) {
         return session!.encodeMsg(NetMsgId.dorm_invitation_role_failed_ack);
       }
       return session!.encodeMessage(NetMsgId.dorm_invitation_role_succeed_ack, NilSchema, create(NilSchema));
@@ -349,7 +350,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_layout_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(DormLayoutRewardReceiveReqSchema, message);
-      const change = (session!.player as Player).dormManager.receiveLayoutRewards(req.LayoutIds);
+      const change = getPlayer(session).dormManager.receiveLayoutRewards(req.LayoutIds);
       if (!change) return session!.encodeMsg(NetMsgId.dorm_layout_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.dorm_layout_reward_receive_succeed_ack,
@@ -362,7 +363,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_learn_req, {
     handle(session, message) {
       const req = fromBinary(NewbieInfoSchema, message);
-      (session!.player as Player).dormManager.setNewbieInfo(req.GroupId, req.StepId);
+      getPlayer(session).dormManager.setNewbieInfo(req.GroupId, req.StepId);
       return session!.encodeMsg(NetMsgId.dorm_learn_succeed_ack);
     },
   });
@@ -370,7 +371,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(DormRewardReceiveReqSchema, message);
-      const change = (session!.player as Player).dormManager.receiveRewards(req.rewardIds);
+      const change = getPlayer(session).dormManager.receiveRewards(req.rewardIds);
       if (!change) return session!.encodeMsg(NetMsgId.dorm_reward_receive_failed_ack);
       return session!.encodeMessage(
         NetMsgId.dorm_reward_receive_succeed_ack,
@@ -383,7 +384,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_role_interaction_req, {
     handle(session, message) {
       const req = fromBinary(DormRoleInteractionReqSchema, message);
-      const result = (session!.player as Player).dormManager.interactRoles(req.RoleInteractions);
+      const result = getPlayer(session).dormManager.interactRoles(req.RoleInteractions);
       if (!result) return session!.encodeMsg(NetMsgId.dorm_role_interaction_failed_ack);
 
       const infoList = result.interactions.map((interaction) =>
@@ -410,7 +411,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_role_skin_wear_req, {
     handle(session, message) {
       const req = fromBinary(DormRoleSkinSchema, message);
-      if (!(session!.player as Player).dormManager.setRoleSkin(req.RoleId, req.SkinId)) {
+      if (!getPlayer(session).dormManager.setRoleSkin(req.RoleId, req.SkinId)) {
         return session!.encodeMsg(NetMsgId.dorm_role_skin_wear_failed_ack);
       }
       return session!.encodeMsg(NetMsgId.dorm_role_skin_wear_succeed_ack);
@@ -420,7 +421,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_room_bgm_req, {
     handle(session, message) {
       const req = fromBinary(DormRoomBGMReqSchema, message);
-      const manager = (session!.player as Player).dormManager;
+      const manager = getPlayer(session).dormManager;
       for (const bgm of req.BGMList) {
         if (!manager.isRoomUnlocked(bgm.DormRoomId) || bgm.DiscId < 0) {
           return session!.encodeMsg(NetMsgId.dorm_room_bgm_failed_ack);
@@ -436,7 +437,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_set_default_room_req, {
     handle(session, message) {
       const req = fromBinary(DormSetDefaultRoomReqSchema, message);
-      if (!(session!.player as Player).dormManager.setDefaultRoomId(req.RoomId)) {
+      if (!getPlayer(session).dormManager.setDefaultRoomId(req.RoomId)) {
         return session!.encodeMsg(NetMsgId.dorm_set_default_room_failed_ack);
       }
       return session!.encodeMsg(NetMsgId.dorm_set_default_room_succeed_ack);
@@ -446,7 +447,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_set_room_scene_req, {
     handle(session, message) {
       const req = fromBinary(UI32VSchema, message);
-      if (!(session!.player as Player).dormManager.setRoomScene(req.Version, req.Value)) {
+      if (!getPlayer(session).dormManager.setRoomScene(req.Version, req.Value)) {
         return session!.encodeMsg(NetMsgId.dorm_set_room_scene_failed_ack);
       }
       return session!.encodeMsg(NetMsgId.dorm_set_room_scene_succeed_ack);
@@ -456,7 +457,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.dorm_update_preset_name_req, {
     handle(session, message) {
       const req = fromBinary(StringVSchema, message);
-      if (!(session!.player as Player).dormManager.renamePreset(req.Version, req.Value)) {
+      if (!getPlayer(session).dormManager.renamePreset(req.Version, req.Value)) {
         return session!.encodeMsg(NetMsgId.dorm_update_preset_name_failed_ack);
       }
       return session!.encodeMsg(NetMsgId.dorm_update_preset_name_succeed_ack);
@@ -466,7 +467,7 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
   handlers.set(NetMsgId.quest_dorm_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(UI32VSchema, message);
-      const dorm = (session!.player as Player).dormManager;
+      const dorm = getPlayer(session).dormManager;
       const change = dorm.receiveQuestRewards(req.Version, req.Value);
       if (!change) return session!.encodeMsg(NetMsgId.quest_dorm_reward_receive_failed_ack);
 

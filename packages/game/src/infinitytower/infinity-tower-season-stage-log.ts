@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { InfinityTowerSeasonStageSchema, type InfinityTowerSeasonStage } from '@nebula/proto/gen/Public_pb';
 import { InfinityTowerSeasonLevelLog } from './infinity-tower-season-level-log';
+import { docEntries, mapToDoc, num } from '../doc';
 
 /** Ported from emu.nebula.game.infinitytower.InfinityTowerSeasonStageLog. */
 export class InfinityTowerSeasonStageLog {
@@ -23,22 +24,15 @@ export class InfinityTowerSeasonStageLog {
   }
 
   static fromDocument(doc: GameDoc): InfinityTowerSeasonStageLog {
-    const log = new InfinityTowerSeasonStageLog(typeof doc.stageId === 'number' ? doc.stageId : 0);
+    const log = new InfinityTowerSeasonStageLog(num(doc.stageId));
     if (typeof doc.starRewards === 'number') log.starRewards = doc.starRewards;
-    if (doc.levels && typeof doc.levels === 'object' && !Array.isArray(doc.levels)) {
-      for (const [k, v] of Object.entries(doc.levels as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          log.levels.set(id, InfinityTowerSeasonLevelLog.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    for (const [id, v] of docEntries(doc.levels))
+      log.levels.set(id, InfinityTowerSeasonLevelLog.fromDocument(v));
     return log;
   }
 
   toDocument(): GameDoc {
-    const levels: GameDoc = {};
-    for (const [k, v] of this.levels.entries()) levels[String(k)] = v.toDocument();
+    const levels = mapToDoc(this.levels, (v) => v.toDocument());
     return {
       stageId: this.stageId,
       starRewards: this.starRewards,

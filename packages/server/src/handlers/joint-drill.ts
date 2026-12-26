@@ -1,5 +1,5 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import { JointDrillActivity, type JointDrillModule, type Player } from '@nebula/game';
+import { JointDrillActivity, type JointDrillModule } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { JointDrill2ApplyReqSchema, JointDrill2ApplyRespSchema } from '@nebula/proto/gen/JointDrill2Apply_pb';
 import { JointDrill2ContinueReqSchema } from '@nebula/proto/gen/JointDrill2Continue_pb';
@@ -16,6 +16,7 @@ import { JointDrillSyncReqSchema } from '@nebula/proto/gen/JointDrillSync_pb';
 import { JointDrillSettleSchema } from '@nebula/proto/gen/PublicJointDrill_pb';
 import { ChangeInfoSchema, ItemTplSchema, ItemTplsSchema } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime, type ItemParamMap } from '@nebula/shared';
+import { getPlayer } from './helpers';
 import type { HandlerRegistry } from './registry';
 
 export interface JointDrillHandlerDeps {
@@ -30,7 +31,7 @@ export function registerJointDrillHandlers(
   // v2 handlers
   handlers.set(NetMsgId.joint_drill_2_apply_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_apply_failed_ack);
       const req = fromBinary(JointDrill2ApplyReqSchema, message);
       const change = activity.applyMode2(
@@ -54,7 +55,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_2_continue_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_continue_failed_ack);
       const req = fromBinary(JointDrill2ContinueReqSchema, message);
       return session!.encodeMsg(
@@ -67,7 +68,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_2_game_over_req, {
     async handle(session) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_game_over_failed_ack);
       const score = await activity.settleLoss();
       if (!score) return session!.encodeMsg(NetMsgId.joint_drill_2_game_over_failed_ack);
@@ -81,7 +82,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_2_give_up_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_give_up_failed_ack);
       const req = fromBinary(JointDrill2GiveUpReqSchema, message);
       activity.syncGiveUpState(req.Floor, req.BossHps, req.Time, req.Damage, req.Record);
@@ -97,7 +98,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_2_retreat_req, {
     handle(session) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       return session!.encodeMsg(
         activity?.retreat()
           ? NetMsgId.joint_drill_2_retreat_succeed_ack
@@ -108,7 +109,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_2_settle_req, {
     async handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const activity = player.activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_settle_failed_ack);
       const req = fromBinary(JointDrill2SettleReqSchema, message);
@@ -123,7 +124,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_2_sync_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_sync_failed_ack);
       const req = fromBinary(JointDrill2SyncReqSchema, message);
       return session!.encodeMsg(
@@ -137,7 +138,7 @@ export function registerJointDrillHandlers(
   // v1 handlers
   handlers.set(NetMsgId.joint_drill_apply_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_apply_failed_ack);
       const req = fromBinary(JointDrillApplyReqSchema, message);
       const change = activity.apply(req.LevelId, req.BuildId, req.Simulate, req.BossHp, req.BossHpMax);
@@ -155,7 +156,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_continue_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_continue_failed_ack);
       const req = fromBinary(JointDrillContinueReqSchema, message);
       return session!.encodeMsg(
@@ -168,7 +169,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_game_over_req, {
     async handle(session) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_game_over_failed_ack);
       const score = await activity.settleLoss();
       if (!score) return session!.encodeMsg(NetMsgId.joint_drill_game_over_failed_ack);
@@ -182,7 +183,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_give_up_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_give_up_failed_ack);
       const req = fromBinary(JointDrillGiveUpReqSchema, message);
       activity.syncState(req.Floor, req.BossHp, 0n, req.Time, req.Damage, req.Record);
@@ -198,7 +199,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_quest_reward_receive_req, {
     handle(session) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_quest_reward_receive_failed_ack);
       const change = activity.claimQuests();
       if (!change) return session!.encodeMsg(NetMsgId.joint_drill_quest_reward_receive_failed_ack);
@@ -212,7 +213,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_rank_req, {
     async handle(session) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       const module = deps.jointDrillModule;
       if (!activity || !module) return session!.encodeMsg(NetMsgId.joint_drill_rank_failed_ack);
 
@@ -251,7 +252,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_retreat_req, {
     handle(session) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       return session!.encodeMsg(
         activity?.retreat()
           ? NetMsgId.joint_drill_retreat_succeed_ack
@@ -262,7 +263,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_settle_req, {
     async handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const activity = player.activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_settle_failed_ack);
       const req = fromBinary(JointDrillSettleReqSchema, message);
@@ -277,7 +278,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_sweep_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_sweep_failed_ack);
       const req = fromBinary(JointDrillSweepReqSchema, message);
       const change = activity.sweep(req.LevelId, req.Count);
@@ -302,7 +303,7 @@ export function registerJointDrillHandlers(
 
   handlers.set(NetMsgId.joint_drill_sync_req, {
     handle(session, message) {
-      const activity = (session!.player as Player).activityManager.getFirstActivity(JointDrillActivity);
+      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
       if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_sync_failed_ack);
       const req = fromBinary(JointDrillSyncReqSchema, message);
       return session!.encodeMsg(

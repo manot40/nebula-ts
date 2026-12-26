@@ -38,6 +38,7 @@ import { StarTowerPotentialPreset } from './star-tower-potential-preset';
 import { StarTowerVitaData } from './star-tower-vita-data';
 import { StarTowerVitaOption } from './star-tower-vita-option';
 import { StarTowerVitaProject } from './star-tower-vita-project';
+import { isDoc, mapToDoc } from '../doc';
 
 export interface StarTowerHost {
   readonly uid: number;
@@ -110,19 +111,18 @@ export class StarTowerManager {
   }
 
   private towerNpcsToDocument(): GameDoc {
-    const out: GameDoc = {};
-    for (const [id, npc] of this.towerNpcs.entries()) out[String(id)] = npc.toDocument();
+    const out = mapToDoc(this.towerNpcs, (v) => v.toDocument());
     return out;
   }
 
   loadProgressExtras(): void {
     this.towerNpcs.clear();
     const rawNpcs = this.host.progress.getExtraField('towerNpcs');
-    if (rawNpcs && typeof rawNpcs === 'object' && !Array.isArray(rawNpcs)) {
+    if (isDoc(rawNpcs)) {
       const npcHost = this.getNpcHost();
-      for (const [k, v] of Object.entries(rawNpcs as GameDoc)) {
-        if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-        const npc = StarTowerNpcData.fromDocument(npcHost, { ...(v as GameDoc), id: Number(k) });
+      for (const [k, v] of Object.entries(rawNpcs)) {
+        if (!isDoc(v)) continue;
+        const npc = StarTowerNpcData.fromDocument(npcHost, { ...v, id: Number(k) });
         this.towerNpcs.set(npc.id, npc);
       }
     }

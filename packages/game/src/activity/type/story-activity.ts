@@ -12,6 +12,7 @@ import {
 import type { ActivityManager } from '../activity-manager';
 import { GameActivity } from '../game-activity';
 import { PlayerChangeInfo } from '../../player/player-change-info';
+import { big, docEntries, mapToDoc, num, numArray, numEntries } from '../../doc';
 
 export class ActivityStoryInfo {
   id: number;
@@ -31,27 +32,15 @@ export class ActivityStoryInfo {
   }
 
   static fromDocument(doc: GameDoc): ActivityStoryInfo {
-    const info = new ActivityStoryInfo(typeof doc.id === 'number' ? doc.id : 0);
-    if (doc.major && typeof doc.major === 'object' && !Array.isArray(doc.major)) {
-      for (const [k, v] of Object.entries(doc.major as GameDoc)) {
-        const g = Number(k);
-        if (Number.isInteger(g) && typeof v === 'number') info.major.set(g, v);
-      }
-    }
-    if (doc.personality && typeof doc.personality === 'object' && !Array.isArray(doc.personality)) {
-      for (const [k, v] of Object.entries(doc.personality as GameDoc)) {
-        const g = Number(k);
-        if (Number.isInteger(g) && typeof v === 'number') info.personality.set(g, v);
-      }
-    }
+    const info = new ActivityStoryInfo(num(doc.id));
+    for (const [g, v] of numEntries(doc.major)) info.major.set(g, v);
+    for (const [g, v] of numEntries(doc.personality)) info.personality.set(g, v);
     return info;
   }
 
   toDocument(): GameDoc {
-    const major: GameDoc = {};
-    for (const [k, v] of this.major.entries()) major[String(k)] = v;
-    const personality: GameDoc = {};
-    for (const [k, v] of this.personality.entries()) personality[String(k)] = v;
+    const major = mapToDoc(this.major);
+    const personality = mapToDoc(this.personality);
     return { id: this.id, major, personality };
   }
 
@@ -122,24 +111,13 @@ export class StoryActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.stories && typeof doc.stories === 'object' && !Array.isArray(doc.stories)) {
-      for (const [k, v] of Object.entries(doc.stories as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.stories.set(id, ActivityStoryInfo.fromDocument(v as GameDoc));
-        }
-      }
-    }
-    if (Array.isArray(doc.evidences)) {
-      this.evidences = new Set(doc.evidences.filter((v): v is number => typeof v === 'number'));
-    }
-    if (typeof doc.buildId === 'bigint') this.buildId = doc.buildId;
-    else if (typeof doc.buildId === 'number') this.buildId = BigInt(doc.buildId);
+    for (const [id, v] of docEntries(doc.stories)) this.stories.set(id, ActivityStoryInfo.fromDocument(v));
+    if (Array.isArray(doc.evidences)) this.evidences = new Set(numArray(doc.evidences));
+    this.buildId = big(doc.buildId, this.buildId);
   }
 
   toDocument(): GameDoc {
-    const stories: GameDoc = {};
-    for (const [k, v] of this.stories.entries()) stories[String(k)] = v.toDocument();
+    const stories = mapToDoc(this.stories, (v) => v.toDocument());
     return {
       _t: this.activityKind,
       id: this.id,

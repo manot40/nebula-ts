@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { FurnitureInfoSchema, type FurnitureInfo } from '@nebula/proto/gen/PublicDorm_pb';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.dorm.DormFurniture. */
 export class DormFurniture {
@@ -23,13 +24,7 @@ export class DormFurniture {
   }
 
   static fromDocument(doc: GameDoc): DormFurniture {
-    return new DormFurniture(
-      typeof doc.furnitureId === 'number' ? doc.furnitureId : 0,
-      typeof doc.x === 'number' ? doc.x : 0,
-      typeof doc.y === 'number' ? doc.y : 0,
-      typeof doc.z === 'number' ? doc.z : 0,
-      typeof doc.rotation === 'number' ? doc.rotation : 0
-    );
+    return new DormFurniture(num(doc.furnitureId), num(doc.x), num(doc.y), num(doc.z), num(doc.rotation));
   }
 
   toDocument(): GameDoc {

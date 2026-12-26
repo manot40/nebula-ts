@@ -39,6 +39,7 @@ import {
 import { Bitset, ItemParamMap, getCurrentServerTime } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { SoldierGame } from './soldier-game';
+import { docArray, docEntries, isDoc, mapToDoc, num, numArray, numEntries } from '../doc';
 
 const MAX_RECENT_REPORTS = 10;
 const MAX_FAVORITE_REPORTS = 10;
@@ -92,34 +93,25 @@ export class SeasonState {
 
   static fromDocument(doc: GameDoc): SeasonState {
     const s = new SeasonState();
-    s.seasonId = typeof doc.seasonId === 'number' ? doc.seasonId : 1;
-    s.rewardExp = typeof doc.rewardExp === 'number' ? doc.rewardExp : 0;
-    s.curRewardLv = typeof doc.curRewardLv === 'number' ? doc.curRewardLv : 0;
-    s.curGradeChallengeId = typeof doc.curGradeChallengeId === 'number' ? doc.curGradeChallengeId : 0;
-    s.curGradeExp = typeof doc.curGradeExp === 'number' ? doc.curGradeExp : 0;
-    s.score = typeof doc.score === 'number' ? doc.score : 0;
+    s.seasonId = num(doc.seasonId, 1);
+    s.rewardExp = num(doc.rewardExp);
+    s.curRewardLv = num(doc.curRewardLv);
+    s.curGradeChallengeId = num(doc.curGradeChallengeId);
+    s.curGradeExp = num(doc.curGradeExp);
+    s.score = num(doc.score);
     s.unlockedTechNodes = toBitset(doc.unlockedTechNodes);
     s.endingHandbook = toBitset(doc.endingHandbook);
     s.equipHandbook = toBitset(doc.equipHandbook);
     s.itemHandbook = toBitset(doc.itemHandbook);
-    if (doc.newbies && typeof doc.newbies === 'object' && !Array.isArray(doc.newbies)) {
-      for (const [k, v] of Object.entries(doc.newbies as GameDoc)) {
-        if (typeof v === 'number') s.newbies.set(Number(k), v);
-      }
-    }
-    if (Array.isArray(doc.completedChallenges)) {
-      for (const v of doc.completedChallenges) {
-        if (typeof v === 'number') s.completedChallenges.add(v);
-      }
-    }
+    s.newbies = new Map(numEntries(doc.newbies));
+    s.completedChallenges = new Set(numArray(doc.completedChallenges));
     s.recentReports = parseReports(doc.recentReports);
     s.favoriteReports = parseReports(doc.favoriteReports);
     return s;
   }
 
   toDocument(): GameDoc {
-    const newbies: GameDoc = {};
-    for (const [k, v] of this.newbies.entries()) newbies[String(k)] = v;
+    const newbies = mapToDoc(this.newbies);
     return {
       seasonId: this.seasonId,
       rewardExp: this.rewardExp,
@@ -145,33 +137,22 @@ function toBitset(raw: unknown): Bitset {
 }
 
 function parseReports(raw: unknown): BattleReportData[] {
-  if (!Array.isArray(raw)) return [];
-  const out: BattleReportData[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-    const d = item as GameDoc;
-    out.push({
-      reportId: typeof d.reportId === 'string' ? d.reportId : '',
-      gradeChallengeId: typeof d.gradeChallengeId === 'number' ? d.gradeChallengeId : 0,
-      bossAbilityId: typeof d.bossAbilityId === 'number' ? d.bossAbilityId : 0,
-      nodeIndex: typeof d.nodeIndex === 'number' ? d.nodeIndex : 0,
-      remainingHp: typeof d.remainingHp === 'number' ? d.remainingHp : 0,
-      totalCoin: typeof d.totalCoin === 'number' ? d.totalCoin : 0,
-      cardIds: Array.isArray(d.cardIds) ? d.cardIds.filter((x): x is number => typeof x === 'number') : [],
-      chess: Array.isArray(d.chess)
-        ? d.chess
-            .filter((c): c is GameDoc => typeof c === 'object' && c !== null && !Array.isArray(c))
-            .map((c) => ({
-              tid: typeof c.tid === 'number' ? c.tid : 0,
-              star: typeof c.star === 'number' ? c.star : 0,
-            }))
-        : [],
-      result: Boolean(d.result),
-      score: typeof d.score === 'number' ? d.score : 0,
-      time: typeof d.time === 'number' ? d.time : 0,
-    });
-  }
-  return out;
+  return docArray(raw).map((d) => ({
+    reportId: typeof d.reportId === 'string' ? d.reportId : '',
+    gradeChallengeId: num(d.gradeChallengeId),
+    bossAbilityId: num(d.bossAbilityId),
+    nodeIndex: num(d.nodeIndex),
+    remainingHp: num(d.remainingHp),
+    totalCoin: num(d.totalCoin),
+    cardIds: numArray(d.cardIds),
+    chess: docArray(d.chess).map((c) => ({
+      tid: num(c.tid),
+      star: num(c.star),
+    })),
+    result: Boolean(d.result),
+    score: num(d.score),
+    time: num(d.time),
+  }));
 }
 
 function reportToDoc(r: BattleReportData): GameDoc {
@@ -215,23 +196,15 @@ export class SoldierManager {
       this.save();
       return;
     }
-    if (doc.seasons && typeof doc.seasons === 'object' && !Array.isArray(doc.seasons)) {
-      for (const [k, v] of Object.entries(doc.seasons as GameDoc)) {
-        if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-        const id = Number(k);
-        if (!Number.isInteger(id)) continue;
-        this.seasons.set(id, SeasonState.fromDocument(v as GameDoc));
-      }
-    }
-    if (doc.activeRun && typeof doc.activeRun === 'object' && !Array.isArray(doc.activeRun)) {
-      const run = SoldierGame.fromDocument(this, doc.activeRun as GameDoc);
+    for (const [id, v] of docEntries(doc.seasons)) this.seasons.set(id, SeasonState.fromDocument(v));
+    if (isDoc(doc.activeRun)) {
+      const run = SoldierGame.fromDocument(this, doc.activeRun);
       if (run.inProgress()) this.activeRun = run;
     }
   }
 
   toDocument(): GameDoc {
-    const seasons: GameDoc = {};
-    for (const [k, v] of this.seasons.entries()) seasons[String(k)] = v.toDocument();
+    const seasons = mapToDoc(this.seasons, (v) => v.toDocument());
     return {
       _id: this.uid,
       seasons,

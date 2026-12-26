@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ElementType, ItemType, type GameData } from '@nebula/model';
 import { GAME_VERSION } from '@nebula/shared';
+import { isDoc } from './doc';
 
 const ELEMENT_NAMES = new Map<number, string>([
   [ElementType.INHERIT.value, 'INHERIT'],
@@ -33,7 +34,7 @@ async function loadLanguageMap(
   try {
     const raw = await readFile(filePath, 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isDoc(parsed)) {
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(parsed)) {
         if (typeof v === 'string') out[k] = v;

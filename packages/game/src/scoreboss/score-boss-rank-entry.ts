@@ -10,38 +10,10 @@ import {
   type ScoreBossRankData,
   type ScoreBossRankTeam,
 } from '@nebula/proto/gen/ScoreBossRank_pb';
-import { Bitset, ItemParamMap } from '@nebula/shared';
+import { ItemParamMap } from '@nebula/shared';
 import type { StarTowerBuildSnapshot } from '../jointdrill/joint-drill-build';
-import type { RankPlayerView } from '../jointdrill/joint-drill-rank-entry';
-
-function readIntParamMap(raw: unknown): ItemParamMap {
-  const map = new ItemParamMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function readIntArray(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((v): v is number => typeof v === 'number');
-}
-
-function secondaryToArray(raw: Bitset | readonly number[]): number[] {
-  if (Array.isArray(raw)) return [...raw];
-  const out: number[] = [];
-  const data = (raw as Bitset).getData();
-  for (let i = 0; i < data.length; i++) {
-    const word = data[i]!;
-    for (let bit = 0; bit < 64; bit++) {
-      if ((word & (1n << BigInt(bit))) !== 0n) out.push(i * 64 + bit);
-    }
-  }
-  return out;
-}
+import { secondaryToArray, type RankPlayerView } from '../jointdrill/joint-drill-rank-entry';
+import { docArray, docEntries, mapToDoc, num, numArray, toItemParamMap } from '../doc';
 
 export class ScoreBossCharEntry {
   id: number;
@@ -53,10 +25,7 @@ export class ScoreBossCharEntry {
   }
 
   static fromDocument(doc: GameDoc): ScoreBossCharEntry {
-    return new ScoreBossCharEntry(
-      typeof doc.id === 'number' ? doc.id : 0,
-      typeof doc.level === 'number' ? doc.level : 0
-    );
+    return new ScoreBossCharEntry(num(doc.id), num(doc.level));
   }
 
   toDocument(): GameDoc {
@@ -111,16 +80,12 @@ export class ScoreBossTeamEntry {
     if (typeof doc.stars === 'number') entry.stars = doc.stars;
     if (typeof doc.levelScore === 'number') entry.levelScore = doc.levelScore;
     if (typeof doc.skillScore === 'number') entry.skillScore = doc.skillScore;
-    if (Array.isArray(doc.characters)) {
-      entry.characters = doc.characters
-        .filter((c): c is GameDoc => typeof c === 'object' && c !== null && !Array.isArray(c))
-        .map((c) => ScoreBossCharEntry.fromDocument(c));
-    }
+    entry.characters = docArray(doc.characters).map((c) => ScoreBossCharEntry.fromDocument(c));
     if (Array.isArray(doc.discs)) {
-      entry.discs = readIntArray(doc.discs);
-      entry.potentials = readIntParamMap(doc.potentials);
-      entry.notes = readIntParamMap(doc.notes);
-      entry.secondaryIds = readIntArray(doc.secondaryIds);
+      entry.discs = numArray(doc.discs);
+      entry.potentials = toItemParamMap(doc.potentials);
+      entry.notes = toItemParamMap(doc.notes);
+      entry.secondaryIds = numArray(doc.secondaryIds);
     }
     return entry;
   }
@@ -235,8 +200,8 @@ export class ScoreBossRankEntry {
   }
 
   static fromDocument(doc: GameDoc): ScoreBossRankEntry {
-    const uid = typeof doc._id === 'number' ? doc._id : 0;
-    const controlId = typeof doc.controlId === 'number' ? doc.controlId : 0;
+    const uid = num(doc._id);
+    const controlId = num(doc.controlId);
     const entry = new ScoreBossRankEntry(uid, controlId);
     if (typeof doc.name === 'string') entry.name = doc.name;
     if (typeof doc.level === 'number') entry.level = doc.level;
@@ -244,25 +209,17 @@ export class ScoreBossRankEntry {
     if (typeof doc.avatarFrame === 'number') entry.avatarFrame = doc.avatarFrame;
     if (typeof doc.titlePrefix === 'number') entry.titlePrefix = doc.titlePrefix;
     if (typeof doc.titleSuffix === 'number') entry.titleSuffix = doc.titleSuffix;
-    entry.honor = readIntArray(doc.honor);
-    entry.honorAff = readIntArray(doc.honorAff);
+    entry.honor = numArray(doc.honor);
+    entry.honorAff = numArray(doc.honorAff);
     if (typeof doc.score === 'number') entry.score = doc.score;
     if (typeof doc.stars === 'number') entry.stars = doc.stars;
-    entry.claimedRewards = new Set(readIntArray(doc.claimedRewards));
-    if (doc.teams && typeof doc.teams === 'object' && !Array.isArray(doc.teams)) {
-      for (const [k, v] of Object.entries(doc.teams as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          entry.teams.set(id, ScoreBossTeamEntry.fromDocument(v as GameDoc));
-        }
-      }
-    }
+    entry.claimedRewards = new Set(numArray(doc.claimedRewards));
+    for (const [id, v] of docEntries(doc.teams)) entry.teams.set(id, ScoreBossTeamEntry.fromDocument(v));
     return entry;
   }
 
   toDocument(): GameDoc {
-    const teams: GameDoc = {};
-    for (const [k, v] of this.teams.entries()) teams[String(k)] = v.toDocument();
+    const teams = mapToDoc(this.teams, (v) => v.toDocument());
     return {
       _id: this.playerUid,
       name: this.name,

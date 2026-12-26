@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { TraceHuntLogEntrySchema, type TraceHuntLogEntry } from '@nebula/proto/gen/Public_pb';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.tracehunt.TraceHuntLog. */
 export class TraceHuntLog {
@@ -13,7 +14,7 @@ export class TraceHuntLog {
   }
 
   static fromDocument(doc: GameDoc): TraceHuntLog {
-    const id = typeof doc.id === 'number' ? doc.id : 0;
+    const id = num(doc.id);
     const args = Array.isArray(doc.args) ? doc.args.filter((a): a is string => typeof a === 'string') : [];
     return new TraceHuntLog(id, ...args);
   }

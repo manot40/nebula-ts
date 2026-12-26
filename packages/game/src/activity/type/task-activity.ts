@@ -10,6 +10,7 @@ import { GameActivity } from '../game-activity';
 import type { PlayerChangeInfo } from '../../player/player-change-info';
 import { LevelsActivity } from './levels-activity';
 import { StoryActivity } from './story-activity';
+import { docEntries, mapToDoc, numArray } from '../../doc';
 
 /** Ported from emu.nebula.game.activity.type.TaskActivity. */
 export class TaskActivity extends GameActivity {
@@ -141,22 +142,12 @@ export class TaskActivity extends GameActivity {
   }
 
   loadFromDocument(doc: GameDoc): void {
-    if (doc.quests && typeof doc.quests === 'object' && !Array.isArray(doc.quests)) {
-      for (const [k, v] of Object.entries(doc.quests as GameDoc)) {
-        const id = Number(k);
-        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
-          this.quests.set(id, ActivityTaskQuest.fromDocument(v as GameDoc));
-        }
-      }
-    }
-    if (Array.isArray(doc.completedGroups)) {
-      this.completedGroups = new Set(doc.completedGroups.filter((v): v is number => typeof v === 'number'));
-    }
+    for (const [id, v] of docEntries(doc.quests)) this.quests.set(id, ActivityTaskQuest.fromDocument(v));
+    if (Array.isArray(doc.completedGroups)) this.completedGroups = new Set(numArray(doc.completedGroups));
   }
 
   toDocument(): GameDoc {
-    const quests: GameDoc = {};
-    for (const [k, v] of this.quests.entries()) quests[String(k)] = v.toDocument();
+    const quests = mapToDoc(this.quests, (v) => v.toDocument());
     return {
       _t: this.activityKind,
       id: this.id,

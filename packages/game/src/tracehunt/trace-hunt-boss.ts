@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { GameDoc } from '@nebula/model';
 import { TraceHuntBossCollectionSchema, type TraceHuntBossCollection } from '@nebula/proto/gen/Public_pb';
+import { num } from '../doc';
 
 /** Ported from emu.nebula.game.tracehunt.TraceHuntBoss. */
 export class TraceHuntBoss {
@@ -21,7 +22,7 @@ export class TraceHuntBoss {
   }
 
   static fromDocument(doc: GameDoc): TraceHuntBoss {
-    const boss = new TraceHuntBoss(typeof doc.id === 'number' ? doc.id : 0);
+    const boss = new TraceHuntBoss(num(doc.id));
     if (typeof doc.hunts === 'number') boss.hunts = doc.hunts;
     if (typeof doc.assists === 'number') boss.assists = doc.assists;
     return boss;

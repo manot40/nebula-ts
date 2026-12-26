@@ -9,7 +9,6 @@ import type {
   SoldierStoryPersonalityOptionDef,
   SoldierStrategyCardDef,
 } from '@nebula/model';
-import { BattleCaseDataSchema as _unusedBattleCaseDataSchema } from '@nebula/proto/gen/PublicStarTower_pb';
 import {
   ClientSyncCaseDataSchema,
   DeploySyncCaseDataSchema,
@@ -81,11 +80,10 @@ import {
   type SoldierInteractReq,
   type SoldierInteractResp,
 } from '@nebula/proto/gen/SoldierInteract_pb';
-import { WeightedList, randomElement, randomRange } from '@nebula/shared';
+import { WeightedList, randomElement, randomRange, shuffle } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import type { SoldierManager } from './soldier-manager';
-
-void _unusedBattleCaseDataSchema;
+import { docArray, isDoc, mapToDoc, num, numArray } from '../doc';
 
 export interface ChessEntry {
   uid: number;
@@ -104,19 +102,10 @@ export interface EquipEntry {
 const INT32_MAX = 2_147_483_647;
 const AFTER_CARD_ENTER_NODE = 2;
 
-function toNumArray(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((v): v is number => typeof v === 'number');
-}
-
-function toNumSet(raw: unknown): Set<number> {
-  return new Set(toNumArray(raw));
-}
-
 function toStrIntMap(raw: unknown): Map<string, number> {
   const out = new Map<string, number>();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
+  if (isDoc(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
       if (typeof v === 'number') out.set(k, v);
     }
   }
@@ -125,33 +114,12 @@ function toStrIntMap(raw: unknown): Map<string, number> {
 
 function toStrIntListMap(raw: unknown): Map<string, number[]> {
   const out = new Map<string, number[]>();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      if (Array.isArray(v)) out.set(k, toNumArray(v));
+  if (isDoc(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
+      if (Array.isArray(v)) out.set(k, numArray(v));
     }
   }
   return out;
-}
-
-function strIntMapToDoc(map: Map<string, number>): GameDoc {
-  const doc: GameDoc = {};
-  for (const [k, v] of map.entries()) doc[k] = v;
-  return doc;
-}
-
-function strIntListMapToDoc(map: Map<string, number[]>): GameDoc {
-  const doc: GameDoc = {};
-  for (const [k, v] of map.entries()) doc[k] = [...v];
-  return doc;
-}
-
-function shuffle<T>(arr: T[]): void {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = arr[i]!;
-    arr[i] = arr[j]!;
-    arr[j] = tmp;
-  }
 }
 
 function paramAt(param: readonly number[] | undefined, index: number, fallback: number): number {
@@ -291,85 +259,76 @@ export class SoldierGame {
   }
 
   static fromDocument(manager: SoldierManager, doc: GameDoc): SoldierGame {
-    const seasonId = typeof doc.seasonId === 'number' ? doc.seasonId : 1;
-    const challengeId = typeof doc.gradeChallengeId === 'number' ? doc.gradeChallengeId : 0;
+    const seasonId = num(doc.seasonId, 1);
+    const challengeId = num(doc.gradeChallengeId);
     const g = new SoldierGame(manager, seasonId, challengeId);
-    const num = (k: string, d = 0): number => (typeof doc[k] === 'number' ? (doc[k] as number) : d);
 
-    g.bossAbilityId = num('bossAbilityId');
-    g.stage = num('stage');
-    g.nodeIndex = num('nodeIndex');
-    g.passedNodes = num('passedNodes');
-    g.hp = num('hp', SoldierGame.DEFAULT_INITIAL_HP);
-    g.coin = num('coin');
-    g.totalCoinEarned = num('totalCoinEarned');
-    g.shopLevel = num('shopLevel', SoldierGame.INITIAL_SHOP_LEVEL);
-    g.shopExp = num('shopExp');
+    g.bossAbilityId = num(doc.bossAbilityId);
+    g.stage = num(doc.stage);
+    g.nodeIndex = num(doc.nodeIndex);
+    g.passedNodes = num(doc.passedNodes);
+    g.hp = num(doc.hp, SoldierGame.DEFAULT_INITIAL_HP);
+    g.coin = num(doc.coin);
+    g.totalCoinEarned = num(doc.totalCoinEarned);
+    g.shopLevel = num(doc.shopLevel, SoldierGame.INITIAL_SHOP_LEVEL);
+    g.shopExp = num(doc.shopExp);
     g.shopLocked = Boolean(doc.shopLocked);
-    g.freeRefreshes = num('freeRefreshes');
-    g.tempFreeRefreshes = num('tempFreeRefreshes');
-    g.interestCapBonus = num('interestCapBonus');
-    g.winningStreak = num('winningStreak');
-    g.losingStreak = num('losingStreak');
-    g.deployVersion = num('deployVersion', 1);
-    g.nextChessUid = num('nextChessUid', 1);
-    g.nextEquipUid = num('nextEquipUid', 1);
-    g.dataVersion = num('dataVersion', 1);
+    g.freeRefreshes = num(doc.freeRefreshes);
+    g.tempFreeRefreshes = num(doc.tempFreeRefreshes);
+    g.interestCapBonus = num(doc.interestCapBonus);
+    g.winningStreak = num(doc.winningStreak);
+    g.losingStreak = num(doc.losingStreak);
+    g.deployVersion = num(doc.deployVersion, 1);
+    g.nextChessUid = num(doc.nextChessUid, 1);
+    g.nextEquipUid = num(doc.nextEquipUid, 1);
+    g.dataVersion = num(doc.dataVersion, 1);
     g.clientData = typeof doc.clientData === 'string' ? doc.clientData : '';
     g.usedLastStand = Boolean(doc.usedLastStand);
-    g.lastCaseId = num('lastCaseId');
-    g.phase = num('phase', SoldierGame.PHASE_BOSS_ABILITY);
-    g.returnPhaseAfterSelectCard = num('returnPhaseAfterSelectCard');
-    g.mainCaseId = num('mainCaseId');
-    g.shopCaseId = num('shopCaseId');
-    g.deployOptCaseId = num('deployOptCaseId');
-    g.clientEventCaseId = num('clientEventCaseId');
-    g.equipSyncCaseId = num('equipSyncCaseId');
-    g.currentFloorId = num('currentFloorId');
-    g.eventBattleId = num('eventBattleId');
-    g.storyId = num('storyId');
-    g.storySelectedIndex = num('storySelectedIndex');
-    g.storyDicePoint = num('storyDicePoint');
-    g.pendingCardPicks = num('pendingCardPicks');
-    g.cardRerolls = num('cardRerolls');
-    g.checkStageDps = num('checkStageDps');
-    g.checkStageTime = num('checkStageTime');
-    g.checkStageDpsScore = num('checkStageDpsScore');
-    g.checkStageTimeScore = num('checkStageTimeScore');
+    g.lastCaseId = num(doc.lastCaseId);
+    g.phase = num(doc.phase, SoldierGame.PHASE_BOSS_ABILITY);
+    g.returnPhaseAfterSelectCard = num(doc.returnPhaseAfterSelectCard);
+    g.mainCaseId = num(doc.mainCaseId);
+    g.shopCaseId = num(doc.shopCaseId);
+    g.deployOptCaseId = num(doc.deployOptCaseId);
+    g.clientEventCaseId = num(doc.clientEventCaseId);
+    g.equipSyncCaseId = num(doc.equipSyncCaseId);
+    g.currentFloorId = num(doc.currentFloorId);
+    g.eventBattleId = num(doc.eventBattleId);
+    g.storyId = num(doc.storyId);
+    g.storySelectedIndex = num(doc.storySelectedIndex);
+    g.storyDicePoint = num(doc.storyDicePoint);
+    g.pendingCardPicks = num(doc.pendingCardPicks);
+    g.cardRerolls = num(doc.cardRerolls);
+    g.checkStageDps = num(doc.checkStageDps);
+    g.checkStageTime = num(doc.checkStageTime);
+    g.checkStageDpsScore = num(doc.checkStageDpsScore);
+    g.checkStageTimeScore = num(doc.checkStageTimeScore);
 
-    if (Array.isArray(doc.chessList)) {
-      g.chessList = doc.chessList
-        .filter((x): x is GameDoc => typeof x === 'object' && x !== null && !Array.isArray(x))
-        .map((d) => ({
-          uid: typeof d.uid === 'number' ? d.uid : 0,
-          tid: typeof d.tid === 'number' ? d.tid : 0,
-          star: typeof d.star === 'number' ? d.star : 1,
-          slot: typeof d.slot === 'number' ? d.slot : 0,
-        }));
-    }
-    if (Array.isArray(doc.equipList)) {
-      g.equipList = doc.equipList
-        .filter((x): x is GameDoc => typeof x === 'object' && x !== null && !Array.isArray(x))
-        .map((d) => ({
-          uid: typeof d.uid === 'number' ? d.uid : 0,
-          tid: typeof d.tid === 'number' ? d.tid : 0,
-          chessUid: typeof d.chessUid === 'number' ? d.chessUid : 0,
-          slot: typeof d.slot === 'number' ? d.slot : 0,
-        }));
-    }
+    g.chessList = docArray(doc.chessList).map((d) => ({
+      uid: num(d.uid),
+      tid: num(d.tid),
+      star: num(d.star, 1),
+      slot: num(d.slot),
+    }));
+    g.equipList = docArray(doc.equipList).map((d) => ({
+      uid: num(d.uid),
+      tid: num(d.tid),
+      chessUid: num(d.chessUid),
+      slot: num(d.slot),
+    }));
     g.items = toStrIntMap(doc.items);
     g.itemUseOptions = toStrIntListMap(doc.itemUseOptions);
-    g.unlockedEquipTids = toNumSet(doc.unlockedEquipTids);
-    g.unlockedItemTids = toNumSet(doc.unlockedItemTids);
-    g.shopGoods = toNumArray(doc.shopGoods);
-    g.eventChoices = toNumArray(doc.eventChoices);
-    g.storyOptionIds = toNumArray(doc.storyOptionIds);
+    g.unlockedEquipTids = new Set(numArray(doc.unlockedEquipTids));
+    g.unlockedItemTids = new Set(numArray(doc.unlockedItemTids));
+    g.shopGoods = numArray(doc.shopGoods);
+    g.eventChoices = numArray(doc.eventChoices);
+    g.storyOptionIds = numArray(doc.storyOptionIds);
     g.storyPreviewCards = toStrIntListMap(doc.storyPreviewCards);
     g.storyPreviewChess = toStrIntListMap(doc.storyPreviewChess);
     g.storyPreviewEquips = toStrIntListMap(doc.storyPreviewEquips);
-    g.cardChoices = toNumArray(doc.cardChoices);
-    g.strategyCards = toNumArray(doc.strategyCards);
-    g.tracePartnerTypes = toNumSet(doc.tracePartnerTypes);
+    g.cardChoices = numArray(doc.cardChoices);
+    g.strategyCards = numArray(doc.strategyCards);
+    g.tracePartnerTypes = new Set(numArray(doc.tracePartnerTypes));
 
     if (g.nextEquipUid <= 0) {
       g.nextEquipUid = g.equipList.reduce((m, e) => Math.max(m, e.uid), 0) + 1;
@@ -426,16 +385,16 @@ export class SoldierGame {
       checkStageTimeScore: this.checkStageTimeScore,
       chessList: this.chessList.map((c) => ({ ...c })),
       equipList: this.equipList.map((e) => ({ ...e })),
-      items: strIntMapToDoc(this.items),
-      itemUseOptions: strIntListMapToDoc(this.itemUseOptions),
+      items: mapToDoc(this.items),
+      itemUseOptions: mapToDoc(this.itemUseOptions, (v) => [...v]),
       unlockedEquipTids: [...this.unlockedEquipTids],
       unlockedItemTids: [...this.unlockedItemTids],
       shopGoods: [...this.shopGoods],
       eventChoices: [...this.eventChoices],
       storyOptionIds: [...this.storyOptionIds],
-      storyPreviewCards: strIntListMapToDoc(this.storyPreviewCards),
-      storyPreviewChess: strIntListMapToDoc(this.storyPreviewChess),
-      storyPreviewEquips: strIntListMapToDoc(this.storyPreviewEquips),
+      storyPreviewCards: mapToDoc(this.storyPreviewCards, (v) => [...v]),
+      storyPreviewChess: mapToDoc(this.storyPreviewChess, (v) => [...v]),
+      storyPreviewEquips: mapToDoc(this.storyPreviewEquips, (v) => [...v]),
       cardChoices: [...this.cardChoices],
       strategyCards: [...this.strategyCards],
       tracePartnerTypes: [...this.tracePartnerTypes],

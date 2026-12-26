@@ -12,6 +12,7 @@ import { BuildPotentialSchema } from '@nebula/proto/gen/PublicStarTower_pb';
 import { HonorInfoSchema, ItemTplSchema } from '@nebula/proto/gen/Public_pb';
 import { Bitset, ItemParamMap } from '@nebula/shared';
 import type { JointDrillBuild, StarTowerBuildSnapshot } from './joint-drill-build';
+import { docArray, num, numArray, toItemParamMap } from '../doc';
 
 export interface RankPlayerView {
   readonly uid: number;
@@ -26,27 +27,7 @@ export interface RankPlayerView {
   getCharacterAffinityLevel(charId: number): number | undefined;
 }
 
-function readIntParamMap(raw: unknown): ItemParamMap {
-  const map = new ItemParamMap();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [k, v] of Object.entries(raw as GameDoc)) {
-      const id = Number(k);
-      if (Number.isInteger(id) && typeof v === 'number') map.set(id, v);
-    }
-  }
-  return map;
-}
-
-function readIntArray(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((v): v is number => typeof v === 'number');
-}
-
-function readIntSet(raw: unknown): Set<number> {
-  return new Set(readIntArray(raw));
-}
-
-function secondaryToArray(raw: Bitset | readonly number[]): number[] {
+export function secondaryToArray(raw: Bitset | readonly number[]): number[] {
   if (Array.isArray(raw)) return [...raw];
   const out: number[] = [];
   const data = (raw as Bitset).getData();
@@ -69,10 +50,7 @@ export class JointDrillCharEntry {
   }
 
   static fromDocument(doc: GameDoc): JointDrillCharEntry {
-    return new JointDrillCharEntry(
-      typeof doc.id === 'number' ? doc.id : 0,
-      typeof doc.level === 'number' ? doc.level : 0
-    );
+    return new JointDrillCharEntry(num(doc.id), num(doc.level));
   }
 
   toDocument(): GameDoc {
@@ -126,16 +104,12 @@ export class JointDrillTeamEntry {
     if (typeof doc.buildScore === 'number') entry.buildScore = doc.buildScore;
     if (typeof doc.damage === 'number') entry.damage = doc.damage;
     if (typeof doc.time === 'number') entry.time = doc.time;
-    if (Array.isArray(doc.characters)) {
-      entry.characters = doc.characters
-        .filter((c): c is GameDoc => typeof c === 'object' && c !== null && !Array.isArray(c))
-        .map((c) => JointDrillCharEntry.fromDocument(c));
-    }
+    entry.characters = docArray(doc.characters).map((c) => JointDrillCharEntry.fromDocument(c));
     if (Array.isArray(doc.discs)) {
-      entry.discs = readIntArray(doc.discs);
-      entry.potentials = readIntParamMap(doc.potentials);
-      entry.notes = readIntParamMap(doc.notes);
-      entry.secondaryIds = readIntArray(doc.secondaryIds);
+      entry.discs = numArray(doc.discs);
+      entry.potentials = toItemParamMap(doc.potentials);
+      entry.notes = toItemParamMap(doc.notes);
+      entry.secondaryIds = numArray(doc.secondaryIds);
     }
     return entry;
   }
@@ -242,8 +216,8 @@ export class JointDrillRankEntry {
   }
 
   static fromDocument(doc: GameDoc): JointDrillRankEntry {
-    const uid = typeof doc._id === 'number' ? doc._id : 0;
-    const activityId = typeof doc.activityId === 'number' ? doc.activityId : 0;
+    const uid = num(doc._id);
+    const activityId = num(doc.activityId);
     const entry = new JointDrillRankEntry(uid, activityId);
     if (typeof doc.name === 'string') entry.name = doc.name;
     if (typeof doc.level === 'number') entry.level = doc.level;
@@ -251,15 +225,11 @@ export class JointDrillRankEntry {
     if (typeof doc.avatarFrame === 'number') entry.avatarFrame = doc.avatarFrame;
     if (typeof doc.titlePrefix === 'number') entry.titlePrefix = doc.titlePrefix;
     if (typeof doc.titleSuffix === 'number') entry.titleSuffix = doc.titleSuffix;
-    entry.honor = readIntArray(doc.honor);
-    entry.honorAff = readIntArray(doc.honorAff);
+    entry.honor = numArray(doc.honor);
+    entry.honorAff = numArray(doc.honorAff);
     if (typeof doc.score === 'number') entry.score = doc.score;
-    entry.claimedRewards = readIntSet(doc.claimedRewards);
-    if (Array.isArray(doc.teams)) {
-      entry.teams = doc.teams
-        .filter((t): t is GameDoc => typeof t === 'object' && t !== null && !Array.isArray(t))
-        .map((t) => JointDrillTeamEntry.fromDocument(t));
-    }
+    entry.claimedRewards = new Set(numArray(doc.claimedRewards));
+    entry.teams = docArray(doc.teams).map((t) => JointDrillTeamEntry.fromDocument(t));
     return entry;
   }
 

@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { QuestCondition, type GameData, type GameDoc, type NpcAffinityGroupDef } from '@nebula/model';
 import { NPCAffinitySchema, type NPCAffinity } from '@nebula/proto/gen/Public_pb';
+import { num, numArray } from '../doc';
 
 export interface StarTowerNpcHost {
   readonly gameData: GameData;
@@ -25,13 +26,11 @@ export class StarTowerNpcData {
   }
 
   static fromDocument(host: StarTowerNpcHost, doc: GameDoc): StarTowerNpcData {
-    const id = typeof doc.id === 'number' ? doc.id : 0;
+    const id = num(doc.id);
     const npc = new StarTowerNpcData(host, id, true);
-    npc.level = typeof doc.level === 'number' ? doc.level : 0;
-    npc.affinity = typeof doc.affinity === 'number' ? doc.affinity : 0;
-    if (Array.isArray(doc.plotIds)) {
-      for (const v of doc.plotIds) if (typeof v === 'number') npc.plotIds.add(v);
-    }
+    npc.level = num(doc.level);
+    npc.affinity = num(doc.affinity);
+    npc.plotIds = new Set(numArray(doc.plotIds));
     npc.refreshLevel();
     return npc;
   }

@@ -1,5 +1,5 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import type { Player, ScoreBossModule } from '@nebula/game';
+import type { ScoreBossModule } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { ChangeInfoSchema, ErrorSchema, ScoreBossLevelSchema } from '@nebula/proto/gen/Public_pb';
 import { ScoreBossApplyReqSchema } from '@nebula/proto/gen/ScoreBossApply_pb';
@@ -8,6 +8,7 @@ import { ScoreBossRankInfoSchema } from '@nebula/proto/gen/ScoreBossRank_pb';
 import { ScoreBossSettleReqSchema, ScoreBossSettleRespSchema } from '@nebula/proto/gen/ScoreBossSettle_pb';
 import { ScoreBossStarRewardReceiveReqSchema } from '@nebula/proto/gen/ScoreBossStarRewardReceive_pb';
 import { getCurrentServerTime } from '@nebula/shared';
+import { getPlayer } from './helpers';
 import type { HandlerRegistry } from './registry';
 
 export interface ScoreBossHandlerDeps {
@@ -19,7 +20,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
   handlers.set(NetMsgId.score_boss_apply_req, {
     handle(session, message) {
       const req = fromBinary(ScoreBossApplyReqSchema, message);
-      const result = (session!.player as Player).scoreBossManager.apply(req.LevelId, req.BuildId);
+      const result = getPlayer(session).scoreBossManager.apply(req.LevelId, req.BuildId);
       if (!result.ok) {
         return session!.encodeMessage(
           NetMsgId.score_boss_apply_failed_ack,
@@ -33,7 +34,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
 
   handlers.set(NetMsgId.score_boss_info_req, {
     async handle(session) {
-      const mgr = (session!.player as Player).scoreBossManager;
+      const mgr = getPlayer(session).scoreBossManager;
       const rankEntry = await mgr.loadRankEntry();
       const levels = [];
       if (rankEntry) {
@@ -71,7 +72,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
 
   handlers.set(NetMsgId.score_boss_rank_req, {
     async handle(session) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const selfEntry = await player.scoreBossManager.loadRankEntry();
       const selfProto = selfEntry ? selfEntry.toProto() : undefined;
       const ranking = deps.scoreBossModule ? await deps.scoreBossModule.getRanking() : [];
@@ -100,7 +101,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
 
   handlers.set(NetMsgId.score_boss_settle_req, {
     async handle(session, message) {
-      const player = session!.player as Player;
+      const player = getPlayer(session);
       const req = fromBinary(ScoreBossSettleReqSchema, message);
       const ok = await player.scoreBossManager.settle(req.Star, req.Score, req.SkillScore);
       if (!ok) return session!.encodeMsg(NetMsgId.score_boss_settle_failed_ack);
@@ -117,7 +118,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: Score
   handlers.set(NetMsgId.score_boss_star_reward_receive_req, {
     async handle(session, message) {
       const req = fromBinary(ScoreBossStarRewardReceiveReqSchema, message);
-      const change = await (session!.player as Player).scoreBossManager.claimRewards(req.Star);
+      const change = await getPlayer(session).scoreBossManager.claimRewards(req.Star);
       return session!.encodeMessage(
         NetMsgId.score_boss_star_reward_receive_succeed_ack,
         ChangeInfoSchema,
