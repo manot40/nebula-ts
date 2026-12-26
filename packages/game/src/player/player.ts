@@ -84,7 +84,9 @@ import { Inventory } from '../inventory/inventory';
 import { matchesShopCondition } from '../inventory/shop-condition';
 import { Mailbox } from '../mail/mailbox';
 import { QuestManager } from '../quest/quest-manager';
+import { ScoreBossManager } from '../scoreboss/score-boss-manager';
 import { StoryManager } from '../story/story-manager';
+import { TraceHuntManager } from '../tracehunt/trace-hunt-manager';
 import { VampireSurvivorManager } from '../vampire/vampire-survivor-manager';
 import { PlayerChangeInfo } from './player-change-info';
 import { AchievementCondition } from './player-manager';
@@ -108,6 +110,8 @@ export interface PlayerDeps {
   readonly getAccountByUid?: (uid: string) => Promise<PlayerAccount | null>;
   readonly getPlayerByUid?: (uid: number) => Promise<Player | null>;
   readonly getCachedPlayerByUid?: (uid: number) => Player | undefined;
+  readonly getScoreBossControlId?: () => number;
+  readonly getTraceHuntControlId?: () => number;
 }
 
 function toIntSet(raw: unknown): Set<number> {
@@ -209,6 +213,8 @@ export class Player {
   readonly dormManager: DormManager;
   readonly infinityTowerManager: InfinityTowerManager;
   readonly vampireSurvivorManager: VampireSurvivorManager;
+  readonly scoreBossManager: ScoreBossManager;
+  readonly traceHuntManager: TraceHuntManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -431,6 +437,39 @@ export class Player {
       updateVampireQuests: (levelId, isWin, score, isSeason) =>
         this.questManager.updateVampireQuests(levelId, isWin, score, isSeason),
     });
+    this.scoreBossManager = new ScoreBossManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      gameStore: deps.gameStore,
+      getControlId: () => deps.getScoreBossControlId?.() ?? 1,
+      getRankPlayerView: () => ({
+        uid: this.uid,
+        name: this.name,
+        level: this.level,
+        headIcon: this.headIcon,
+        avatarFrame: this.avatarFrame,
+        titlePrefix: this.titlePrefix,
+        titleSuffix: this.titleSuffix,
+        honor: this.honor,
+        getCharacterLevel: (charId) => this.characters.getCharacterById(charId)?.level,
+        getCharacterAffinityLevel: (charId) => this.characters.getCharacterById(charId)?.affinityLevel,
+      }),
+      getBuildById: () => null,
+      queueWrite: (fn) => this.queueWrite(fn),
+      addItems: (items) => this.inventory.addItems(items),
+    });
+    this.traceHuntManager = new TraceHuntManager({
+      uid: this.uid,
+      playerName: this.name,
+      gameData: deps.gameData,
+      getModuleControlId: () => deps.getTraceHuntControlId?.() ?? 1,
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      hasItem: (id, count) => this.inventory.hasItem(id, count),
+      addItem: (id, count, change) => this.inventory.addItem(id, count, change),
+      removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+    });
   }
 
   static createNew(
@@ -466,6 +505,7 @@ export class Player {
     p.battlePassManager.battlePass.initNew();
     p.agentManager.save();
     p.dormManager.initNew();
+    p.traceHuntManager.initNew();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -673,21 +713,34 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc, bpDoc, agentDoc, dormDoc] =
-      await Promise.all([
-        this.deps.gameStore.findOne('inventory', { _id: this.uid }),
-        this.deps.gameStore.findOne('formations', { _id: this.uid }),
-        this.deps.gameStore.findOne('progress', { _id: this.uid }),
-        this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
-        this.deps.gameStore.findOne('achievements', { _id: this.uid }),
-        this.deps.gameStore.findOne('quests', { _id: this.uid }),
-        this.deps.gameStore.findOne('story', { _id: this.uid }),
-        this.deps.gameStore.findOne('gacha', { _id: this.uid }),
-        this.deps.gameStore.findOne('battlepass', { _id: this.uid }),
-        this.deps.gameStore.findOne('agents', { _id: this.uid }),
-        this.deps.gameStore.findOne('dorm', { _id: this.uid }),
-        this.friendList.loadFromDatabase(),
-      ]);
+    const [
+      invDoc,
+      formDoc,
+      progDoc,
+      mailDoc,
+      achDoc,
+      questDoc,
+      storyDoc,
+      gachaDoc,
+      bpDoc,
+      agentDoc,
+      dormDoc,
+      traceDoc,
+    ] = await Promise.all([
+      this.deps.gameStore.findOne('inventory', { _id: this.uid }),
+      this.deps.gameStore.findOne('formations', { _id: this.uid }),
+      this.deps.gameStore.findOne('progress', { _id: this.uid }),
+      this.deps.gameStore.findOne('mailbox', { _id: this.uid }),
+      this.deps.gameStore.findOne('achievements', { _id: this.uid }),
+      this.deps.gameStore.findOne('quests', { _id: this.uid }),
+      this.deps.gameStore.findOne('story', { _id: this.uid }),
+      this.deps.gameStore.findOne('gacha', { _id: this.uid }),
+      this.deps.gameStore.findOne('battlepass', { _id: this.uid }),
+      this.deps.gameStore.findOne('agents', { _id: this.uid }),
+      this.deps.gameStore.findOne('dorm', { _id: this.uid }),
+      this.deps.gameStore.findOne('trace_hunts', { _id: this.uid }),
+      this.friendList.loadFromDatabase(),
+    ]);
 
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
@@ -700,6 +753,7 @@ export class Player {
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
     this.dormManager.loadFromDocument(dormDoc);
+    this.traceHuntManager.loadFromDocument(traceDoc);
 
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
@@ -1103,6 +1157,7 @@ export class Player {
     if (amount <= 0) return change;
     const out = this.modifyEnergy(-amount, change);
     this.trigger(QuestCondition.EnergyDeplete, amount, 0, 0);
+    this.traceHuntManager.onSpendEnergy(amount);
     return out;
   }
 
@@ -1201,6 +1256,7 @@ export class Player {
     this.questManager.resetDailyQuests(resetWeekly);
     this.battlePassManager.battlePass.resetDailyQuests(resetWeekly);
     this.dormManager.resetDailies();
+    this.traceHuntManager.resetDailyQuota();
     this.onResetDailiesHook?.(resetWeekly, resetMonthly);
   }
 
@@ -1527,8 +1583,16 @@ export class Player {
       Phone: { NewMessage: this.characters.getNewPhoneMessageCount() },
       Agent: { Infos: [...this.agentManager.agents.values()].map((a) => a.toProto()) },
       Activities: [],
-      HuntPermit: { Tid: TRACE_HUNT_PERMIT_ITEM_ID, DailyCount: 0, GrantedCount: 0 },
-      TraceRequest: { Tid: TRACE_HUNT_REQUEST_ITEM_ID, DailyCount: 0, GrantedCount: 0 },
+      HuntPermit: {
+        Tid: TRACE_HUNT_PERMIT_ITEM_ID,
+        DailyCount: this.traceHuntManager.dailyPermits,
+        GrantedCount: this.traceHuntManager.huntPermits,
+      },
+      TraceRequest: {
+        Tid: TRACE_HUNT_REQUEST_ITEM_ID,
+        DailyCount: this.traceHuntManager.dailyRequests,
+        GrantedCount: this.traceHuntManager.traceRequests,
+      },
     });
 
     this.progress.encodePlayerInfo(proto);

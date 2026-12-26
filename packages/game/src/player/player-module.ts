@@ -7,6 +7,8 @@ export interface PlayerModuleDeps {
   readonly gameData: GameData;
   readonly config: AppConfig;
   readonly getAccountByUid?: (uid: string) => Promise<PlayerAccount | null>;
+  readonly getScoreBossControlId?: () => number;
+  readonly getTraceHuntControlId?: () => number;
 }
 
 /** Ported from emu.nebula.game.player.PlayerModule. */
@@ -25,6 +27,8 @@ export class PlayerModule {
       removeFromCache: (player) => this.removeFromCache(player),
       getPlayerByUid: (uid) => this.getPlayer(uid),
       getCachedPlayerByUid: (uid) => this.getCachedPlayerByUid(uid),
+      ...(this.deps.getScoreBossControlId ? { getScoreBossControlId: this.deps.getScoreBossControlId } : {}),
+      ...(this.deps.getTraceHuntControlId ? { getTraceHuntControlId: this.deps.getTraceHuntControlId } : {}),
     };
     if (this.deps.getAccountByUid) {
       return { ...out, getAccountByUid: this.deps.getAccountByUid };

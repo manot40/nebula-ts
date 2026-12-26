@@ -6,7 +6,17 @@ import {
   loadGameData,
   type DatabaseClient,
 } from '@nebula/model';
-import { BanModule, GachaModule, GameContext, PayModule, PlayerModule, TutorialModule } from '@nebula/game';
+import {
+  BanModule,
+  GachaModule,
+  GameContext,
+  JointDrillModule,
+  PayModule,
+  PlayerModule,
+  ScoreBossModule,
+  TraceHuntModule,
+  TutorialModule,
+} from '@nebula/game';
 import {
   ConsoleLogSink,
   FileLogSink,
@@ -119,19 +129,37 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
   });
   const accountStore = createAccountStore(db.accountDb);
+  let scoreBossModuleRef: ScoreBossModule | undefined;
+  let traceHuntModuleRef: TraceHuntModule | undefined;
   const playerModule = new PlayerModule({
     gameStore,
     gameData,
     config,
+    getScoreBossControlId: () => scoreBossModuleRef?.getControlId() ?? 1,
+    getTraceHuntControlId: () => traceHuntModuleRef?.getControlId() ?? 1,
   });
   const gachaModule = new GachaModule(gameData, gameStore);
+  const tutorialModule = new TutorialModule({ gameData });
+  const jointDrillModule = new JointDrillModule({
+    gameData,
+    gameStore,
+    config,
+    log: log.child('JointDrillModule'),
+  });
+  const scoreBossModule = new ScoreBossModule({ gameData, gameStore, config });
+  const traceHuntModule = new TraceHuntModule({ gameData });
+  scoreBossModuleRef = scoreBossModule;
+  traceHuntModuleRef = traceHuntModule;
+  gameContext.onDayRollover = () => {
+    scoreBossModule.updateSeason();
+    traceHuntModule.updateControl();
+  };
   const banModule = new BanModule({
     gameStore,
     getPlayer: (uid) => playerModule.getPlayer(uid),
     getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
     log: log.child('BanModule'),
   });
-  const tutorialModule = new TutorialModule({ gameData });
   const payModule = new PayModule({ httpBindPort: config.httpServer.bindPort });
   gameContext.start();
 
@@ -151,6 +179,9 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     banModule,
     tutorialModule,
     gachaModule,
+    jointDrillModule,
+    scoreBossModule,
+    traceHuntModule,
     payModule,
   };
 

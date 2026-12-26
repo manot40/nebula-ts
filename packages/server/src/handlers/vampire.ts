@@ -50,7 +50,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
       if (!game) return encodeMsg(NetMsgId.vampire_survivor_area_change_failed_ack);
 
       game.settleArea(req.Time, req.KillCount);
-      player.achievementManager.handleClientEvents(req.Events?.List ?? []);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return encodeMsg(NetMsgId.vampire_survivor_area_change_succeed_ack);
     },
   });
@@ -168,7 +168,7 @@ export function registerVampireHandlers(handlers: HandlerRegistry): void {
       const victory = !req.Defeat;
       const score = game.getTotalScore();
       player.vampireSurvivorManager.settle(victory, score);
-      player.achievementManager.handleClientEvents(req.Events?.List ?? []);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
       return session!.encodeMessage(
         NetMsgId.vampire_survivor_settle_succeed_ack,

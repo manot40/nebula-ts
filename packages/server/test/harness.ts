@@ -16,8 +16,11 @@ import {
   BanModule,
   GachaModule,
   GameContext,
+  JointDrillModule,
   PayModule,
   PlayerModule,
+  ScoreBossModule,
+  TraceHuntModule,
   TutorialModule,
   type Player,
 } from '@nebula/game';
@@ -309,6 +312,9 @@ export interface HarnessRuntime {
   readonly banModule: BanModule;
   readonly tutorialModule: TutorialModule;
   readonly gachaModule: GachaModule;
+  readonly jointDrillModule: JointDrillModule;
+  readonly scoreBossModule: ScoreBossModule;
+  readonly traceHuntModule: TraceHuntModule;
   readonly payModule: PayModule;
   readonly handlers: HandlerRegistry;
 }
@@ -405,20 +411,33 @@ export const PacketTestHarness = {
       dailyResetHour: config.serverOptions.dailyResetHour,
       sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
     });
+    let scoreBossModuleRef: ScoreBossModule | undefined;
+    let traceHuntModuleRef: TraceHuntModule | undefined;
     const playerModule = new PlayerModule({
       gameStore,
       gameData: cachedGameData,
       config,
       getAccountByUid: (uid) => Promise.resolve(accountStore.accounts.get(uid) ?? null),
+      getScoreBossControlId: () => scoreBossModuleRef?.getControlId() ?? 1,
+      getTraceHuntControlId: () => traceHuntModuleRef?.getControlId() ?? 1,
     });
+    const gachaModule = new GachaModule(cachedGameData, gameStore);
+    const tutorialModule = new TutorialModule({ gameData: cachedGameData });
+    const jointDrillModule = new JointDrillModule({ gameData: cachedGameData, gameStore, config, log });
+    const scoreBossModule = new ScoreBossModule({ gameData: cachedGameData, gameStore, config });
+    const traceHuntModule = new TraceHuntModule({ gameData: cachedGameData });
+    scoreBossModuleRef = scoreBossModule;
+    traceHuntModuleRef = traceHuntModule;
+    gameContext.onDayRollover = () => {
+      scoreBossModule.updateSeason();
+      traceHuntModule.updateControl();
+    };
     const banModule = new BanModule({
       gameStore,
       getPlayer: (uid) => playerModule.getPlayer(uid),
       getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
       log,
     });
-    const tutorialModule = new TutorialModule({ gameData: cachedGameData });
-    const gachaModule = new GachaModule(cachedGameData, gameStore);
     const payModule = new PayModule({ httpBindPort: config.httpServer.bindPort });
 
     const handlers = createHandlerRegistry({
@@ -430,6 +449,9 @@ export const PacketTestHarness = {
       banModule,
       tutorialModule,
       gachaModule,
+      jointDrillModule,
+      scoreBossModule,
+      traceHuntModule,
       payModule,
       commandManager: {
         invoke(_sender: unknown, command: string) {
@@ -449,6 +471,9 @@ export const PacketTestHarness = {
       banModule,
       tutorialModule,
       gachaModule,
+      jointDrillModule,
+      scoreBossModule,
+      traceHuntModule,
       payModule,
       handlers,
     };

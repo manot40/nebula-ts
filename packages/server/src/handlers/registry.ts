@@ -5,8 +5,11 @@ import type {
   BanModule,
   GachaModule,
   GameContext,
+  JointDrillModule,
   PayModule,
   PlayerModule,
+  ScoreBossModule,
+  TraceHuntModule,
   TutorialModule,
 } from '@nebula/game';
 import type { CommandManager } from '../context';
@@ -29,7 +32,9 @@ import { registerMallHandlers } from './mall';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
+import { registerScoreBossHandlers } from './score-boss';
 import { registerStoryHandlers } from './story';
+import { registerTraceHuntHandlers } from './trace-hunt';
 import { registerTutorialHandlers } from './tutorial';
 import { registerVampireHandlers } from './vampire';
 import type { NetHandler } from './types';
@@ -46,6 +51,9 @@ export interface HandlerRegistryDependencies {
   readonly banModule?: BanModule | undefined;
   readonly tutorialModule?: TutorialModule | undefined;
   readonly gachaModule?: GachaModule | undefined;
+  readonly jointDrillModule?: JointDrillModule | undefined;
+  readonly scoreBossModule?: ScoreBossModule | undefined;
+  readonly traceHuntModule?: TraceHuntModule | undefined;
   readonly payModule?: PayModule | undefined;
   readonly commandManager?: CommandManager | undefined;
 }
@@ -108,6 +116,10 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   registerDormHandlers(handlers);
   registerInfinityTowerHandlers(handlers);
   registerVampireHandlers(handlers);
+  registerScoreBossHandlers(handlers, {
+    ...(deps.scoreBossModule ? { scoreBossModule: deps.scoreBossModule } : {}),
+  });
+  registerTraceHuntHandlers(handlers);
   registerDatingPhoneHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });

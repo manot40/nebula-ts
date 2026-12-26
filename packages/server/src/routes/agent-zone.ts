@@ -62,6 +62,9 @@ export function createAgentZoneHandler(ctx: HttpContext): {
     banModule: ctx.banModule,
     tutorialModule: ctx.tutorialModule,
     gachaModule: ctx.gachaModule,
+    jointDrillModule: ctx.jointDrillModule,
+    scoreBossModule: ctx.scoreBossModule,
+    traceHuntModule: ctx.traceHuntModule,
     payModule: ctx.payModule,
     commandManager: ctx.commandManager,
   });

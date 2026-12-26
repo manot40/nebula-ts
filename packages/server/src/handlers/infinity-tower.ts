@@ -94,7 +94,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
       const change = player.infinityTowerManager.settleSeason(req.SeasonId, req.Score, req.CostSeconds);
       if (!change) return encodeMsg(NetMsgId.infinity_tower_season_level_settle_failed_ack);
 
-      player.achievementManager.handleClientEvents(req.Events?.List ?? []);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
       const items =
         change.extraData instanceof ItemParamMap
@@ -154,7 +154,7 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
       let nextLevel = level + 1;
       if (!manager.apply(nextLevel, build)) nextLevel = 0;
 
-      player.achievementManager.handleClientEvents(req.Events?.List ?? []);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
       const show =
         change.extraData instanceof ItemParamMap

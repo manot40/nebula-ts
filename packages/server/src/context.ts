@@ -4,8 +4,11 @@ import type {
   BanModule,
   GachaModule,
   GameContext,
+  JointDrillModule,
   PayModule,
   PlayerModule,
+  ScoreBossModule,
+  TraceHuntModule,
   TutorialModule,
 } from '@nebula/game';
 import type { PatchListService } from './patchlist';
@@ -49,5 +52,8 @@ export interface HttpContext {
   readonly banModule?: BanModule;
   readonly tutorialModule?: TutorialModule;
   readonly gachaModule?: GachaModule;
+  readonly jointDrillModule?: JointDrillModule;
+  readonly scoreBossModule?: ScoreBossModule;
+  readonly traceHuntModule?: TraceHuntModule;
   readonly payModule?: PayModule;
 }
