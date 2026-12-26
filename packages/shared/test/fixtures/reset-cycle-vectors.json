@@ -1,0 +1,226 @@
+{
+  "samples": [
+    {
+      "iso": "2026-01-01T00:00:00Z",
+      "nowSeconds": 1767225600,
+      "resetHour": 4,
+      "resetEpochDay": 20453,
+      "dailyPeriodIndex": 20453,
+      "weeklyPeriodIndex": 2922,
+      "monthlyPeriodIndex": 671,
+      "nextDailySeconds": 1767240000,
+      "nextWeeklySeconds": 1767585600,
+      "nextMonthlySeconds": 1767240000,
+      "resetTimeSecondsByEpochDay": 1767153600
+    },
+    {
+      "iso": "2026-01-01T03:59:59Z",
+      "nowSeconds": 1767239999,
+      "resetHour": 4,
+      "resetEpochDay": 20453,
+      "dailyPeriodIndex": 20453,
+      "weeklyPeriodIndex": 2922,
+      "monthlyPeriodIndex": 671,
+      "nextDailySeconds": 1767240000,
+      "nextWeeklySeconds": 1767585600,
+      "nextMonthlySeconds": 1767240000,
+      "resetTimeSecondsByEpochDay": 1767153600
+    },
+    {
+      "iso": "2026-01-01T04:00:00Z",
+      "nowSeconds": 1767240000,
+      "resetHour": 4,
+      "resetEpochDay": 20454,
+      "dailyPeriodIndex": 20454,
+      "weeklyPeriodIndex": 2922,
+      "monthlyPeriodIndex": 672,
+      "nextDailySeconds": 1767326400,
+      "nextWeeklySeconds": 1767585600,
+      "nextMonthlySeconds": 1769918400,
+      "resetTimeSecondsByEpochDay": 1767240000
+    },
+    {
+      "iso": "2026-03-01T03:00:00Z",
+      "nowSeconds": 1772334000,
+      "resetHour": 4,
+      "resetEpochDay": 20512,
+      "dailyPeriodIndex": 20512,
+      "weeklyPeriodIndex": 2930,
+      "monthlyPeriodIndex": 673,
+      "nextDailySeconds": 1772337600,
+      "nextWeeklySeconds": 1772424000,
+      "nextMonthlySeconds": 1772337600,
+      "resetTimeSecondsByEpochDay": 1772251200
+    },
+    {
+      "iso": "2026-03-01T05:00:00Z",
+      "nowSeconds": 1772341200,
+      "resetHour": 4,
+      "resetEpochDay": 20513,
+      "dailyPeriodIndex": 20513,
+      "weeklyPeriodIndex": 2930,
+      "monthlyPeriodIndex": 674,
+      "nextDailySeconds": 1772424000,
+      "nextWeeklySeconds": 1772424000,
+      "nextMonthlySeconds": 1775016000,
+      "resetTimeSecondsByEpochDay": 1772337600
+    },
+    {
+      "iso": "2026-03-02T05:00:00Z",
+      "nowSeconds": 1772427600,
+      "resetHour": 4,
+      "resetEpochDay": 20514,
+      "dailyPeriodIndex": 20514,
+      "weeklyPeriodIndex": 2931,
+      "monthlyPeriodIndex": 674,
+      "nextDailySeconds": 1772510400,
+      "nextWeeklySeconds": 1773028800,
+      "nextMonthlySeconds": 1775016000,
+      "resetTimeSecondsByEpochDay": 1772424000
+    },
+    {
+      "iso": "2026-03-08T05:00:00Z",
+      "nowSeconds": 1772946000,
+      "resetHour": 4,
+      "resetEpochDay": 20520,
+      "dailyPeriodIndex": 20520,
+      "weeklyPeriodIndex": 2931,
+      "monthlyPeriodIndex": 674,
+      "nextDailySeconds": 1773028800,
+      "nextWeeklySeconds": 1773028800,
+      "nextMonthlySeconds": 1775016000,
+      "resetTimeSecondsByEpochDay": 1772942400
+    },
+    {
+      "iso": "2026-12-25T12:00:00Z",
+      "nowSeconds": 1798200000,
+      "resetHour": 4,
+      "resetEpochDay": 20812,
+      "dailyPeriodIndex": 20812,
+      "weeklyPeriodIndex": 2973,
+      "monthlyPeriodIndex": 683,
+      "nextDailySeconds": 1798257600,
+      "nextWeeklySeconds": 1798430400,
+      "nextMonthlySeconds": 1798776000,
+      "resetTimeSecondsByEpochDay": 1798171200
+    },
+    {
+      "iso": "2026-12-31T23:00:00Z",
+      "nowSeconds": 1798758000,
+      "resetHour": 4,
+      "resetEpochDay": 20818,
+      "dailyPeriodIndex": 20818,
+      "weeklyPeriodIndex": 2974,
+      "monthlyPeriodIndex": 683,
+      "nextDailySeconds": 1798776000,
+      "nextWeeklySeconds": 1799035200,
+      "nextMonthlySeconds": 1798776000,
+      "resetTimeSecondsByEpochDay": 1798689600
+    }
+  ],
+  "epochs": [
+    {
+      "epochDay": 0,
+      "weeks": 0,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 1,
+      "weeks": 0,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 2,
+      "weeks": 0,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 3,
+      "weeks": 0,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 4,
+      "weeks": 1,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 5,
+      "weeks": 1,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 6,
+      "weeks": 1,
+      "months": 0,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 35,
+      "weeks": 5,
+      "months": 1,
+      "daysOfMonth": 28
+    },
+    {
+      "epochDay": 59,
+      "weeks": 8,
+      "months": 2,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 60,
+      "weeks": 9,
+      "months": 2,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 19722,
+      "weeks": 2817,
+      "months": 647,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 19723,
+      "weeks": 2818,
+      "months": 648,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 19724,
+      "weeks": 2818,
+      "months": 648,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 19768,
+      "weeks": 2824,
+      "months": 649,
+      "daysOfMonth": 29
+    },
+    {
+      "epochDay": 19813,
+      "weeks": 2830,
+      "months": 650,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 20000,
+      "weeks": 2857,
+      "months": 657,
+      "daysOfMonth": 31
+    },
+    {
+      "epochDay": 20454,
+      "weeks": 2922,
+      "months": 672,
+      "daysOfMonth": 31
+    }
+  ],
+  "timeZone": "UTC"
+}

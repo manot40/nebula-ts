@@ -1,0 +1,39 @@
+import type { AppConfig, Logger, RegionCryptoKeys } from '@nebula/shared';
+import type { AccountStore, DatabaseClient } from '@nebula/model';
+import type { GameContext } from '@nebula/game';
+import type { PatchListService } from './patchlist';
+import type { GameSession } from './session';
+
+export enum ServerType {
+  LOGIN = 'LOGIN',
+  GAME = 'GAME',
+  BOTH = 'BOTH',
+}
+
+export function serverTypeRunsLogin(type: ServerType): boolean {
+  return type === ServerType.LOGIN || type === ServerType.BOTH;
+}
+
+export function serverTypeRunsGame(type: ServerType): boolean {
+  return type === ServerType.GAME || type === ServerType.BOTH;
+}
+
+export interface CommandResult {
+  message: string;
+}
+
+export interface CommandManager {
+  invoke(sender: null, command: string): CommandResult | Promise<CommandResult>;
+}
+
+export interface HttpContext {
+  readonly serverType: ServerType;
+  readonly config: AppConfig;
+  readonly db: DatabaseClient;
+  readonly accountStore: AccountStore;
+  readonly gameContext: GameContext<GameSession>;
+  readonly commandManager: CommandManager;
+  readonly patchList: PatchListService;
+  readonly log: Logger;
+  readonly crypto: RegionCryptoKeys;
+}

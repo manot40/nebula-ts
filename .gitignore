@@ -1,0 +1,25 @@
+node_modules/
+
+# Runtime artifacts
+/proto
+/resources
+/data
+/logs
+/web
+/defs/*.local.json
+*.mv
+*.p12
+*.pem
+*.key
+patchlist.json
+Nebula Handbook.txt
+.env
+.env.local
+.env.*.local
+
+# Generated / build output
+*.tsbuildinfo
+dist/
+build/
+out/
+coverage/

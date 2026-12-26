@@ -1,0 +1,17 @@
+[test]
+root = "packages"
+
+[fmt]
+printWidth = 110
+singleQuote = true
+trailingComma = "es5"
+bracketSameLine = true
+sortPackageJson = false
+ignorePatterns = ["packages/proto/src/gen/**", "proto/**"]
+
+[lint]
+ignorePatterns = ["packages/proto/src/gen/**", "proto/**"]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
