@@ -71,10 +71,12 @@ import {
   type AppConfig,
 } from '@nebula/shared';
 import { AchievementManager } from '../achievement/achievement-manager';
+import { AgentManager } from '../agent/agent-manager';
 import { BattlePassManager } from '../battlepass/battle-pass-manager';
 import { CharacterStorage } from '../character/character-storage';
 import { DatingManager } from '../dating/dating-manager';
 import { FormationManager } from '../formation/formation-manager';
+import { FriendList } from '../friends/friend-list';
 import { GachaManager } from '../gacha/gacha-manager';
 import { InstanceManager } from '../instance/instance-manager';
 import { Inventory } from '../inventory/inventory';
@@ -101,6 +103,8 @@ export interface PlayerDeps {
   readonly config: AppConfig;
   readonly removeFromCache?: (player: Player) => void;
   readonly getAccountByUid?: (uid: string) => Promise<PlayerAccount | null>;
+  readonly getPlayerByUid?: (uid: number) => Promise<Player | null>;
+  readonly getCachedPlayerByUid?: (uid: number) => Player | undefined;
 }
 
 function toIntSet(raw: unknown): Set<number> {
@@ -197,6 +201,8 @@ export class Player {
   readonly instanceManager: InstanceManager;
   readonly gachaManager: GachaManager;
   readonly battlePassManager: BattlePassManager;
+  readonly friendList: FriendList;
+  readonly agentManager: AgentManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -343,6 +349,30 @@ export class Player {
       addItems: (items, changes) => this.inventory.addItems(items, changes),
       getResourceCount: (itemId) => this.inventory.getResourceCount(itemId),
     });
+    this.friendList = new FriendList({
+      uid: this.uid,
+      getLastEpochDay: () => this.lastEpochDay,
+      isLoaded: () => this.loaded,
+      queueWrite: (fn) => this.queueWrite(fn),
+      gameStore: deps.gameStore,
+      getCachedPlayerByUid: (uid) => deps.getCachedPlayerByUid?.(uid),
+      getPlayer: async (uid) => (deps.getPlayerByUid ? deps.getPlayerByUid(uid) : null),
+      addEnergy: (amount, change) => this.addEnergy(amount, change),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+    });
+    this.agentManager = new AgentManager({
+      uid: this.uid,
+      getAgentDef: (id) => deps.gameData.agentDataTable.get(id),
+      getCharacter: (charId) => {
+        const ch = this.characters.getCharacterById(charId);
+        if (!ch) return undefined;
+        return { charId: ch.charId, level: ch.level, tags: ch.data.Tag };
+      },
+      queueWrite: (fn) => this.queueWrite(fn),
+      replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
+      addItems: (items, change) => this.inventory.addItems(items, change),
+      trigger: (cond, prog, p1 = 0, p2 = 0) => this.trigger(cond, prog, p1, p2),
+    });
   }
 
   static createNew(
@@ -376,6 +406,7 @@ export class Player {
     p.storyManager.save();
     p.gachaManager.save();
     p.battlePassManager.battlePass.initNew();
+    p.agentManager.save();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -574,7 +605,7 @@ export class Player {
 
   async onLoad(): Promise<void> {
     await this.characters.loadFromDatabase();
-    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc, bpDoc] =
+    const [invDoc, formDoc, progDoc, mailDoc, achDoc, questDoc, storyDoc, gachaDoc, bpDoc, agentDoc] =
       await Promise.all([
         this.deps.gameStore.findOne('inventory', { _id: this.uid }),
         this.deps.gameStore.findOne('formations', { _id: this.uid }),
@@ -585,6 +616,8 @@ export class Player {
         this.deps.gameStore.findOne('story', { _id: this.uid }),
         this.deps.gameStore.findOne('gacha', { _id: this.uid }),
         this.deps.gameStore.findOne('battlepass', { _id: this.uid }),
+        this.deps.gameStore.findOne('agents', { _id: this.uid }),
+        this.friendList.loadFromDatabase(),
       ]);
 
     this.inventory.loadFromDocument(invDoc);
@@ -594,6 +627,7 @@ export class Player {
     this.storyManager.loadFromDocument(storyDoc);
     this.gachaManager.loadFromDocument(gachaDoc);
     this.battlePassManager.loadFromDocument(bpDoc);
+    this.agentManager.loadFromDocument(agentDoc);
     this.achievementManager.loadFromDocument(achDoc);
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
 
@@ -1393,12 +1427,12 @@ export class Player {
       }),
       State: create(StateInfoSchema, {
         StorySet: this.storyManager.hasNew(),
-        Friend: false,
+        Friend: this.friendList.hasPendingRequests(),
         Mail: { New: this.mailbox.hasNewMail() },
         BattlePass: this.battlePassManager.getStateProto(),
         WorldClassReward: { Flag: this.levelRewards.toBigEndianByteArray() },
         Achievement: { New: this.achievementManager.hasNewAchievements() },
-        FriendEnergy: { State: false },
+        FriendEnergy: { State: this.friendList.hasEnergy() },
         MallPackage: { New: this.hasAvailableFreeMallPackage() },
         TravelerDuelQuest: create(QuestStateSchema, { Type: QuestType.TravelerDuel }),
         StarTower: {},
@@ -1419,7 +1453,7 @@ export class Player {
         this.storyManager.getCgHandbook(),
       ],
       Phone: { NewMessage: this.characters.getNewPhoneMessageCount() },
-      Agent: { Infos: [] },
+      Agent: { Infos: [...this.agentManager.agents.values()].map((a) => a.toProto()) },
       Activities: [],
       HuntPermit: { Tid: TRACE_HUNT_PERMIT_ITEM_ID, DailyCount: 0, GrantedCount: 0 },
       TraceRequest: { Tid: TRACE_HUNT_REQUEST_ITEM_ID, DailyCount: 0, GrantedCount: 0 },

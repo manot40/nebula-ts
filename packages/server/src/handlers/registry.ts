@@ -5,10 +5,12 @@ import type { BanModule, GachaModule, GameContext, PayModule, PlayerModule, Tuto
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
 import { registerAchievementHandlers } from './achievement';
+import { registerAgentHandlers } from './agent';
 import { registerBattlePassHandlers } from './battlepass';
 import { registerCharacterHandlers } from './character';
 import { registerDatingPhoneHandlers } from './dating-phone';
 import { registerDiscHandlers } from './disc';
+import { registerFriendHandlers } from './friends';
 import { registerGachaHandlers } from './gacha';
 import { createIkeHandler } from './ike';
 import { registerInstanceHandlers } from './instance';
@@ -82,6 +84,12 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
   registerBattlePassHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
     ...(deps.payModule ? { payModule: deps.payModule } : {}),
+  });
+  registerFriendHandlers(handlers, {
+    ...(deps.playerModule ? { playerModule: deps.playerModule } : {}),
+  });
+  registerAgentHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });
   registerCharacterHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),

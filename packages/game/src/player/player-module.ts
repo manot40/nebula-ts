@@ -23,6 +23,8 @@ export class PlayerModule {
       gameData: this.deps.gameData,
       config: this.deps.config,
       removeFromCache: (player) => this.removeFromCache(player),
+      getPlayerByUid: (uid) => this.getPlayer(uid),
+      getCachedPlayerByUid: (uid) => this.getCachedPlayerByUid(uid),
     };
     if (this.deps.getAccountByUid) {
       return { ...out, getAccountByUid: this.deps.getAccountByUid };
