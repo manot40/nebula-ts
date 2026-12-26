@@ -9,14 +9,8 @@ import {
 import { MallCustomPackageListSchema } from '@nebula/proto/gen/MallCustomPackageListOuterClass_pb';
 import { GemInfoSchema, MallGemListSchema } from '@nebula/proto/gen/MallGemListOuterClass_pb';
 import { OrderInfoSchema } from '@nebula/proto/gen/MallGemOrder_pb';
-import {
-  MallMonthlyCardListSchema,
-  MonthlyCardInfoSchema,
-} from '@nebula/proto/gen/MallMonthlycardList_pb';
-import {
-  MallPackageListSchema,
-  PackageInfoSchema,
-} from '@nebula/proto/gen/MallPackageListOuterClass_pb';
+import { MallMonthlyCardListSchema, MonthlyCardInfoSchema } from '@nebula/proto/gen/MallMonthlycardList_pb';
+import { MallPackageListSchema, PackageInfoSchema } from '@nebula/proto/gen/MallPackageListOuterClass_pb';
 import { MallPackageOrderSchema } from '@nebula/proto/gen/MallPackageOrderOuterClass_pb';
 import { MallShopProductListSchema, ProductInfoSchema } from '@nebula/proto/gen/MallShopList_pb';
 import { MallShopOrderReqSchema } from '@nebula/proto/gen/MallShopOrder_pb';
@@ -125,8 +119,7 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ma
             create(MonthlyCardInfoSchema, {
               Id: data.IdString,
               Remaining: player.getMonthlyCardRemainingDays(data.IdString),
-              Receive: player.receivedMonthlyCardRewardToday(data.IdString),
-              EndTime: BigInt(player.getMonthlyCardEndTime(data.IdString)),
+              Received: player.receivedMonthlyCardRewardToday(data.IdString),
             })
           );
         }
@@ -270,11 +263,7 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ma
       if (!change) {
         return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
       }
-      return session!.encodeMessage(
-        NetMsgId.mall_shop_order_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
+      return session!.encodeMessage(NetMsgId.mall_shop_order_succeed_ack, ChangeInfoSchema, change.toProto());
     },
   });
 

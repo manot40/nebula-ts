@@ -12,7 +12,15 @@ import {
   type GameDocId,
   type GameStore,
 } from '@nebula/model';
-import { BanModule, GachaModule, GameContext, PayModule, PlayerModule, TutorialModule, type Player } from '@nebula/game';
+import {
+  BanModule,
+  GachaModule,
+  GameContext,
+  PayModule,
+  PlayerModule,
+  TutorialModule,
+  type Player,
+} from '@nebula/game';
 import {
   Bitset,
   IntMap,

@@ -75,7 +75,8 @@ export const GachaRollEngine = {
         gameData
       );
       chanceB = storageData.BTypeProb;
-      bGuaranteeTimes = storageData.BGuaranteeTimes > 0 ? storageData.BGuaranteeTimes : DEFAULT_B_GUARANTEE_TIMES;
+      bGuaranteeTimes =
+        storageData.BGuaranteeTimes > 0 ? storageData.BGuaranteeTimes : DEFAULT_B_GUARANTEE_TIMES;
 
       if (aupGuaranteeTimes > 0 && pityDraft.missTimesA >= aupGuaranteeTimes - 1) {
         chanceA = rollBase;

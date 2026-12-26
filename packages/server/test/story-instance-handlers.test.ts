@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { NetMsgId } from '@nebula/proto';
 import { DailyInstanceApplyReqSchema } from '@nebula/proto/gen/DailyInstanceApply_pb';
-import { DailyInstanceSettleReqSchema, DailyInstanceSettleRespSchema } from '@nebula/proto/gen/DailyInstanceSettle_pb';
+import {
+  DailyInstanceSettleReqSchema,
+  DailyInstanceSettleRespSchema,
+} from '@nebula/proto/gen/DailyInstanceSettle_pb';
 import { LastReadSchema } from '@nebula/proto/gen/Public_pb';
 import { StoryApplyReqSchema } from '@nebula/proto/gen/StoryApply_pb';
 import { StorySetInfoRespSchema } from '@nebula/proto/gen/StorySetInfo_pb';

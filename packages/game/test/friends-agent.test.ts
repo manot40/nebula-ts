@@ -51,8 +51,18 @@ describe('FriendList', () => {
     const aliceEpochDay = 100;
     let aliceEnergy = 50;
 
-    const aliceTarget = { uid: 1, lastEpochDay: aliceEpochDay, isLoaded: true, friendList: null as unknown as FriendList };
-    const bobTarget = { uid: 2, lastEpochDay: 100, isLoaded: false, friendList: null as unknown as FriendList };
+    const aliceTarget = {
+      uid: 1,
+      lastEpochDay: aliceEpochDay,
+      isLoaded: true,
+      friendList: null as unknown as FriendList,
+    };
+    const bobTarget = {
+      uid: 2,
+      lastEpochDay: 100,
+      isLoaded: false,
+      friendList: null as unknown as FriendList,
+    };
 
     const makeHost = (uid: number, isAlice: boolean) => ({
       uid,

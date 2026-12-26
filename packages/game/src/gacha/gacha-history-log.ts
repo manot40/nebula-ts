@@ -11,7 +11,13 @@ export class GachaHistoryLog {
   time: number;
   ids: number[];
 
-  constructor(playerUid: number, type: number, gid: number, ids: readonly number[], time = getCurrentServerTime()) {
+  constructor(
+    playerUid: number,
+    type: number,
+    gid: number,
+    ids: readonly number[],
+    time = getCurrentServerTime()
+  ) {
     this.playerUid = playerUid;
     this.type = type;
     this.gid = gid;

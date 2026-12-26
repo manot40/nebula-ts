@@ -31,8 +31,7 @@ export const StarTowerQuestHelper = {
       return matchesFirst || matchesSecond;
     }
     return (
-      matchesParam(data.param1, data.paramCond1, param1) &&
-      matchesParam(data.param2, data.paramCond2, param2)
+      matchesParam(data.param1, data.paramCond1, param1) && matchesParam(data.param2, data.paramCond2, param2)
     );
   },
 };

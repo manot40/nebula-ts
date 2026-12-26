@@ -118,7 +118,10 @@ describe('quest parity tests', () => {
     }
     expect(totalQuests).toBeGreaterThan(0);
 
-    const defsByGroup = new Map<number, typeof gameData.guideMissionQuestDataTable extends Iterable<infer T> ? T[] : never>();
+    const defsByGroup = new Map<
+      number,
+      typeof gameData.guideMissionQuestDataTable extends Iterable<infer T> ? T[] : never
+    >();
     for (const def of gameData.guideMissionQuestDataTable) {
       const list = defsByGroup.get(def.GroupId) ?? [];
       list.push(def);

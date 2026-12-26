@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { computeQuestKey, type GameDoc, type QuestData } from '@nebula/model';
 import { QuestProgressSchema, QuestSchema, type Quest } from '@nebula/proto/gen/Public_pb';
 import { QuestType } from '@nebula/model';
-import { ResetCycle, getNextResetTimeSeconds } from '@nebula/shared';
+import { ResetCycle, getCurrentServerTime, getNextResetTimeSeconds } from '@nebula/shared';
 
 /** Ported from emu.nebula.game.quest.GameQuest. */
 export class GameQuest {
@@ -125,11 +125,12 @@ export class GameQuest {
   }
 
   private getExpireTime(dailyResetHour: number): number {
+    const now = getCurrentServerTime();
     switch (this.type) {
       case QuestType.BattlePassDaily:
-        return getNextResetTimeSeconds(ResetCycle.DAILY, dailyResetHour);
+        return getNextResetTimeSeconds(ResetCycle.DAILY, now, dailyResetHour);
       case QuestType.BattlePassWeekly:
-        return getNextResetTimeSeconds(ResetCycle.WEEKLY, dailyResetHour);
+        return getNextResetTimeSeconds(ResetCycle.WEEKLY, now, dailyResetHour);
       default:
         return 0;
     }

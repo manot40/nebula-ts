@@ -81,9 +81,7 @@ export function registerFriendHandlers(handlers: Map<number, NetHandler>, deps: 
     async handle(session, message) {
       const req = decodeMessage(FriendDeleteReqSchema, message);
       const ok = await getPlayer(session).friendList.deleteFriend(Number(req.UId));
-      return session!.encodeMsg(
-        ok ? NetMsgId.friend_delete_succeed_ack : NetMsgId.friend_delete_failed_ack
-      );
+      return session!.encodeMsg(ok ? NetMsgId.friend_delete_succeed_ack : NetMsgId.friend_delete_failed_ack);
     },
   });
 

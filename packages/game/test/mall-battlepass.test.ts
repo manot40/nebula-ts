@@ -61,7 +61,10 @@ describe('BattlePass', () => {
       gameData: {
         battlePassDataTable: [],
         battlePassQuestDataTable: [],
-        battlePassLevelDataTable: new Map([[2, { Exp: 100, Qty: 150 }], [3, { Exp: 100, Qty: 150 }]]),
+        battlePassLevelDataTable: new Map([
+          [2, { Exp: 100, Qty: 150 }],
+          [3, { Exp: 100, Qty: 150 }],
+        ]),
         battlePassRewardDataTable: new Map([
           [
             (1 << 16) + 1,

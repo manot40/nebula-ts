@@ -27,7 +27,6 @@ import {
   CharShowSchema,
   EnergySchema,
   FriendSchema,
-  HandbookInfoSchema,
   HonorInfoSchema,
   ItemSchema,
   ItemTplSchema,
@@ -366,7 +365,11 @@ export class Player {
       getCharacter: (charId) => {
         const ch = this.characters.getCharacterById(charId);
         if (!ch) return undefined;
-        return { charId: ch.charId, level: ch.level, tags: ch.data.Tag };
+        return {
+          charId: ch.charId,
+          level: ch.level,
+          tags: ch.data.des?.Tag ?? [],
+        };
       },
       queueWrite: (fn) => this.queueWrite(fn),
       replaceOne: (col, id, doc) => deps.gameStore.replaceOne(col, id, doc),
@@ -532,7 +535,9 @@ export class Player {
       canPurchaseMallShop: (data: MallShopDef, count: number) =>
         data.canPurchase(this.inventory.mallBuyCount.get(data.IdString), count, getCurrentServerTime()),
       getResidentGoodsStock: (data: ResidentGoodsDef) =>
-        data.MaximumLimit > 0 ? data.getStock(this.inventory.shopBuyCount.get(data.Id)) : Number.MAX_SAFE_INTEGER,
+        data.MaximumLimit > 0
+          ? data.getStock(this.inventory.shopBuyCount.get(data.Id))
+          : Number.MAX_SAFE_INTEGER,
       canPurchaseMallPackage: (data: MallPackageDef) =>
         data.canPurchase(
           this.inventory.getMallPackagePurchaseCount(data.IdString),

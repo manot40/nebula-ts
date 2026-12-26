@@ -56,10 +56,38 @@ describe('GachaRollEngine', () => {
         ],
       ]),
       gachaPackages: new Map([
-        [901, (() => { const w = new WeightedList<number>(); w.add(1, 5001); return w; })()],
-        [902, (() => { const w = new WeightedList<number>(); w.add(1, 5002); return w; })()],
-        [903, (() => { const w = new WeightedList<number>(); w.add(1, 4001); return w; })()],
-        [904, (() => { const w = new WeightedList<number>(); w.add(1, 3001); return w; })()],
+        [
+          901,
+          (() => {
+            const w = new WeightedList<number>();
+            w.add(1, 5001);
+            return w;
+          })(),
+        ],
+        [
+          902,
+          (() => {
+            const w = new WeightedList<number>();
+            w.add(1, 5002);
+            return w;
+          })(),
+        ],
+        [
+          903,
+          (() => {
+            const w = new WeightedList<number>();
+            w.add(1, 4001);
+            return w;
+          })(),
+        ],
+        [
+          904,
+          (() => {
+            const w = new WeightedList<number>();
+            w.add(1, 3001);
+            return w;
+          })(),
+        ],
       ]),
     };
 

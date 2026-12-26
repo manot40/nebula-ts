@@ -1,6 +1,13 @@
 import type { AppConfig, Logger, RegionCryptoKeys } from '@nebula/shared';
 import type { AccountStore, DatabaseClient, GameData, GameStore } from '@nebula/model';
-import type { BanModule, GachaModule, GameContext, PayModule, PlayerModule, TutorialModule } from '@nebula/game';
+import type {
+  BanModule,
+  GachaModule,
+  GameContext,
+  PayModule,
+  PlayerModule,
+  TutorialModule,
+} from '@nebula/game';
 import type { PatchListService } from './patchlist';
 import type { GameSession } from './session';
 

@@ -1,15 +1,7 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  QuestType,
-  type BattlePassRewardDef,
-  type GameData,
-  type GameDoc,
-} from '@nebula/model';
+import { QuestType, type BattlePassRewardDef, type GameData, type GameDoc } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
-import {
-  BattlePassInfoSchema,
-  type BattlePassInfo,
-} from '@nebula/proto/gen/BattlePassInfoOuterClass_pb';
+import { BattlePassInfoSchema, type BattlePassInfo } from '@nebula/proto/gen/BattlePassInfoOuterClass_pb';
 import { QuestSchema, QuestsSchema } from '@nebula/proto/gen/Public_pb';
 import {
   BATTLE_PASS_ID,
@@ -349,7 +341,8 @@ export class BattlePass {
     const weekly = create(QuestsSchema, { List: [] });
     for (const q of this.quests.values()) {
       if (q.type === QuestType.BattlePassDaily) daily.List.push(q.toProto(this.manager.host.dailyResetHour));
-      else if (q.type === QuestType.BattlePassWeekly) weekly.List.push(q.toProto(this.manager.host.dailyResetHour));
+      else if (q.type === QuestType.BattlePassWeekly)
+        weekly.List.push(q.toProto(this.manager.host.dailyResetHour));
     }
 
     return create(BattlePassInfoSchema, {

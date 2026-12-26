@@ -13,7 +13,7 @@ export interface OpaqueBsonId {
 }
 
 export type GameDoc = Record<string, unknown>;
-export type GameDocId = number | string | OpaqueBsonId;
+export type GameDocId = number | string | bigint | OpaqueBsonId;
 
 /** Returns true for opaque BSON values (e.g. ObjectId, Binary) preserved verbatim across store boundaries. */
 export function isOpaqueBsonId(value: unknown): value is OpaqueBsonId {
@@ -39,8 +39,10 @@ export interface GameStore {
   searchPlayersByName(name: string, excludeUid: number, limit: number): Promise<GameDoc[]>;
 }
 
-function encodeId(id: GameDocId): Int32 | string | OpaqueBsonId {
-  return typeof id === 'number' ? encodeInt32(id) : id;
+function encodeId(id: GameDocId): Int32 | Long | string | OpaqueBsonId {
+  if (typeof id === 'number') return encodeInt32(id);
+  if (typeof id === 'bigint') return encodeInt64(id);
+  return id;
 }
 
 function toBsonValue(value: unknown): unknown {

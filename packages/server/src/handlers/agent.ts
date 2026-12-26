@@ -84,9 +84,7 @@ export function registerAgentHandlers(handlers: Map<number, NetHandler>, deps: A
             Rewards: [...result.getRewards().entries()].map(([Tid, Qty]) =>
               create(ItemTplSchema, { Tid, Qty })
             ),
-            Bonus: [...result.getBonus().entries()].map(([Tid, Qty]) =>
-              create(ItemTplSchema, { Tid, Qty })
-            ),
+            Bonus: [...result.getBonus().entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
           })
         );
       }

@@ -59,7 +59,8 @@ export class NewbieGachaState {
       return this.hasPendingResult() && this.pendingResult ? [...this.pendingResult] : null;
     }
     const savedIdx = index - 1;
-    const entry = savedIdx >= 0 && savedIdx < this.savedResults.length ? this.savedResults[savedIdx] : undefined;
+    const entry =
+      savedIdx >= 0 && savedIdx < this.savedResults.length ? this.savedResults[savedIdx] : undefined;
     return entry ? [...entry] : null;
   }
 

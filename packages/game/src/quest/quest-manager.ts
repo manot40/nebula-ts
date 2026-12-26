@@ -17,12 +17,7 @@ import {
   type GuideMissionInfo,
 } from '@nebula/proto/gen/GuideMissionInfoOuterClass_pb';
 import { AssistInfoSchema, type PlayerInfo } from '@nebula/proto/gen/PlayerData_pb';
-import {
-  ItemTplSchema,
-  QuestSchema,
-  QuestStateSchema,
-  QuestsSchema,
-} from '@nebula/proto/gen/Public_pb';
+import { ItemTplSchema, QuestSchema, QuestStateSchema, QuestsSchema } from '@nebula/proto/gen/Public_pb';
 import {
   AssistGroupRewardRespSchema,
   type AssistGroupRewardResp,
@@ -35,13 +30,7 @@ import {
   TourGuideQuestGroupRewardRespSchema,
   type TourGuideQuestGroupRewardResp,
 } from '@nebula/proto/gen/QuestTowerGuideGroupRewardReceive_pb';
-import {
-  Bitset,
-  GOLD_ITEM_ID,
-  ItemParamMap,
-  STELLANITE_DUST_ITEM_ID,
-  WeightedList,
-} from '@nebula/shared';
+import { Bitset, GOLD_ITEM_ID, ItemParamMap, STELLANITE_DUST_ITEM_ID, WeightedList } from '@nebula/shared';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { GameQuest } from './game-quest';
 import { StarTowerQuestHelper } from './star-tower-quest-helper';
@@ -54,7 +43,13 @@ DAILY_SHOP_GIFTS.add(250, { id: 33001, count: 10 });
 DAILY_SHOP_GIFTS.add(10, { id: STELLANITE_DUST_ITEM_ID, count: 50 });
 
 const DAILY_MALL_GIFTS = new WeightedList<ItemParamMap>();
-DAILY_MALL_GIFTS.add(100, new ItemParamMap([[GOLD_ITEM_ID, 25_000], [82007, 5]]));
+DAILY_MALL_GIFTS.add(
+  100,
+  new ItemParamMap([
+    [GOLD_ITEM_ID, 25_000],
+    [82007, 5],
+  ])
+);
 
 export interface QuestManagerHost {
   readonly uid: number;
@@ -224,7 +219,11 @@ export class QuestManager {
 
   syncQuest(quest: GameQuest): void {
     if (!this.host.hasSession()) return;
-    this.host.addNextPackage(NetMsgId.quest_change_notify, QuestSchema, quest.toProto(this.host.dailyResetHour));
+    this.host.addNextPackage(
+      NetMsgId.quest_change_notify,
+      QuestSchema,
+      quest.toProto(this.host.dailyResetHour)
+    );
   }
 
   // Star Tower quests
@@ -872,7 +871,9 @@ export class QuestManager {
 
     for (const id of toIntSet(doc.claimedActiveIds)) this.claimedActiveIds.add(id);
     for (const id of toIntSet(doc.claimedWeeklyIds)) this.claimedWeeklyIds.add(id);
-    this.levelRewards = doc.levelRewards ? toBitset(doc.levelRewards) : (fallbackLevelRewards ?? new Bitset());
+    this.levelRewards = doc.levelRewards
+      ? toBitset(doc.levelRewards)
+      : (fallbackLevelRewards ?? new Bitset());
     this.dailyShopReward = doc.dailyShopReward === true;
     this.dailyMallReward = doc.dailyMallReward === true;
     this.tourGuideQuestGroup = typeof doc.tourGuideQuestGroup === 'number' ? doc.tourGuideQuestGroup : 0;

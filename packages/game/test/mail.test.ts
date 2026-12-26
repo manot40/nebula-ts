@@ -3,6 +3,7 @@ import type { GameDoc } from '@nebula/model';
 import { getCurrentServerTime } from '@nebula/shared';
 import { GameMail } from '../src/mail/game-mail';
 import { Mailbox, type MailboxHost } from '../src/mail/mailbox';
+import { PlayerChangeInfo } from '../src/player/player-change-info';
 
 function createHost() {
   const writes: Array<() => Promise<void>> = [];
@@ -26,7 +27,7 @@ function createHost() {
       for (const [id, count] of items.entries()) {
         addedItems.push({ id, count });
       }
-      return { success: true, extraData: null };
+      return new PlayerChangeInfo().setSuccess(true);
     },
   };
 

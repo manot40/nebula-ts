@@ -89,36 +89,31 @@ export class PayModule {
   }
 
   createBattlePassOrder(player: Player, data: BattlePassDef, requestedMode: number): OrderInfo {
-    return this.createOrder(
-      player.uid,
-      'battlepass',
-      `${data.ID}:${requestedMode}`,
-      (collectPlayer) => {
-        const bp = collectPlayer.battlePassManager.battlePass;
-        const currentMode = bp.mode;
-        if (requestedMode <= currentMode) return MallOrderCollectResult.empty();
+    return this.createOrder(player.uid, 'battlepass', `${data.ID}:${requestedMode}`, (collectPlayer) => {
+      const bp = collectPlayer.battlePassManager.battlePass;
+      const currentMode = bp.mode;
+      if (requestedMode <= currentMode) return MallOrderCollectResult.empty();
 
-        bp.mode = requestedMode;
-        if (requestedMode === 2 && data.LuxuryBonusLevel > 0) {
-          bp.setLevel(bp.level + data.LuxuryBonusLevel);
-        }
-
-        const rewards = new ItemParamMap();
-        if (requestedMode === 2) {
-          if (currentMode === 0 && data.LuxuryTid > 0 && data.LuxuryQty > 0) {
-            rewards.add(data.LuxuryTid, data.LuxuryQty);
-          } else if (currentMode === 1 && data.ComplementaryTid > 0 && data.ComplementaryQty > 0) {
-            rewards.add(data.ComplementaryTid, data.ComplementaryQty);
-          }
-        }
-        bp.save();
-
-        if (rewards.size === 0) return MallOrderCollectResult.empty();
-        const change = collectPlayer.inventory.addItems(rewards);
-        const proto = change.toProto();
-        return MallOrderCollectResult.split(proto, proto);
+      bp.mode = requestedMode;
+      if (requestedMode === 2 && data.LuxuryBonusLevel > 0) {
+        bp.setLevel(bp.level + data.LuxuryBonusLevel);
       }
-    );
+
+      const rewards = new ItemParamMap();
+      if (requestedMode === 2) {
+        if (currentMode === 0 && data.LuxuryTid > 0 && data.LuxuryQty > 0) {
+          rewards.add(data.LuxuryTid, data.LuxuryQty);
+        } else if (currentMode === 1 && data.ComplementaryTid > 0 && data.ComplementaryQty > 0) {
+          rewards.add(data.ComplementaryTid, data.ComplementaryQty);
+        }
+      }
+      bp.save();
+
+      if (rewards.size === 0) return MallOrderCollectResult.empty();
+      const change = collectPlayer.inventory.addItems(rewards);
+      const proto = change.toProto();
+      return MallOrderCollectResult.split(proto, proto);
+    });
   }
 
   createOrderForTest(

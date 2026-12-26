@@ -114,12 +114,8 @@ export const GachaRewardResolver = {
     addItems(plan.grantItems, change);
     change.add(AcquireSchema, plan.acquireItems.toProto());
     const transform = create(TransformSchema, {
-      Src: [...plan.transformLog.srcItems.entries()].map(([Tid, Qty]) =>
-        create(ItemTplSchema, { Tid, Qty })
-      ),
-      Dst: [...plan.transformLog.dstItems.entries()].map(([Tid, Qty]) =>
-        create(ItemTplSchema, { Tid, Qty })
-      ),
+      Src: [...plan.transformLog.srcItems.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+      Dst: [...plan.transformLog.dstItems.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
     });
     change.add(TransformSchema, transform);
     return plan.characterCount;

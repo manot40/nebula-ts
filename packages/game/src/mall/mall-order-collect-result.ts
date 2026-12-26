@@ -21,7 +21,10 @@ export class MallOrderCollectResult {
   readonly stateChange: ChangeInfo;
   readonly displayChange: ChangeInfo;
 
-  private constructor(stateChange: ChangeInfo | null | undefined, displayChange: ChangeInfo | null | undefined) {
+  private constructor(
+    stateChange: ChangeInfo | null | undefined,
+    displayChange: ChangeInfo | null | undefined
+  ) {
     this.stateChange = cloneChange(stateChange);
     this.displayChange = cloneChange(displayChange);
   }

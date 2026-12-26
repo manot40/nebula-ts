@@ -81,9 +81,7 @@ export class StoryManager {
       this.host.trigger(AchievementCondition.StoryClear, 1, id, 0);
       this.host.trigger(QuestCondition.StoryClear, 1, id, 0);
 
-      this.host.queueWrite(() =>
-        this.host.addToSet('story', this.host.uid, 'completedStories', id)
-      );
+      this.host.queueWrite(() => this.host.addToSet('story', this.host.uid, 'completedStories', id));
     }
 
     for (const id of evidences) {
@@ -203,7 +201,11 @@ export class StoryManager {
         }
       }
     }
-    if (doc.archiveChapters && typeof doc.archiveChapters === 'object' && !Array.isArray(doc.archiveChapters)) {
+    if (
+      doc.archiveChapters &&
+      typeof doc.archiveChapters === 'object' &&
+      !Array.isArray(doc.archiveChapters)
+    ) {
       this.archiveChapters = structuredClone(doc.archiveChapters as GameDoc);
     }
     if (typeof doc.lastReadType === 'number') this.lastReadType = doc.lastReadType;

@@ -158,9 +158,7 @@ export class AchievementManager {
     if (doc.achievements && typeof doc.achievements === 'object' && !Array.isArray(doc.achievements)) {
       for (const value of Object.values(doc.achievements as GameDoc)) {
         if (value && typeof value === 'object' && !Array.isArray(value)) {
-          const ach = GameAchievement.fromDocument(value as GameDoc, (id) =>
-            this.host.getAchievementDef(id)
-          );
+          const ach = GameAchievement.fromDocument(value as GameDoc, (id) => this.host.getAchievementDef(id));
           if (ach) this.achievements.set(ach.id, ach);
         }
       }

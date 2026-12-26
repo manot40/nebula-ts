@@ -38,11 +38,7 @@ export function registerStoryHandlers(handlers: Map<number, NetHandler>, deps: S
       if (req.Events) {
         player.achievementManager.handleClientEvents(req.Events);
       }
-      return session!.encodeMessage(
-        NetMsgId.story_settle_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
+      return session!.encodeMessage(NetMsgId.story_settle_succeed_ack, ChangeInfoSchema, change.toProto());
     },
   });
 

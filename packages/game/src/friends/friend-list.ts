@@ -58,7 +58,9 @@ export class FriendList {
   }
 
   private deleteFriendshipDoc(key: bigint): void {
-    this.host.queueWrite(() => this.host.gameStore.deleteOne('friendships', key));
+    this.host.queueWrite(async () => {
+      await this.host.gameStore.deleteOne('friendships', key);
+    });
   }
 
   private async getFriendById(id: number): Promise<Friendship | undefined> {
@@ -216,9 +218,7 @@ export class FriendList {
     const targets: Friendship[] =
       uids.length === 0
         ? [...this.friends.values()]
-        : uids
-            .map((u) => this.friends.get(Number(u)))
-            .filter((f): f is Friendship => f !== undefined);
+        : uids.map((u) => this.friends.get(Number(u))).filter((f): f is Friendship => f !== undefined);
 
     const results: bigint[] = [];
     for (const friend of targets) {
@@ -259,9 +259,7 @@ export class FriendList {
     const targets: Friendship[] =
       uids.length === 0
         ? [...this.friends.values()]
-        : uids
-            .map((u) => this.friends.get(Number(u)))
-            .filter((f): f is Friendship => f !== undefined);
+        : uids.map((u) => this.friends.get(Number(u))).filter((f): f is Friendship => f !== undefined);
 
     const result = new FriendRecvEnergyResult();
     for (const friend of targets) {

@@ -157,11 +157,7 @@ export function registerQuestHandlers(handlers: Map<number, NetHandler>): void {
   handlers.set(NetMsgId.guide_mission_info_req, {
     handle(session) {
       const rsp = getPlayer(session).questManager.getGuideMissionInfoProto();
-      return session!.encodeMessage(
-        NetMsgId.guide_mission_info_succeed_ack,
-        GuideMissionInfoSchema,
-        rsp
-      );
+      return session!.encodeMessage(NetMsgId.guide_mission_info_succeed_ack, GuideMissionInfoSchema, rsp);
     },
   });
 

@@ -1,10 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import type { AchievementDef, GameDoc } from '@nebula/model';
-import {
-  AchievementSchema,
-  QuestProgressSchema,
-  type Achievement,
-} from '@nebula/proto/gen/Public_pb';
+import { AchievementSchema, QuestProgressSchema, type Achievement } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime } from '@nebula/shared';
 
 /** Ported from emu.nebula.game.achievement.GameAchievement. */
@@ -73,7 +69,10 @@ export class GameAchievement {
     };
   }
 
-  static fromDocument(doc: GameDoc, lookup: (id: number) => AchievementDef | undefined): GameAchievement | null {
+  static fromDocument(
+    doc: GameDoc,
+    lookup: (id: number) => AchievementDef | undefined
+  ): GameAchievement | null {
     const id = typeof doc.id === 'number' ? doc.id : 0;
     const def = lookup(id);
     if (!def) return null;

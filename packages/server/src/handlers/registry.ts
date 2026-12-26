@@ -1,7 +1,14 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
 import type { AccountStore, GameData } from '@nebula/model';
 import type { AppConfig, Logger } from '@nebula/shared';
-import type { BanModule, GachaModule, GameContext, PayModule, PlayerModule, TutorialModule } from '@nebula/game';
+import type {
+  BanModule,
+  GachaModule,
+  GameContext,
+  PayModule,
+  PlayerModule,
+  TutorialModule,
+} from '@nebula/game';
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
 import { registerAchievementHandlers } from './achievement';

@@ -88,7 +88,13 @@ describe('InstanceManager', () => {
 
     const inst = makeFakeInstance(101, 20, 7);
     mgr.setCurInstanceId(101, 1);
-    const settle = mgr.settleInstance(inst, QuestCondition.DailyInstanceClearTotal, savedLogs, 'dailyInstanceLog', 3);
+    const settle = mgr.settleInstance(
+      inst,
+      QuestCondition.DailyInstanceClearTotal,
+      savedLogs,
+      'dailyInstanceLog',
+      3
+    );
     expect(settle.success).toBe(true);
     expect(energy).toBe(80);
     expect(savedLogs.get(101)).toBe(3);
