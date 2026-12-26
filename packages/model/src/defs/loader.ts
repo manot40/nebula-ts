@@ -1,5 +1,20 @@
-import path from 'node:path';
 import type { BaseDef, DefTableSpec } from './base';
+
+import path from 'node:path';
+
+import achievementParamJson from '@defs/AchievementParam.json' with { type: 'json' };
+import activityTaskParamJson from '@defs/ActivityTaskParam.json' with { type: 'json' };
+import charGemAttrGroupsJson from '@defs/CharGemAttrGroups.json' with { type: 'json' };
+import dormQuestParamJson from '@defs/DormQuestParam.json' with { type: 'json' };
+import starTowerQuestParamJson from '@defs/StarTowerQuestParam.json' with { type: 'json' };
+
+const EMBEDDED_INTERNAL_DEFS: Record<string, unknown> = {
+  'AchievementParam.json': achievementParamJson,
+  'ActivityTaskParam.json': activityTaskParamJson,
+  'CharGemAttrGroups.json': charGemAttrGroupsJson,
+  'DormQuestParam.json': dormQuestParamJson,
+  'StarTowerQuestParam.json': starTowerQuestParamJson,
+};
 
 export interface LoadDefsOptions {
   resourceDir: string;
@@ -17,21 +32,28 @@ export async function loadDefSpecs<TContext>(
   specs: readonly DefTableSpec<TContext, BaseDef>[],
   options: LoadDefsOptions
 ): Promise<LoadDefCount[]> {
-  const defsDir = options.defsDir ?? './defs';
   const sorted = [...specs].sort((a, b) => b.loadPriority - a.loadPriority);
   const counts: LoadDefCount[] = [];
 
   for (const spec of sorted) {
-    const filePath = spec.useInternal
-      ? path.join(defsDir, spec.name)
-      : path.join(options.resourceDir, 'bin', spec.name);
+    let parsed: unknown;
+    const embedded =
+      spec.useInternal && options.defsDir === undefined ? EMBEDDED_INTERNAL_DEFS[spec.name] : undefined;
 
-    const file = Bun.file(filePath);
-    if (!(await file.exists())) {
-      throw new Error(`Resource file not found: ${filePath}`);
+    if (embedded !== undefined) {
+      parsed = embedded;
+    } else {
+      const filePath = spec.useInternal
+        ? path.join(options.defsDir ?? './defs', spec.name)
+        : path.join(options.resourceDir, 'bin', spec.name);
+
+      const file = Bun.file(filePath);
+      if (!(await file.exists())) {
+        throw new Error(`Resource file not found: ${filePath}`);
+      }
+
+      parsed = await file.json();
     }
-
-    const parsed: unknown = await file.json();
     let rows: unknown[];
 
     if (spec.useInternal) {
