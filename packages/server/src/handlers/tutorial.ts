@@ -1,14 +1,13 @@
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
-import type { TutorialModule } from '@nebula/game';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
+import type { HandlerRegistryDependencies } from './registry';
 
-export interface TutorialHandlerDeps {
-  readonly tutorialModule?: TutorialModule;
-}
-
-export function registerTutorialHandlers(handlers: Map<number, NetHandler>, deps: TutorialHandlerDeps): void {
+export function registerTutorialHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   handlers.set(NetMsgId.tutorial_level_settle_req, {
     handle(session, message) {
       if (!deps.tutorialModule) {

@@ -82,6 +82,7 @@ export function createSessionKey(accountUid: string): string {
 
 /** Account persistence contract; the MongoDB implementation is MongoAccountStore. */
 export interface AccountStore {
+  getByUid(uid: string): Promise<AccountRecord | null>;
   getByEmail(email: string | null | undefined): Promise<AccountRecord | null>;
   getByLoginToken(token: string | null | undefined): Promise<AccountRecord | null>;
   create(email: string, reservedUid?: number): Promise<AccountRecord | null>;
@@ -99,6 +100,11 @@ export class MongoAccountStore implements AccountStore {
 
   private get collection(): Collection<AccountDocument> {
     return this.db.collection<AccountDocument>('accounts');
+  }
+
+  async getByUid(uid: string): Promise<AccountRecord | null> {
+    const doc = await this.collection.findOne({ _id: uid });
+    return doc ? toAccountRecord(doc) : null;
   }
 
   async getByEmail(email: string | null | undefined): Promise<AccountRecord | null> {

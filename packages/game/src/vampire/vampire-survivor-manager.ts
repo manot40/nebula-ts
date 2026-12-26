@@ -8,7 +8,6 @@ import { AchievementCondition } from '../achievement/achievement-condition';
 import type { PlayerProgress } from '../player/player-progress';
 import { VampireSurvivorGame } from './vampire-survivor-game';
 import { VampireSurvivorLog } from './vampire-survivor-log';
-import { docEntries, isDoc } from '../doc';
 
 export interface VampireSurvivorHost {
   readonly uid: number;
@@ -27,7 +26,6 @@ export interface VampireSurvivorHost {
 /** Ported from emu.nebula.game.vampire.VampireSurvivorManager. */
 export class VampireSurvivorManager {
   game: VampireSurvivorGame | null = null;
-  private vampireLogCache: Map<number, VampireSurvivorLog> | null = null;
 
   constructor(private readonly host: VampireSurvivorHost) {}
 
@@ -104,7 +102,7 @@ export class VampireSurvivorManager {
 
     if (!isWin) return;
 
-    const logs = this.getVampireLogs();
+    const logs = this.progress.vampireLog;
     let log = logs.get(game.id);
     if (!log) {
       log = new VampireSurvivorLog(game.id);
@@ -116,10 +114,6 @@ export class VampireSurvivorManager {
       log.score = score;
       log.builds = [...game.builds];
       const doc = log.toDocument();
-      const existing = this.progress.getExtraField('vampireLog');
-      const container: GameDoc = isDoc(existing) ? existing : {};
-      container[String(game.id)] = doc;
-      this.progress.setExtraField('vampireLog', container);
       this.host.queueWrite(() =>
         this.host.updateFields('progress', this.host.uid, { [`vampireLog.${game.id}`]: doc })
       );
@@ -127,15 +121,6 @@ export class VampireSurvivorManager {
 
     this.game = null;
     this.host.trigger(AchievementCondition.VampireWithSpecificClearTotal, 1);
-  }
-
-  private getVampireLogs(): Map<number, VampireSurvivorLog> {
-    if (this.vampireLogCache) return this.vampireLogCache;
-    const map = new Map<number, VampireSurvivorLog>();
-    const raw = this.progress.getExtraField('vampireLog');
-    for (const [id, v] of docEntries(raw)) map.set(id, VampireSurvivorLog.fromDocument(v));
-    this.vampireLogCache = map;
-    return map;
   }
 
   private updateSavedCards(game: VampireSurvivorGame): void {

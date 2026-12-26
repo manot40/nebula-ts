@@ -52,23 +52,7 @@ function getClientIp(request: Request, server: BunServer): string {
 export function createAgentZoneHandler(ctx: HttpContext): {
   handle(request: Request, server: BunServer): Promise<Response>;
 } {
-  const handlers = createHandlerRegistry({
-    gameContext: ctx.gameContext,
-    log: ctx.log,
-    gameData: ctx.gameData,
-    config: ctx.config,
-    accountStore: ctx.accountStore,
-    playerModule: ctx.playerModule,
-    banModule: ctx.banModule,
-    tutorialModule: ctx.tutorialModule,
-    gachaModule: ctx.gachaModule,
-    jointDrillModule: ctx.jointDrillModule,
-    activityModule: ctx.activityModule,
-    scoreBossModule: ctx.scoreBossModule,
-    traceHuntModule: ctx.traceHuntModule,
-    payModule: ctx.payModule,
-    commandManager: ctx.commandManager,
-  });
+  const handlers = createHandlerRegistry(ctx);
   const log = ctx.log.child('AgentZone');
   const sessionLock = new KeyedLock<string>();
 

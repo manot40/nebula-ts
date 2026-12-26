@@ -65,11 +65,7 @@ import { TowerVitaProjectSetRepSchema } from '@nebula/proto/gen/TowerVitaProject
 import { TowerVitaProjectUpdateRepSchema } from '@nebula/proto/gen/TowerVitaProjectUpdate_pb';
 import { ItemParamMap, TOWER_COIN_ITEM_ID } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry } from './registry';
-
-export interface StarTowerHandlerDeps {
-  readonly gameData?: GameData;
-}
+import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
 function isFateCardQuestComplete(
   q: StarTowerBookFateCardQuestDef,
@@ -99,7 +95,10 @@ function isFateCardQuestComplete(
 }
 
 /** Registers all 35 StarTower, Tower, and PotentialPreselection packet handlers. */
-export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: StarTowerHandlerDeps = {}): void {
+export function registerStarTowerHandlers(
+  handlers: HandlerRegistry,
+  deps: HandlerRegistryDependencies
+): void {
   // Potential Preselection (6)
   handlers.set(NetMsgId.potential_preselection_delete_req, {
     handle(session, message) {

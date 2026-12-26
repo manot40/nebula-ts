@@ -15,17 +15,13 @@ import { PlayerTitleEditReqSchema } from '@nebula/proto/gen/PlayerTitleEdit_pb';
 import { PlayerWorldClassRewardReqSchema } from '@nebula/proto/gen/PlayerWorldClassRewardReceive_pb';
 import { ChangeInfoSchema, ErrorSchema, NilSchema, UI32SSchema } from '@nebula/proto/gen/Public_pb';
 import { PlayerErrorCode } from '@nebula/shared';
-import type { CommandManager } from '../context';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-
-export interface PlayerProfileHandlerDeps {
-  readonly commandManager?: CommandManager;
-}
+import type { HandlerRegistryDependencies } from './registry';
 
 export function registerPlayerProfileHandlers(
   handlers: Map<number, NetHandler>,
-  deps: PlayerProfileHandlerDeps
+  deps: HandlerRegistryDependencies
 ): void {
   handlers.set(NetMsgId.player_name_edit_req, {
     handle(session, message) {

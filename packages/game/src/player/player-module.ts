@@ -9,7 +9,7 @@ export interface PlayerModuleDeps {
   readonly gameStore: GameStore;
   readonly gameData: GameData;
   readonly config: AppConfig;
-  readonly getAccountByUid?: (uid: string) => Promise<PlayerAccount | null>;
+  readonly getAccountByUid: (uid: string) => Promise<PlayerAccount | null>;
   readonly getScoreBossControlId?: () => number;
   readonly getTraceHuntControlId?: () => number;
   readonly getActivityModule?: () => ActivityModule | undefined;
@@ -25,22 +25,12 @@ export class PlayerModule {
   constructor(private readonly deps: PlayerModuleDeps) {}
 
   private playerDeps(): PlayerDeps {
-    const out: PlayerDeps = {
-      gameStore: this.deps.gameStore,
-      gameData: this.deps.gameData,
-      config: this.deps.config,
+    return {
+      ...this.deps,
       removeFromCache: (player) => this.removeFromCache(player),
       getPlayerByUid: (uid) => this.getPlayer(uid),
       getCachedPlayerByUid: (uid) => this.getCachedPlayerByUid(uid),
-      ...(this.deps.getScoreBossControlId ? { getScoreBossControlId: this.deps.getScoreBossControlId } : {}),
-      ...(this.deps.getTraceHuntControlId ? { getTraceHuntControlId: this.deps.getTraceHuntControlId } : {}),
-      ...(this.deps.getActivityModule ? { getActivityModule: this.deps.getActivityModule } : {}),
-      ...(this.deps.getJointDrillModule ? { getJointDrillModule: this.deps.getJointDrillModule } : {}),
     };
-    if (this.deps.getAccountByUid) {
-      return { ...out, getAccountByUid: this.deps.getAccountByUid };
-    }
-    return out;
   }
 
   getCachedPlayers(): ReadonlyMap<number, Player> {

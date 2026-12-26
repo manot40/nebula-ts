@@ -1,18 +1,17 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
 import type { AccountStore, GameData } from '@nebula/model';
 import type { AppConfig, Logger } from '@nebula/shared';
-import {
-  MallLoginActivity,
-  type ActivityModule,
-  type BanModule,
-  type GachaModule,
-  type GameContext,
-  type JointDrillModule,
-  type PayModule,
-  type PlayerModule,
-  type ScoreBossModule,
-  type TraceHuntModule,
-  type TutorialModule,
+import type {
+  ActivityModule,
+  BanModule,
+  GachaModule,
+  GameContext,
+  JointDrillModule,
+  PayModule,
+  PlayerModule,
+  ScoreBossModule,
+  TraceHuntModule,
+  TutorialModule,
 } from '@nebula/game';
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
@@ -76,78 +75,33 @@ function createDummyHandler(failedAckId: number): NetHandler {
 export function createHandlerRegistry(deps: HandlerRegistryDependencies): HandlerRegistry {
   const handlers: HandlerRegistry = new Map();
 
-  handlers.set(NetMsgId.ike_req, createIkeHandler({ gameContext: deps.gameContext }));
-  registerPlayerAuthHandlers(handlers, {
-    gameContext: deps.gameContext,
-    ...(deps.accountStore ? { accountStore: deps.accountStore } : {}),
-    ...(deps.playerModule ? { playerModule: deps.playerModule } : {}),
-    ...(deps.banModule ? { banModule: deps.banModule } : {}),
-    ...(deps.config ? { config: deps.config } : {}),
-  });
-  registerPlayerProfileHandlers(handlers, {
-    ...(deps.commandManager ? { commandManager: deps.commandManager } : {}),
-  });
+  handlers.set(NetMsgId.ike_req, createIkeHandler(deps));
+  registerPlayerAuthHandlers(handlers, deps);
+  registerPlayerProfileHandlers(handlers, deps);
   registerInventoryHandlers(handlers);
   registerMailHandlers(handlers);
   registerAchievementHandlers(handlers);
   registerQuestHandlers(handlers);
-  registerStoryHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-  });
-  registerInstanceHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-  });
-  registerGachaHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-    ...(deps.gachaModule ? { gachaModule: deps.gachaModule } : {}),
-  });
-  registerMallHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-    ...(deps.config ? { config: deps.config } : {}),
-    ...(deps.payModule ? { payModule: deps.payModule } : {}),
-    getMallLoginActivity: (player, activityId) =>
-      player.activityManager.getActivity(MallLoginActivity, activityId) ?? undefined,
-  });
-  registerBattlePassHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-    ...(deps.payModule ? { payModule: deps.payModule } : {}),
-  });
-  registerFriendHandlers(handlers, {
-    ...(deps.playerModule ? { playerModule: deps.playerModule } : {}),
-  });
-  registerAgentHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-    getNpcAffinities: (player) => player.starTowerManager.getNpcAffinities().map((n) => n.toProto()),
-    receiveNpcAffinityPlotReward: (player, plotId) =>
-      player.starTowerManager.receiveNpcAffinityPlotReward(plotId),
-  });
-  registerCharacterHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-  });
+  registerStoryHandlers(handlers, deps);
+  registerInstanceHandlers(handlers, deps);
+  registerGachaHandlers(handlers, deps);
+  registerMallHandlers(handlers, deps);
+  registerBattlePassHandlers(handlers, deps);
+  registerFriendHandlers(handlers, deps);
+  registerAgentHandlers(handlers, deps);
+  registerCharacterHandlers(handlers, deps);
   registerDiscHandlers(handlers);
   registerDormHandlers(handlers);
   registerInfinityTowerHandlers(handlers);
   registerVampireHandlers(handlers);
-  registerScoreBossHandlers(handlers, {
-    ...(deps.scoreBossModule ? { scoreBossModule: deps.scoreBossModule } : {}),
-  });
+  registerScoreBossHandlers(handlers, deps);
   registerSoldierHandlers(handlers);
-  registerStarTowerHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-  });
+  registerStarTowerHandlers(handlers, deps);
   registerTraceHuntHandlers(handlers);
-  registerActivityHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-  });
-  registerJointDrillHandlers(handlers, {
-    ...(deps.jointDrillModule ? { jointDrillModule: deps.jointDrillModule } : {}),
-  });
-  registerDatingPhoneHandlers(handlers, {
-    ...(deps.gameData ? { gameData: deps.gameData } : {}),
-  });
-  registerTutorialHandlers(handlers, {
-    ...(deps.tutorialModule ? { tutorialModule: deps.tutorialModule } : {}),
-  });
+  registerActivityHandlers(handlers, deps);
+  registerJointDrillHandlers(handlers, deps);
+  registerDatingPhoneHandlers(handlers, deps);
+  registerTutorialHandlers(handlers, deps);
 
   const log = deps.log.child('Handlers');
   log.info(`Registered ${handlers.size} handlers`);

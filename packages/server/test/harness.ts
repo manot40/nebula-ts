@@ -12,21 +12,7 @@ import {
   type GameDocId,
   type GameStore,
 } from '@nebula/model';
-import {
-  ActivityModule,
-  BanModule,
-  CommandManager,
-  GachaModule,
-  GameContext,
-  JointDrillModule,
-  MallLoginActivity,
-  PayModule,
-  PlayerModule,
-  ScoreBossModule,
-  TraceHuntModule,
-  TutorialModule,
-  type Player,
-} from '@nebula/game';
+import { CommandManager, type Player } from '@nebula/game';
 import {
   Bitset,
   IntMap,
@@ -37,6 +23,7 @@ import {
   type AppConfig,
 } from '@nebula/shared';
 import { createHandlerRegistry, type HandlerRegistry } from '../src/handlers/registry';
+import { createGameModules, type GameModules } from '../src/modules';
 import { GameSession } from '../src/session';
 
 function cloneValue(value: unknown): unknown {
@@ -110,6 +97,10 @@ function deleteDotPath(target: GameDoc, key: string): void {
 export class InMemoryAccountStore implements AccountStore {
   readonly accounts = new Map<string, AccountRecord>();
   private counter = 0;
+
+  async getByUid(uid: string): Promise<AccountRecord | null> {
+    return this.accounts.get(uid) ?? null;
+  }
 
   async getByEmail(email: string | null | undefined): Promise<AccountRecord | null> {
     if (!email) return null;
@@ -314,21 +305,11 @@ export interface PacketResponse {
   parse<Desc extends DescMessage>(schema: Desc): MessageShape<Desc>;
 }
 
-export interface HarnessRuntime {
+export interface HarnessRuntime extends GameModules {
   readonly config: AppConfig;
   readonly gameData: GameData;
   readonly accountStore: InMemoryAccountStore;
   readonly gameStore: InMemoryGameStore;
-  readonly gameContext: GameContext<GameSession>;
-  readonly playerModule: PlayerModule;
-  readonly banModule: BanModule;
-  readonly tutorialModule: TutorialModule;
-  readonly gachaModule: GachaModule;
-  readonly jointDrillModule: JointDrillModule;
-  readonly activityModule: ActivityModule;
-  readonly scoreBossModule: ScoreBossModule;
-  readonly traceHuntModule: TraceHuntModule;
-  readonly payModule: PayModule;
   readonly commandManager: CommandManager;
   readonly handlers: HandlerRegistry;
 }
@@ -421,85 +402,33 @@ export const PacketTestHarness = {
     const log = createLogger('Test', { sinks: [], level: 'error' });
     const accountStore = new InMemoryAccountStore();
     const gameStore = new InMemoryGameStore();
-    const gameContext = new GameContext<GameSession>({
-      dailyResetHour: config.serverOptions.dailyResetHour,
-      sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
-    });
-    const playerModule = new PlayerModule({
-      gameStore,
-      gameData: cachedGameData,
-      config,
-      getAccountByUid: (uid) => Promise.resolve(accountStore.accounts.get(uid) ?? null),
-      getScoreBossControlId: () => scoreBossModule.getControlId(),
-      getTraceHuntControlId: () => traceHuntModule.getControlId(),
-      getJointDrillModule: () => jointDrillModule,
-      getActivityModule: () => activityModule,
-    });
-    const gachaModule = new GachaModule(cachedGameData, gameStore);
-    const tutorialModule = new TutorialModule({ gameData: cachedGameData });
-    const jointDrillModule = new JointDrillModule({ gameData: cachedGameData, gameStore, config, log });
-    const activityModule = new ActivityModule({ jointDrillModule, log });
-    const scoreBossModule = new ScoreBossModule({ gameData: cachedGameData, gameStore, config });
-    const traceHuntModule = new TraceHuntModule({ gameData: cachedGameData });
-    gameContext.onDayRollover = () => {
-      scoreBossModule.updateSeason();
-      traceHuntModule.updateControl();
-    };
-    const banModule = new BanModule({
-      gameStore,
-      getPlayer: (uid) => playerModule.getPlayer(uid),
-      getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
-      log,
-    });
-    const payModule = new PayModule({
-      httpBindPort: config.httpServer.bindPort,
-      getMallLoginActivity: (player, activityId) =>
-        player.activityManager.getActivity(MallLoginActivity, activityId) ?? undefined,
-    });
-
+    const gameData = cachedGameData;
+    const modules = createGameModules({ config, gameData, gameStore, accountStore, log });
     const commandManager = new CommandManager({
       config,
-      gameData: cachedGameData,
+      gameData,
       gameStore,
       accountStore,
-      playerModule,
-      banModule,
+      playerModule: modules.playerModule,
+      banModule: modules.banModule,
       log,
     });
 
     const handlers = createHandlerRegistry({
-      gameContext,
-      gameData: cachedGameData,
+      ...modules,
+      gameData,
       config,
       accountStore,
-      playerModule,
-      banModule,
-      tutorialModule,
-      gachaModule,
-      jointDrillModule,
-      activityModule,
-      scoreBossModule,
-      traceHuntModule,
-      payModule,
       commandManager,
       log,
-    } as never);
+    });
 
     return {
       config,
-      gameData: cachedGameData,
+      gameData,
       accountStore,
       gameStore,
-      gameContext,
-      playerModule,
-      banModule,
-      tutorialModule,
-      gachaModule,
-      jointDrillModule,
-      activityModule,
-      scoreBossModule,
-      traceHuntModule,
-      payModule,
+      ...modules,
       commandManager,
       handlers,
     };

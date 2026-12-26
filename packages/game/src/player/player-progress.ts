@@ -12,6 +12,7 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import { Bitset, IntMap } from '@nebula/shared';
 import { TutorialLevelLog } from '../tutorial/tutorial-level-log';
+import { VampireSurvivorLog } from '../vampire/vampire-survivor-log';
 import { docEntries, isDoc, mapToDoc, num, numArray, toBitset, toIntMap, toIntSet } from '../doc';
 
 export interface PlayerProgressHost {
@@ -23,7 +24,6 @@ export interface PlayerProgressHost {
   updateFields(collection: string, id: number, fields: GameDoc): Promise<void>;
   addToSet(collection: string, id: number, field: string, value: unknown): Promise<void>;
   hasGrowthNode?(nodeId: number): boolean;
-  isNewPotential?(potentialId: number): boolean;
 }
 
 /** Ported from emu.nebula.game.player.PlayerProgress. */
@@ -42,6 +42,7 @@ export class PlayerProgress {
 
   infinityTowerLog = new IntMap();
   vampireTalents = new Bitset();
+  vampireLog = new Map<number, VampireSurvivorLog>();
 
   fateCards = new Set<number>();
   claimedFateCardQuests = new Set<number>();
@@ -92,6 +93,9 @@ export class PlayerProgress {
 
     this.infinityTowerLog = toIntMap(doc.infinityTowerLog);
     this.vampireTalents = toBitset(doc.vampireTalents);
+    this.vampireLog = new Map(
+      docEntries(doc.vampireLog).map(([id, value]) => [id, VampireSurvivorLog.fromDocument(value)])
+    );
     this.fateCards = toIntSet(doc.fateCards);
     this.claimedFateCardQuests = toIntSet(doc.claimedFateCardQuests);
 
@@ -103,7 +107,7 @@ export class PlayerProgress {
     }
 
     // Preserve Tier 3 fields so loading/saving in Tier 1 never wipes them.
-    const preserved = ['infinityTowerSeasonLog', 'vampireLog', 'towerVitaData', 'towerNpcs'] as const;
+    const preserved = ['infinityTowerSeasonLog', 'towerVitaData', 'towerNpcs'] as const;
     for (const key of preserved) {
       if (doc[key] !== undefined) {
         this.extraFields[key] = structuredClone(doc[key]);
@@ -268,8 +272,13 @@ export class PlayerProgress {
     const vsProto = create(VampireSurvivorRecordInfoSchema, { Season: {} });
     if (unlockAll) {
       for (const vs of this.host.gameData.vampireSurvivorDataTable) {
-        vsProto.Records.push(create(VampireSurvivorLevelSchema, { Id: vs.Id, Score: 0, Passed: true }));
+        vsProto.Records.push(
+          this.vampireLog.get(vs.Id)?.toProto() ??
+            create(VampireSurvivorLevelSchema, { Id: vs.Id, Score: 0, Passed: true })
+        );
       }
+    } else {
+      for (const log of this.vampireLog.values()) vsProto.Records.push(log.toProto());
     }
     proto.VampireSurvivorRecord = vsProto;
 
@@ -292,6 +301,7 @@ export class PlayerProgress {
       weekBossLog: this.weekBossLog,
       infinityTowerLog: this.infinityTowerLog,
       vampireTalents: this.vampireTalents,
+      vampireLog: mapToDoc(this.vampireLog, (v) => v.toDocument()),
       fateCards: this.fateCards,
       claimedFateCardQuests: this.claimedFateCardQuests,
       tutorialLog: mapToDoc(this.tutorialLog, (v) => v.toDocument()),

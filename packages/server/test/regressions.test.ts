@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 import { QuestType } from '@nebula/model';
+import { NetMsgId } from '@nebula/proto';
 import { PacketTestHarness } from './harness';
 
 test('a new player gets the configured welcome mail once, and it survives a relog', async () => {
@@ -77,4 +78,88 @@ test('daily and weekly quests claimed by id must be complete', async () => {
     expect(claim(quest.id)?.success).toBe(true);
     expect(claim(quest.id)).toBeNull();
   }
+});
+
+test('commands honour permissions stored on the account', async () => {
+  const { runtime, account, player } = await PacketTestHarness.createClient();
+  runtime.config.serverOptions.defaultPermissions = [];
+  expect((await runtime.commandManager.invoke(player, '!give 1 x5')).message).toContain(
+    'do not have permission'
+  );
+  account.permissions = ['player.give'];
+  expect((await runtime.commandManager.invoke(player, '!give 1 x5')).message).toContain('success');
+});
+
+test('login data carries saved vampire survivor records, with or without unlocked instances', async () => {
+  for (const unlockInstances of [true, false]) {
+    const runtime = await PacketTestHarness.createRuntime();
+    runtime.config.serverOptions.unlockInstances = unlockInstances;
+    const client = await PacketTestHarness.createClient(runtime);
+    const id = [...runtime.gameData.vampireSurvivorDataTable][0]!.Id;
+    await client.player.flushWrites();
+    await runtime.gameStore.updateFields('progress', client.player.uid, {
+      vampireLog: { [id]: { id, score: 4321, passed: true, builds: [7] } },
+    });
+    const player = await client.relog();
+    const record = player.toProto().VampireSurvivorRecord?.Records.find((r) => r.Id === id);
+    expect(record).toMatchObject({ Score: 4321, Passed: true, BuildIds: [7n] });
+  }
+});
+
+test('items and resources stored in the old per-item collections move into the inventory once', async () => {
+  const client = await PacketTestHarness.createClient();
+  const store = client.runtime.gameStore;
+  const playerUid = client.player.uid;
+  await client.player.flushWrites();
+  await store.unsetField('inventory', playerUid, 'items');
+  await store.unsetField('inventory', playerUid, 'resources');
+  await store.replaceOne('items', 'i1', { playerUid, itemId: 30003, count: 7 });
+  await store.replaceOne('resources', 'r1', { playerUid, resourceId: 1, count: 50 });
+  await store.replaceOne('items', 'other', { playerUid: playerUid + 1, itemId: 30003, count: 9 });
+
+  for (let i = 0; i < 2; i++) {
+    const { inventory } = await client.relog();
+    expect([inventory.getItemCount(30003), inventory.getResourceCount(1)]).toEqual([7, 50]);
+  }
+  expect(await store.findMany('items', {})).toHaveLength(1);
+  expect(await store.findMany('resources', {})).toHaveLength(0);
+});
+
+test('monthly card pays its first day on purchase and notifies item changes on later days', async () => {
+  const { runtime, player } = await PacketTestHarness.createClient();
+  const card = [...runtime.gameData.mallMonthlyCardDataTable][0]!;
+  const [itemId, qty] = [...card.getDailyRewards(runtime.gameData).entries()][0]!;
+  const instant = card.getProducts().get(itemId);
+  const before = player.inventory.getResourceCount(itemId);
+
+  runtime.payModule.createMonthlyCardOrder(player, card);
+  await runtime.payModule.consumePendingCollect(player.uid, player);
+  expect(player.inventory.getResourceCount(itemId)).toBe(before + instant + qty);
+  player.checkResetDailies();
+  expect(player.inventory.getResourceCount(itemId)).toBe(before + instant + qty);
+
+  player.monthlyCardLastRewardDays.set(card.IdString, 0);
+  player.nextPackages.length = 0;
+  player.checkResetDailies();
+  expect(player.nextPackages.map((p) => p.msgId)).toEqual([
+    NetMsgId.monthly_card_rewards_notify,
+    NetMsgId.items_change_notify,
+  ]);
+});
+
+test('setting a level past the battle pass unlock notifies the client', async () => {
+  const { player } = await PacketTestHarness.createClient();
+  player.nextPackages.length = 0;
+  player.setLevel(30);
+  expect(player.nextPackages.map((p) => p.msgId)).toContain(NetMsgId.battle_pass_info_succeed_ack);
+});
+
+test('login picks up a new trace hunt season without waiting for the daily reset', async () => {
+  const { runtime, player } = await PacketTestHarness.createClient();
+  const current = runtime.traceHuntModule.getControlId();
+  player.traceHuntManager.controlId = current + 1;
+  await player.onLogin();
+  await player.flushWrites();
+  expect(player.traceHuntManager.controlId).toBe(current);
+  expect((await runtime.gameStore.findOne('trace_hunts', { _id: player.uid }))?.controlId).toBe(current);
 });

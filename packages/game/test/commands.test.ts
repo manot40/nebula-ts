@@ -162,6 +162,10 @@ class MemoryAccountStore implements AccountStore {
   readonly accounts = new Map<string, AccountRecord>();
   private counter = 0;
 
+  async getByUid(uid: string): Promise<AccountRecord | null> {
+    return this.accounts.get(uid) ?? null;
+  }
+
   async getByEmail(email: string | null | undefined): Promise<AccountRecord | null> {
     if (!email) return null;
     for (const a of this.accounts.values()) if (a.email === email) return a;

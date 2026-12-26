@@ -1,5 +1,4 @@
 import { create } from '@bufbuild/protobuf';
-import type { GameData } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import {
   CharDatingBranchASelectReqSchema,
@@ -28,14 +27,11 @@ import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { randomElement } from '@nebula/shared';
 import { getPlayer, itemParamsFromTemplates } from './helpers';
 import type { NetHandler } from './types';
-
-export interface DatingPhoneHandlerDeps {
-  readonly gameData?: GameData;
-}
+import type { HandlerRegistryDependencies } from './registry';
 
 export function registerDatingPhoneHandlers(
   handlers: Map<number, NetHandler>,
-  deps: DatingPhoneHandlerDeps
+  deps: HandlerRegistryDependencies
 ): void {
   handlers.set(NetMsgId.char_dating_landmark_select_req, {
     handle(session, message) {

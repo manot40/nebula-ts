@@ -14,7 +14,6 @@ import {
   type ActivityShopInfo,
   type InstanceSettleData,
 } from '@nebula/game';
-import type { GameData } from '@nebula/model';
 import { toItemTpls } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { ActivityArchiveStoryApplyReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryApply_pb';
@@ -82,14 +81,10 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry } from './registry';
-
-export interface ActivityHandlerDeps {
-  readonly gameData?: GameData | undefined;
-}
+import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
 /** Registers all 32 Activity packet handlers. */
-export function registerActivityHandlers(handlers: HandlerRegistry, deps: ActivityHandlerDeps = {}): void {
+export function registerActivityHandlers(handlers: HandlerRegistry, deps: HandlerRegistryDependencies): void {
   handlers.set(NetMsgId.activity_archive_story_apply_req, {
     handle(session, message) {
       const req = fromBinary(ActivityArchiveStoryApplyReqSchema, message);

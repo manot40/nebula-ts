@@ -1,6 +1,5 @@
 import { create } from '@bufbuild/protobuf';
 import type { CharacterGem } from '@nebula/game';
-import type { GameData } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { CharAdvanceAutoReqSchema, CharAdvanceAutoRespSchema } from '@nebula/proto/gen/CharAdvanceAuto_pb';
 import {
@@ -29,10 +28,7 @@ import { TalentGroupUnlockRespSchema } from '@nebula/proto/gen/TalentGroupUnlock
 import { NebulaError } from '@nebula/shared';
 import { getPlayer, itemParamsFromTemplates } from './helpers';
 import type { NetHandler } from './types';
-
-export interface CharacterHandlerDeps {
-  readonly gameData?: GameData;
-}
+import type { HandlerRegistryDependencies } from './registry';
 
 function errorProto(err: NebulaError) {
   return create(ErrorSchema, { Code: err.code, Arguments: [...err.args] });
@@ -40,7 +36,7 @@ function errorProto(err: NebulaError) {
 
 export function registerCharacterHandlers(
   handlers: Map<number, NetHandler>,
-  deps: CharacterHandlerDeps
+  deps: HandlerRegistryDependencies
 ): void {
   handlers.set(NetMsgId.char_upgrade_req, {
     handle(session, message) {

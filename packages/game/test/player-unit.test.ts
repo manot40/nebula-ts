@@ -258,7 +258,12 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
       {}
     );
     const account: PlayerAccount = { uid: 'acc-2', reservedPlayerUid: 0 };
-    const module = new PlayerModule({ gameStore: store, gameData: gd, config });
+    const module = new PlayerModule({
+      gameStore: store,
+      gameData: gd,
+      config,
+      getAccountByUid: async () => null,
+    });
     const p = (await module.createPlayer(account, 'Tester', false))!;
 
     // Energy regen uses Math.trunc
@@ -311,7 +316,12 @@ describe('Player, PlayerProgress, and PlayerModule', () => {
       },
       {}
     );
-    const module = new PlayerModule({ gameStore: store, gameData: gd, config });
+    const module = new PlayerModule({
+      gameStore: store,
+      gameData: gd,
+      config,
+      getAccountByUid: async () => null,
+    });
     const p1 = (await module.createPlayer({ uid: 'a1', reservedPlayerUid: 0 }, 'Alice', false))!;
     const p2 = (await module.createPlayer({ uid: 'a2', reservedPlayerUid: 0 }, 'Alicia', true))!;
 

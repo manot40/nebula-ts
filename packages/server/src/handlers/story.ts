@@ -1,5 +1,4 @@
 import { create } from '@bufbuild/protobuf';
-import type { GameData } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { ChangeInfoSchema, LastReadSchema } from '@nebula/proto/gen/Public_pb';
 import { StoryApplyReqSchema } from '@nebula/proto/gen/StoryApply_pb';
@@ -8,12 +7,12 @@ import { StorySetRewardReceiveReqSchema } from '@nebula/proto/gen/StorySetReward
 import { StorySettleReqSchema } from '@nebula/proto/gen/StorySett_pb';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
+import type { HandlerRegistryDependencies } from './registry';
 
-export interface StoryHandlerDeps {
-  readonly gameData?: GameData;
-}
-
-export function registerStoryHandlers(handlers: Map<number, NetHandler>, deps: StoryHandlerDeps): void {
+export function registerStoryHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   handlers.set(NetMsgId.player_last_read_update_req, {
     handle(session, message) {
       const req = decodeMessage(LastReadSchema, message);

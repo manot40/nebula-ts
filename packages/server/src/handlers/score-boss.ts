@@ -1,5 +1,4 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import type { ScoreBossModule } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { ChangeInfoSchema, ErrorSchema, ScoreBossLevelSchema } from '@nebula/proto/gen/Public_pb';
 import { ScoreBossApplyReqSchema } from '@nebula/proto/gen/ScoreBossApply_pb';
@@ -9,14 +8,13 @@ import { ScoreBossSettleReqSchema, ScoreBossSettleRespSchema } from '@nebula/pro
 import { ScoreBossStarRewardReceiveReqSchema } from '@nebula/proto/gen/ScoreBossStarRewardReceive_pb';
 import { getCurrentServerTime } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry } from './registry';
-
-export interface ScoreBossHandlerDeps {
-  readonly scoreBossModule?: ScoreBossModule | undefined;
-}
+import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
 /** Registers all 5 Score Boss packet handlers. */
-export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: ScoreBossHandlerDeps = {}): void {
+export function registerScoreBossHandlers(
+  handlers: HandlerRegistry,
+  deps: HandlerRegistryDependencies
+): void {
   handlers.set(NetMsgId.score_boss_apply_req, {
     handle(session, message) {
       const req = fromBinary(ScoreBossApplyReqSchema, message);

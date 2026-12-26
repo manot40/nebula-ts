@@ -1,6 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import type { AgentResult, Player, PlayerChangeInfo } from '@nebula/game';
-import type { GameData } from '@nebula/model';
+import type { AgentResult } from '@nebula/game';
 import { toItemTpls } from '@nebula/game';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import {
@@ -14,23 +13,18 @@ import {
   AgentRewardReceiveRespSchema,
   AgentRewardShowSchema,
 } from '@nebula/proto/gen/AgentRewardReceive_pb';
-import {
-  NPCAffinityBookGetRespSchema,
-  type NPCAffinityBookGetResp,
-} from '@nebula/proto/gen/NpcAffinityBookGet_pb';
+import { NPCAffinityBookGetRespSchema } from '@nebula/proto/gen/NpcAffinityBookGet_pb';
 import { NPCAffinityPlotRewardReceiveRespSchema } from '@nebula/proto/gen/NpcAffinityPlotRewardReceive_pb';
 import { ErrorSchema, ItemTplSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { PlayerErrorCode } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
+import type { HandlerRegistryDependencies } from './registry';
 
-export interface AgentHandlerDeps {
-  readonly gameData?: GameData;
-  readonly getNpcAffinities?: (player: Player) => NPCAffinityBookGetResp['Infos'];
-  readonly receiveNpcAffinityPlotReward?: (player: Player, plotId: number) => PlayerChangeInfo | null;
-}
-
-export function registerAgentHandlers(handlers: Map<number, NetHandler>, deps: AgentHandlerDeps): void {
+export function registerAgentHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   handlers.set(NetMsgId.agent_apply_req, {
     handle(session, message) {
       const player = getPlayer(session);
@@ -101,7 +95,9 @@ export function registerAgentHandlers(handlers: Map<number, NetHandler>, deps: A
 
   handlers.set(NetMsgId.npc_affinity_book_get_req, {
     handle(session) {
-      const infos = deps.getNpcAffinities ? deps.getNpcAffinities(getPlayer(session)) : [];
+      const infos = getPlayer(session)
+        .starTowerManager.getNpcAffinities()
+        .map((n) => n.toProto());
       return session!.encodeMessage(
         NetMsgId.npc_affinity_book_get_succeed_ack,
         NPCAffinityBookGetRespSchema,
@@ -114,10 +110,10 @@ export function registerAgentHandlers(handlers: Map<number, NetHandler>, deps: A
     handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
       const plot = deps.gameData?.npcAffinityPlotDataTable.get(req.Value);
-      if (!plot || !deps.receiveNpcAffinityPlotReward) {
+      if (!plot) {
         return session!.encodeMsg(NetMsgId.npc_affinity_plot_reward_receive_failed_ack);
       }
-      const change = deps.receiveNpcAffinityPlotReward(getPlayer(session), req.Value);
+      const change = getPlayer(session).starTowerManager.receiveNpcAffinityPlotReward(req.Value);
       if (!change) {
         return session!.encodeMsg(NetMsgId.npc_affinity_plot_reward_receive_failed_ack);
       }

@@ -6,13 +6,7 @@ import { create, fromBinary } from '@bufbuild/protobuf';
 import { NetMsgId, decodeMsg, encodeMessage, encodeMsg } from '@nebula/proto';
 import { IKEReqSchema, IKERespSchema } from '@nebula/proto/gen/Ike_pb';
 import { ServerListMetaSchema } from '@nebula/proto/gen/Pb_pb';
-import {
-  createSessionKey,
-  encodeInt32,
-  DatabaseClient,
-  type AccountRecord,
-  type AccountStore,
-} from '@nebula/model';
+import { encodeInt32, DatabaseClient } from '@nebula/model';
 import { GameContext } from '@nebula/game';
 import {
   calcEcdhSharedKey,
@@ -40,89 +34,7 @@ import {
   type HttpContext,
 } from '../src/index';
 import { GameSession } from '../src/session';
-
-class InMemoryAccountStore implements AccountStore {
-  accounts = new Map<string, AccountRecord>();
-  private counter = 0;
-
-  private findByEmailInternal(email: string | null | undefined): AccountRecord | null {
-    if (!email) {
-      return null;
-    }
-    for (const account of this.accounts.values()) {
-      if (account.email === email) {
-        return account;
-      }
-    }
-    return null;
-  }
-
-  async getByEmail(email: string | null | undefined): Promise<AccountRecord | null> {
-    return this.findByEmailInternal(email);
-  }
-
-  async getByLoginToken(token: string | null | undefined): Promise<AccountRecord | null> {
-    if (!token) {
-      return null;
-    }
-    for (const account of this.accounts.values()) {
-      if (account.loginToken === token) {
-        return account;
-      }
-    }
-    return null;
-  }
-
-  async create(email: string, reservedUid = 0): Promise<AccountRecord | null> {
-    if (this.findByEmailInternal(email) !== null) {
-      return null;
-    }
-    this.counter++;
-    const account: AccountRecord = {
-      uid: String(100000 + this.counter),
-      email,
-      code: null,
-      nickname: '',
-      picture: '',
-      loginToken: null,
-      gameToken: null,
-      permissions: [],
-      reservedPlayerUid: reservedUid,
-      createdAt: Math.floor(Date.now() / 1000),
-    };
-    this.accounts.set(account.uid, account);
-    return account;
-  }
-
-  async save(account: AccountRecord): Promise<void> {
-    this.accounts.set(account.uid, account);
-  }
-
-  async generateLoginToken(account: AccountRecord): Promise<string> {
-    account.loginToken = createSessionKey(account.uid);
-    await this.save(account);
-    return account.loginToken;
-  }
-
-  async generateGameToken(account: AccountRecord): Promise<string> {
-    account.gameToken = createSessionKey(account.uid);
-    await this.save(account);
-    return account.gameToken;
-  }
-
-  async setNickname(account: AccountRecord, nickname: string): Promise<void> {
-    account.nickname = nickname;
-    await this.save(account);
-  }
-
-  async delete(account: AccountRecord): Promise<boolean> {
-    return this.accounts.delete(account.uid);
-  }
-
-  async list(): Promise<AccountRecord[]> {
-    return [...this.accounts.values()];
-  }
-}
+import { InMemoryAccountStore } from './harness';
 
 interface LoginResponse {
   Code: number;

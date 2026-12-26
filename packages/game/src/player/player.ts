@@ -22,6 +22,7 @@ import {
   type PlayerInfo,
 } from '@nebula/proto/gen/PlayerData_pb';
 import {
+  ChangeInfoSchema,
   AccInfoSchema,
   ActivityHonorSchema,
   CharShowSchema,
@@ -216,11 +217,6 @@ export class Player {
   loaded = false;
   private writeQueue = new Map<unknown, () => Promise<void>>();
 
-  // Optional Tier 2/3 hooks
-  onTriggerHook: ((cond: number, progress: number, param1: number, param2: number) => void) | null = null;
-  onResetDailiesHook: ((resetWeekly: boolean, resetMonthly: boolean) => void) | null = null;
-  onLoginHook: (() => void) | null = null;
-
   constructor(
     public readonly deps: PlayerDeps,
     uid: number,
@@ -272,7 +268,6 @@ export class Player {
       updateFields: (col, id, fields) => deps.gameStore.updateFields(col, id, fields),
       addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
       hasGrowthNode: (nodeId) => this.starTowerManager.hasGrowthNode(nodeId),
-      isNewPotential: (potId) => this.starTowerManager.isNewPotential(potId),
     });
     this.datingManager = new DatingManager(deps.gameData, (cond, prog) => {
       this.trigger(cond, prog, 0, 0);
@@ -561,11 +556,7 @@ export class Player {
     if (deps.config.serverOptions.skipIntro) {
       p.completeAllGuideGroups();
     }
-    p.inventory.headIcons.add(101);
-    p.inventory.headIcons.add(102);
-    p.inventory.titles.add(p.titlePrefix);
-    p.inventory.titles.add(p.titleSuffix);
-    p.inventory.save();
+    p.inventory.loadFromDocument(null);
 
     for (const charId of [103, 112, 113]) {
       p.characters.addCharacter(charId);
@@ -787,7 +778,6 @@ export class Player {
     this.achievementManager.trigger(condition, progress, param1, param2);
     this.battlePassManager.battlePass.trigger(condition, progress, param1, param2);
     this.activityManager.trigger(condition, progress, param1, param2);
-    this.onTriggerHook?.(condition, progress, param1, param2);
   }
 
   // Lifecycle
@@ -829,6 +819,7 @@ export class Player {
       this.starTowerManager.loadFromDatabase(),
     ]);
 
+    if (invDoc) await this.migrateLegacyInventory(invDoc);
     this.inventory.loadFromDocument(invDoc);
     this.formations.loadFromDocument(formDoc);
     this.progress.loadFromDocument(progDoc);
@@ -879,10 +870,27 @@ export class Player {
     this.loaded = true;
   }
 
+  /** Early servers stored items and resources as one document each instead of inside the inventory. */
+  private async migrateLegacyInventory(invDoc: GameDoc): Promise<void> {
+    for (const [field, idKey] of [
+      ['items', 'itemId'],
+      ['resources', 'resourceId'],
+    ] as const) {
+      if (invDoc[field] !== undefined) continue;
+      const rows = await this.deps.gameStore.findMany(field, { playerUid: this.uid });
+      if (rows.length === 0) continue;
+      invDoc[field] = Object.fromEntries(rows.map((row) => [num(row[idKey]), num(row.count)]));
+      this.queueWrite(async () => {
+        await this.deps.gameStore.updateFields('inventory', this.uid, { [field]: this.inventory[field] });
+        await this.deps.gameStore.deleteMany(field, { playerUid: this.uid });
+      });
+    }
+  }
+
   async onLogin(): Promise<void> {
     this.checkResetDailies();
     await this.activityManager.onLogin();
-    this.onLoginHook?.();
+    if (this.traceHuntManager.updateControl()) this.traceHuntManager.save();
     this.checkBrokenHonor();
     this.lastLogin = Date.now();
     this.saveFields('lastLogin');
@@ -912,9 +920,11 @@ export class Player {
   // Profile edits
 
   setLevel(level: number): void {
+    const oldLevel = this.level;
     this.level = level;
     this.saveFields('level');
     this.trigger(AchievementCondition.WorldClassSpecific, this.level, 0, 0);
+    this.battlePassManager.queueUnlockNotify(oldLevel);
   }
 
   setExp(exp: number): void {
@@ -1299,7 +1309,6 @@ export class Player {
     this.dormManager.resetDailies();
     this.traceHuntManager.resetDailyQuota();
     this.activityManager.onDailyReset();
-    this.onResetDailiesHook?.(resetWeekly, resetMonthly);
   }
 
   getMonthlyCardRemainingDays(cardId: string): number {
@@ -1334,21 +1343,26 @@ export class Player {
     return this.deps.gameData.mallMonthlyCardDataTable.get(javaStringHashCode(cardId));
   }
 
-  private refreshMonthlyCardRewards(notifyOnly: boolean): void {
-    if (this.monthlyCardExpireDays.size === 0) return;
+  /** Adds today's reward for an active card, or returns null when there is nothing to claim. */
+  claimMonthlyCardReward(cardId: string, change = new PlayerChangeInfo()): PlayerChangeInfo | null {
     const today = this.getResetDay();
-    for (const [cardId, endDay] of this.monthlyCardExpireDays.entries()) {
-      if (endDay <= 0 || today > endDay || this.receivedMonthlyCardRewardToday(cardId)) continue;
+    const endDay = this.monthlyCardExpireDays.get(cardId);
+    if (endDay <= 0 || today > endDay || this.receivedMonthlyCardRewardToday(cardId)) return null;
+    const rewards = this.getMonthlyCardData(cardId)?.getDailyRewards(this.deps.gameData);
+    if (!rewards?.size) return null;
+
+    this.inventory.addItems(rewards, change);
+    this.monthlyCardLastRewardDays.set(cardId, today);
+    this.saveFields('monthlyCardLastRewardDays');
+    return change;
+  }
+
+  private refreshMonthlyCardRewards(notifyOnly: boolean): void {
+    for (const [cardId] of this.monthlyCardExpireDays.entries()) {
       const cardData = this.getMonthlyCardData(cardId);
-      if (!cardData) continue;
-      const rewards = cardData.getDailyRewards(this.deps.gameData);
-      if (rewards.size === 0) continue;
+      const change = this.claimMonthlyCardReward(cardId);
+      if (!cardData || !change) continue;
 
-      const change = this.inventory.addItems(rewards);
-      this.monthlyCardLastRewardDays.set(cardId, today);
-      this.saveFields('monthlyCardLastRewardDays');
-
-      const changeProto = change.toProto();
       this.addNextPackage(
         NetMsgId.monthly_card_rewards_notify,
         MonthlyCardRewardsSchema,
@@ -1357,10 +1371,11 @@ export class Player {
           Remaining: this.getMonthlyCardRemainingDays(cardId),
           Switch: !notifyOnly,
           EndTime: BigInt(this.getMonthlyCardEndTime(cardId)),
-          Change: changeProto,
-          Rewards: toItemTpls(rewards),
+          Change: change.toProto(),
+          Rewards: toItemTpls(cardData.getDailyRewards(this.deps.gameData)),
         })
       );
+      this.addNextPackage(NetMsgId.items_change_notify, ChangeInfoSchema, change.toProto());
     }
   }
 

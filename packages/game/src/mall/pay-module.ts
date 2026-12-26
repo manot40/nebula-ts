@@ -63,6 +63,7 @@ export class PayModule {
     return this.createOrder(player.uid, 'monthly', data.IdString, (collectPlayer) => {
       const change = collectPlayer.inventory.buyMallMonthlyCard(data);
       collectPlayer.activateMonthlyCard(data.IdString, durationDays);
+      collectPlayer.claimMonthlyCardReward(data.IdString, change);
       return MallOrderCollectResult.of(change.toProto());
     });
   }

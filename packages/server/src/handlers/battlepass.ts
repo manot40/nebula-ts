@@ -1,6 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { MallOrderCollectResult, type PayModule, type PlayerChangeInfo } from '@nebula/game';
-import type { GameData } from '@nebula/model';
+import { MallOrderCollectResult, type PlayerChangeInfo } from '@nebula/game';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { BattlePassInfoSchema } from '@nebula/proto/gen/BattlePassInfoOuterClass_pb';
 import { BattlePassLevelBuyRespSchema } from '@nebula/proto/gen/BattlePassLevelBuy_pb';
@@ -15,15 +14,11 @@ import { OrderInfoSchema } from '@nebula/proto/gen/MallGemOrder_pb';
 import { CollectRespSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-
-export interface BattlePassHandlerDeps {
-  readonly gameData?: GameData;
-  readonly payModule?: PayModule;
-}
+import type { HandlerRegistryDependencies } from './registry';
 
 export function registerBattlePassHandlers(
   handlers: Map<number, NetHandler>,
-  deps: BattlePassHandlerDeps
+  deps: HandlerRegistryDependencies
 ): void {
   handlers.set(NetMsgId.battle_pass_info_req, {
     handle(session) {

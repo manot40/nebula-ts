@@ -1,5 +1,4 @@
 import { create } from '@bufbuild/protobuf';
-import type { PlayerModule } from '@nebula/game';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { FriendAddAgreeReqSchema, FriendAddAgreeRespSchema } from '@nebula/proto/gen/FriendAddAgree_pb';
 import { FriendAddReqSchema } from '@nebula/proto/gen/FriendAdd_pb';
@@ -19,12 +18,12 @@ import { FriendUIdSearchReqSchema, FriendUIdSearchRespSchema } from '@nebula/pro
 import type { Friend } from '@nebula/proto/gen/Public_pb';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
+import type { HandlerRegistryDependencies } from './registry';
 
-export interface FriendHandlerDeps {
-  readonly playerModule?: PlayerModule;
-}
-
-export function registerFriendHandlers(handlers: Map<number, NetHandler>, deps: FriendHandlerDeps): void {
+export function registerFriendHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   handlers.set(NetMsgId.friend_list_get_req, {
     async handle(session) {
       const rsp = await getPlayer(session).friendList.toProto();

@@ -1,28 +1,20 @@
 import { create } from '@bufbuild/protobuf';
-import type { AccountRecord, AccountStore } from '@nebula/model';
-import type { BanModule, GameContext, PlayerModule } from '@nebula/game';
+import type { AccountRecord } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { PlayerInfoSchema } from '@nebula/proto/gen/PlayerData_pb';
 import { LoginReqSchema, LoginRespSchema } from '@nebula/proto/gen/PlayerLogin_pb';
 import { PongSchema } from '@nebula/proto/gen/PlayerPing_pb';
 import { PlayerRegSchema } from '@nebula/proto/gen/PlayerRegOuterClass_pb';
 import { ErrorSchema, NewbieInfoSchema } from '@nebula/proto/gen/Public_pb';
-import { PlayerErrorCode, getCurrentServerTime, type AppConfig } from '@nebula/shared';
-import type { GameSession, SessionPlayer } from '../session';
+import { PlayerErrorCode, getCurrentServerTime } from '@nebula/shared';
+import type { SessionPlayer } from '../session';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-
-export interface PlayerAuthHandlerDeps {
-  readonly gameContext: GameContext<GameSession>;
-  readonly accountStore?: AccountStore;
-  readonly playerModule?: PlayerModule;
-  readonly banModule?: BanModule;
-  readonly config?: AppConfig;
-}
+import type { HandlerRegistryDependencies } from './registry';
 
 export function registerPlayerAuthHandlers(
   handlers: Map<number, NetHandler>,
-  deps: PlayerAuthHandlerDeps
+  deps: HandlerRegistryDependencies
 ): void {
   handlers.set(NetMsgId.player_login_req, {
     requirePlayer: false,

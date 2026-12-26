@@ -1,5 +1,5 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
-import { JointDrillActivity, type JointDrillModule } from '@nebula/game';
+import { JointDrillActivity } from '@nebula/game';
 import { toItemTpls } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { JointDrill2ApplyReqSchema, JointDrill2ApplyRespSchema } from '@nebula/proto/gen/JointDrill2Apply_pb';
@@ -18,16 +18,12 @@ import { JointDrillSettleSchema } from '@nebula/proto/gen/PublicJointDrill_pb';
 import { ChangeInfoSchema, ItemTplsSchema } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime, type ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry } from './registry';
-
-export interface JointDrillHandlerDeps {
-  readonly jointDrillModule?: JointDrillModule | undefined;
-}
+import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
 /** Registers all 17 Joint Drill packet handlers (10 v1 + 7 v2). */
 export function registerJointDrillHandlers(
   handlers: HandlerRegistry,
-  deps: JointDrillHandlerDeps = {}
+  deps: HandlerRegistryDependencies
 ): void {
   // v2 handlers
   handlers.set(NetMsgId.joint_drill_2_apply_req, {

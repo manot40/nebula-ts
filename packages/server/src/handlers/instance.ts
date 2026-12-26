@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { QuestCondition, type GameData } from '@nebula/model';
+import { QuestCondition } from '@nebula/model';
 import { toItemTpls } from '@nebula/game';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { CharGemInstanceApplyReqSchema } from '@nebula/proto/gen/CharGemInstanceApply_pb';
@@ -54,17 +54,17 @@ import type { InstanceSettleData } from '@nebula/game';
 import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-
-export interface InstanceHandlerDeps {
-  readonly gameData?: GameData;
-}
+import type { HandlerRegistryDependencies } from './registry';
 
 function toItemProtos(map: ItemParamMap | null) {
   if (!map) return [];
   return [...map.entries()].map(([Tid, Qty]) => create(ItemSchema, { Tid, Qty }));
 }
 
-export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps: InstanceHandlerDeps): void {
+export function registerInstanceHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   // Daily instance
   handlers.set(NetMsgId.daily_instance_apply_req, {
     handle(session, message) {

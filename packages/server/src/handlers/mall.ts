@@ -1,12 +1,6 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  matchesResidentGoodsAppear,
-  matchesShopCondition,
-  type MallLoginActivityLike,
-  type PayModule,
-  type Player,
-} from '@nebula/game';
-import { QuestCondition, type GameData } from '@nebula/model';
+import { MallLoginActivity, matchesResidentGoodsAppear, matchesShopCondition } from '@nebula/game';
+import { QuestCondition } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import {
   MallActivityInfoSchema,
@@ -35,24 +29,15 @@ import {
   ResidentShopPurchaseReqSchema,
   ResidentShopPurchaseRespSchema,
 } from '@nebula/proto/gen/ResidentShopPurchase_pb';
-import {
-  PlayerErrorCode,
-  UNLIMITED_STOCK,
-  getCurrentServerTime,
-  javaStringHashCode,
-  type AppConfig,
-} from '@nebula/shared';
+import { PlayerErrorCode, UNLIMITED_STOCK, getCurrentServerTime, javaStringHashCode } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
+import type { HandlerRegistryDependencies } from './registry';
 
-export interface MallHandlerDeps {
-  readonly gameData?: GameData;
-  readonly config?: AppConfig;
-  readonly payModule?: PayModule;
-  readonly getMallLoginActivity?: (player: Player, activityId: number) => MallLoginActivityLike | undefined;
-}
-
-export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: MallHandlerDeps): void {
+export function registerMallHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   const dailyResetHour = () => deps.config?.serverOptions.dailyResetHour ?? 4;
   const showAllSkins = () => deps.config?.serverOptions.showAllSkinInMall ?? false;
 
@@ -283,9 +268,9 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ma
     handle(session) {
       const player = getPlayer(session);
       const list = [];
-      if (deps.gameData && deps.getMallLoginActivity) {
+      if (deps.gameData) {
         for (const data of deps.gameData.mallActivityDataTable) {
-          const activity = deps.getMallLoginActivity(player, data.ActivityId);
+          const activity = player.activityManager.getActivity(MallLoginActivity, data.ActivityId);
           if (!activity) continue;
           list.push(
             create(MallActivityInfoSchema, {

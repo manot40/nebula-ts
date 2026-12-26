@@ -7,20 +7,7 @@ import {
   loadGameData,
   type DatabaseClient,
 } from '@nebula/model';
-import {
-  ActivityModule,
-  BanModule,
-  CommandManager as GameCommandManager,
-  GachaModule,
-  GameContext,
-  JointDrillModule,
-  MallLoginActivity,
-  PayModule,
-  PlayerModule,
-  ScoreBossModule,
-  TraceHuntModule,
-  TutorialModule,
-} from '@nebula/game';
+import { CommandManager as GameCommandManager } from '@nebula/game';
 import {
   ConsoleLogSink,
   FileLogSink,
@@ -36,8 +23,8 @@ import {
 } from '@nebula/shared';
 import { ServerType, serverTypeRunsGame, type HttpContext } from './context';
 import { createHttpServer } from './http';
+import { createGameModules } from './modules';
 import { PatchListManager } from './patchlist';
-import { GameSession } from './session';
 
 export function parseServerType(args: readonly string[]): ServerType {
   let serverType = ServerType.BOTH;
@@ -120,47 +107,9 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   const { gameData, counts } = loadedGameData;
   gameDataLog.info(`Loaded ${counts.length} game data tables`);
 
-  const gameContext = new GameContext<GameSession>({
-    dailyResetHour: config.serverOptions.dailyResetHour,
-    sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
-  });
   const accountStore = createAccountStore(db.accountDb);
-  const playerModule = new PlayerModule({
-    gameStore,
-    gameData,
-    config,
-    getScoreBossControlId: () => scoreBossModule.getControlId(),
-    getTraceHuntControlId: () => traceHuntModule.getControlId(),
-    getJointDrillModule: () => jointDrillModule,
-    getActivityModule: () => activityModule,
-  });
-  const gachaModule = new GachaModule(gameData, gameStore);
-  const tutorialModule = new TutorialModule({ gameData });
-  const jointDrillModule = new JointDrillModule({
-    gameData,
-    gameStore,
-    config,
-    log: log.child('JointDrillModule'),
-  });
-  const activityModule = new ActivityModule({ jointDrillModule, log: log.child('ActivityModule') });
-  const scoreBossModule = new ScoreBossModule({ gameData, gameStore, config });
-  const traceHuntModule = new TraceHuntModule({ gameData });
-  gameContext.onDayRollover = () => {
-    scoreBossModule.updateSeason();
-    traceHuntModule.updateControl();
-  };
-  const banModule = new BanModule({
-    gameStore,
-    getPlayer: (uid) => playerModule.getPlayer(uid),
-    getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
-    log: log.child('BanModule'),
-  });
-  const payModule = new PayModule({
-    httpBindPort: config.httpServer.bindPort,
-    getMallLoginActivity: (player, activityId) =>
-      player.activityManager.getActivity(MallLoginActivity, activityId) ?? undefined,
-  });
-  gameContext.start();
+  const modules = createGameModules({ config, gameData, gameStore, accountStore, log });
+  modules.gameContext.start();
 
   let httpPort = config.httpServer.bindPort;
   const commandManager = new GameCommandManager({
@@ -168,8 +117,8 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     gameData,
     gameStore,
     accountStore,
-    playerModule,
-    banModule,
+    playerModule: modules.playerModule,
+    banModule: modules.banModule,
     reloadPatchList: () => patchList.reload(),
     getHttpInfo: () => ({
       scheme: config.httpServer.useSSL ? 'https' : 'http',
@@ -184,22 +133,13 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     config,
     db,
     accountStore,
-    gameContext,
     commandManager,
     patchList,
     log,
     crypto,
     gameData,
     gameStore,
-    playerModule,
-    banModule,
-    tutorialModule,
-    gachaModule,
-    jointDrillModule,
-    activityModule,
-    scoreBossModule,
-    traceHuntModule,
-    payModule,
+    ...modules,
   };
 
   const server = createHttpServer(ctx);
@@ -235,7 +175,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     shuttingDown = true;
     rl?.close();
     log.info(`Shutting down (${signal})`);
-    gameContext.stop();
+    modules.gameContext.stop();
     try {
       await server.stop();
     } catch (error) {

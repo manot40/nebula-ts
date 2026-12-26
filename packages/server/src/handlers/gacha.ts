@@ -1,7 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import type { GachaModule } from '@nebula/game';
 import { GachaBannerInfo, GachaMode } from '@nebula/game';
-import type { GameData } from '@nebula/model';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { GachaHistoriesSchema } from '@nebula/proto/gen/GachaHistoriesOuterClass_pb';
 import { GachaInformationRespSchema } from '@nebula/proto/gen/GachaInformation_pb';
@@ -14,13 +12,12 @@ import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
+import type { HandlerRegistryDependencies } from './registry';
 
-export interface GachaHandlerDeps {
-  readonly gameData?: GameData;
-  readonly gachaModule?: GachaModule;
-}
-
-export function registerGachaHandlers(handlers: Map<number, NetHandler>, deps: GachaHandlerDeps): void {
+export function registerGachaHandlers(
+  handlers: Map<number, NetHandler>,
+  deps: HandlerRegistryDependencies
+): void {
   handlers.set(NetMsgId.gacha_information_req, {
     handle(session) {
       const player = getPlayer(session);
