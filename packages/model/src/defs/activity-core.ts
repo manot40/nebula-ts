@@ -592,3 +592,129 @@ export class FollowSocialMediaLinkConfigDef extends BaseDef {
     if (this.RewardId > 0 && this.RewardCount > 0) this.rewards.add(this.RewardId, this.RewardCount);
   }
 }
+
+export class PeriodicQuestDef extends BaseDef {
+  Id = 0;
+  Belong = 0;
+  Groupid = 0;
+  Reward = 0;
+  RewardQty = 0;
+  Reward2 = 0;
+  RewardQty2 = 0;
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    if (this.Reward > 0 && this.RewardQty > 0) this.rewards.add(this.Reward, this.RewardQty);
+    if (this.Reward2 > 0 && this.RewardQty2 > 0) this.rewards.add(this.Reward2, this.RewardQty2);
+  }
+}
+
+export class PeriodicQuestControlDef extends BaseDef {
+  Id = 0;
+  FinalReward1 = 0;
+  FinalRewardQty1 = 0;
+  FinalReward2 = 0;
+  FinalRewardQty2 = 0;
+  FinalReward3 = 0;
+  FinalRewardQty3 = 0;
+
+  finalRewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.finalRewards = new ItemParamMap();
+    if (this.FinalReward1 > 0 && this.FinalRewardQty1 > 0)
+      this.finalRewards.add(this.FinalReward1, this.FinalRewardQty1);
+    if (this.FinalReward2 > 0 && this.FinalRewardQty2 > 0)
+      this.finalRewards.add(this.FinalReward2, this.FinalRewardQty2);
+    if (this.FinalReward3 > 0 && this.FinalRewardQty3 > 0)
+      this.finalRewards.add(this.FinalReward3, this.FinalRewardQty3);
+  }
+}
+
+export class ActivityAvgLevelDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+  PreLevelId = 0;
+  FirstCompleteRewardPreview = '';
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    const parsed = this.FirstCompleteRewardPreview
+      ? safeJsonDecode<number[][]>(this.FirstCompleteRewardPreview)
+      : null;
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (Array.isArray(entry) && entry.length >= 2 && entry[0]! > 0 && entry[1]! > 0) {
+          this.rewards.add(entry[0]!, entry[1]!);
+        }
+      }
+    }
+  }
+}
+
+export class ActivityDoubleDef extends BaseDef {
+  Id = 0;
+  InstanceType: number[] = [];
+  DailyTimes = 0;
+  RewardType = 0;
+
+  override getId(): number {
+    return this.Id;
+  }
+}
+
+export class ActivityDoubleQuestDef extends BaseDef {
+  Id = 0;
+  ActivityId = 0;
+  QuestType = 0;
+  QuestParams = '';
+  ItemId = 0;
+  ItemQty = 0;
+
+  target = 0;
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    if (this.ItemId > 0 && this.ItemQty > 0) this.rewards.add(this.ItemId, this.ItemQty);
+    const parsed = this.QuestParams ? safeJsonDecode<number[]>(this.QuestParams) : null;
+    this.target = Array.isArray(parsed) && parsed.length > 0 ? (parsed[parsed.length - 1] ?? 0) : 0;
+  }
+}
+
+export class ActivityMailBindControlDef extends BaseDef {
+  Id = 0;
+  Reward1Tid = 0;
+  Reward1Qty = 0;
+
+  rewards = new ItemParamMap();
+
+  override getId(): number {
+    return this.Id;
+  }
+
+  override onLoad(): void {
+    this.rewards = new ItemParamMap();
+    if (this.Reward1Tid > 0 && this.Reward1Qty > 0) this.rewards.add(this.Reward1Tid, this.Reward1Qty);
+  }
+}

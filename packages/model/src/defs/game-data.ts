@@ -12,9 +12,13 @@ import type {
   WeeklyQuestDef,
 } from './story-quests-achievements';
 import type {
+  ActivityAvgLevelDef,
   ActivityDef,
+  ActivityDoubleDef,
+  ActivityDoubleQuestDef,
   ActivityGoodsDef,
   ActivityLevelsLevelDef,
+  ActivityMailBindControlDef,
   ActivityPenguinCardLevelDef,
   ActivityPenguinCardQuestDef,
   ActivityPenguinCardQuestGroupDef,
@@ -34,6 +38,8 @@ import type {
   JointDrillQuestDef,
   JointDrillRankDef,
   LoginRewardGroupControlDef,
+  PeriodicQuestControlDef,
+  PeriodicQuestDef,
   TowerDefenseLevelDef,
   TowerDefenseQuestDef,
   TowerDefenseQuestGroupDef,
@@ -416,6 +422,12 @@ export class GameData {
   readonly activityPenguinCardQuestDataTable = new DataTable<ActivityPenguinCardQuestDef>();
   readonly followSocialMediaControlDataTable = new DataTable<FollowSocialMediaControlDef>();
   readonly followSocialMediaLinkConfigDataTable = new DataTable<FollowSocialMediaLinkConfigDef>();
+  readonly periodicQuestDataTable = new DataTable<PeriodicQuestDef>();
+  readonly periodicQuestControlDataTable = new DataTable<PeriodicQuestControlDef>();
+  readonly activityAvgLevelDataTable = new DataTable<ActivityAvgLevelDef>();
+  readonly activityDoubleDataTable = new DataTable<ActivityDoubleDef>();
+  readonly activityDoubleQuestDataTable = new DataTable<ActivityDoubleQuestDef>();
+  readonly activityMailBindControlDataTable = new DataTable<ActivityMailBindControlDef>();
   readonly soldierGradeChallengeDataTable = new DataTable<SoldierGradeChallengeDef>();
   readonly soldierSeasonDataTable = new DataTable<SoldierSeasonDef>();
   readonly soldierNodePlanDataTable = new DataTable<SoldierNodePlanDef>();

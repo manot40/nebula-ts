@@ -2,9 +2,13 @@ import { LoadPriority, makeDefSpec, type BaseDef, type DefTableSpec } from './ba
 import { loadDefSpecs, type LoadDefCount, type LoadDefsOptions } from './loader';
 import { GameData } from './game-data';
 import {
+  ActivityAvgLevelDef,
   ActivityDef,
+  ActivityDoubleDef,
+  ActivityDoubleQuestDef,
   ActivityGoodsDef,
   ActivityLevelsLevelDef,
+  ActivityMailBindControlDef,
   ActivityPenguinCardLevelDef,
   ActivityPenguinCardQuestDef,
   ActivityPenguinCardQuestGroupDef,
@@ -24,6 +28,8 @@ import {
   JointDrillQuestDef,
   JointDrillRankDef,
   LoginRewardGroupControlDef,
+  PeriodicQuestControlDef,
+  PeriodicQuestDef,
   TowerDefenseLevelDef,
   TowerDefenseQuestDef,
   TowerDefenseQuestGroupDef,
@@ -667,6 +673,24 @@ export const DEF_REGISTRY: readonly DefTableSpec<GameData, BaseDef>[] = [
   }),
   makeDefSpec('FollowSocialMediaLinkConfig.json', FollowSocialMediaLinkConfigDef, {
     getTable: (gd) => gd.followSocialMediaLinkConfigDataTable,
+  }),
+  makeDefSpec('PeriodicQuest.json', PeriodicQuestDef, {
+    getTable: (gd) => gd.periodicQuestDataTable,
+  }),
+  makeDefSpec('PeriodicQuestControl.json', PeriodicQuestControlDef, {
+    getTable: (gd) => gd.periodicQuestControlDataTable,
+  }),
+  makeDefSpec('ActivityAvgLevel.json', ActivityAvgLevelDef, {
+    getTable: (gd) => gd.activityAvgLevelDataTable,
+  }),
+  makeDefSpec('ActivityDouble.json', ActivityDoubleDef, {
+    getTable: (gd) => gd.activityDoubleDataTable,
+  }),
+  makeDefSpec('ActivityDoubleQuest.json', ActivityDoubleQuestDef, {
+    getTable: (gd) => gd.activityDoubleQuestDataTable,
+  }),
+  makeDefSpec('ActivityMailBindControl.json', ActivityMailBindControlDef, {
+    getTable: (gd) => gd.activityMailBindControlDataTable,
   }),
   makeDefSpec('TrialControl.json', TrialControlDef, { getTable: (gd) => gd.trialControlDataTable }),
   makeDefSpec('TrialGroup.json', TrialGroupDef, { getTable: (gd) => gd.trialGroupDataTable }),

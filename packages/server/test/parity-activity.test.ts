@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { NetMsgId } from '@nebula/proto';
+import { ActivityAvgRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityAvgRewardReceive_pb';
 import { ActivityRespSchema } from '@nebula/proto/gen/ActivityDetail_pb';
+import { ActivityDoubleQuestRewardReqSchema } from '@nebula/proto/gen/ActivityDoubleQuestRewardReceive_pb';
 import { ActivityPenguinCardEndlessLevelSaveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardEndlessLevelSave_pb';
 import { ActivityPenguinCardSettleReqSchema } from '@nebula/proto/gen/ActivityPenguinCardLevelSettle_pb';
 import { ActivityPenguinCardQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardQuestRewardReceive_pb';
+import { ActivityPeriodicRewardReqSchema } from '@nebula/proto/gen/ActivityPeriodicRewardReceive_pb';
 import { ActivityShareRewardReqSchema } from '@nebula/proto/gen/ActivityShareRewardReceive_pb';
 import { ActivityTowerDefenseLevelSettleReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseLevelSettle_pb';
 import { ActivityTowerDefenseQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseQuestRewardReceive_pb';
-import { ChangeInfoSchema } from '@nebula/proto/gen/Public_pb';
+import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { PacketTestHarness } from './harness';
 
 async function activateActivities(
@@ -287,5 +290,233 @@ describe('ActivityParityTest', () => {
       { ActivityId: 211001, ChannelId: 1 }
     );
     expect(dupAfter.msgId).toBe(NetMsgId.activity_share_reward_receive_failed_ack);
+  });
+
+  test('periodicQuest claims single, claim-all, final reward and persists', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [101002]);
+
+    const getPeriodic = async () =>
+      (await client.send(NetMsgId.activity_detail_req))
+        .parse(ActivityRespSchema)
+        .List.find((a) => a.Id === 101002)?.Periodic;
+
+    const initial = await getPeriodic();
+    expect(initial).toBeDefined();
+    expect(initial!.FinalStatus).toBe(false);
+    expect(initial!.Quests.length).toBeGreaterThan(0);
+
+    // Final reward rejected before all quests are claimed
+    expect(
+      (await client.send(NetMsgId.activity_periodic_final_reward_receive_req, UI32Schema, { Value: 101002 }))
+        .msgId
+    ).toBe(NetMsgId.activity_periodic_final_reward_receive_failed_ack);
+
+    // Claim single quest
+    expect(
+      (
+        await client.send(NetMsgId.activity_periodic_reward_receive_req, ActivityPeriodicRewardReqSchema, {
+          ActivityId: 101002,
+          QuestId: 10100201,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_periodic_reward_receive_succeed_ack);
+
+    // Re-claim fails
+    expect(
+      (
+        await client.send(NetMsgId.activity_periodic_reward_receive_req, ActivityPeriodicRewardReqSchema, {
+          ActivityId: 101002,
+          QuestId: 10100201,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_periodic_reward_receive_failed_ack);
+
+    // Claim all remaining quests
+    expect(
+      (
+        await client.send(NetMsgId.activity_periodic_reward_receive_req, ActivityPeriodicRewardReqSchema, {
+          ActivityId: 101002,
+          QuestId: 0,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_periodic_reward_receive_succeed_ack);
+
+    // Re-claim all fails
+    expect(
+      (
+        await client.send(NetMsgId.activity_periodic_reward_receive_req, ActivityPeriodicRewardReqSchema, {
+          ActivityId: 101002,
+          QuestId: 0,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_periodic_reward_receive_failed_ack);
+
+    // Claim final reward succeeds once, then fails
+    expect(
+      (await client.send(NetMsgId.activity_periodic_final_reward_receive_req, UI32Schema, { Value: 101002 }))
+        .msgId
+    ).toBe(NetMsgId.activity_periodic_final_reward_receive_succeed_ack);
+    expect(
+      (await client.send(NetMsgId.activity_periodic_final_reward_receive_req, UI32Schema, { Value: 101002 }))
+        .msgId
+    ).toBe(NetMsgId.activity_periodic_final_reward_receive_failed_ack);
+
+    await client.relog();
+    const afterRelog = await getPeriodic();
+    expect(afterRelog!.FinalStatus).toBe(true);
+    expect(afterRelog!.Quests.find((q) => q.Id === 10100201)?.Status).toBe(2);
+  });
+
+  test('avg activity claims level reward once and persists', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [1010002]);
+
+    const beforeGem = client.player.inventory.getResourceCount(2);
+    expect(
+      (
+        await client.send(NetMsgId.activity_avg_reward_receive_req, ActivityAvgRewardReceiveReqSchema, {
+          ActivityId: 1010002,
+          LevelId: 10001,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_avg_reward_receive_succeed_ack);
+    expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem + 30);
+
+    // Duplicate & invalid fail
+    expect(
+      (
+        await client.send(NetMsgId.activity_avg_reward_receive_req, ActivityAvgRewardReceiveReqSchema, {
+          ActivityId: 1010002,
+          LevelId: 10001,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_avg_reward_receive_failed_ack);
+    expect(
+      (
+        await client.send(NetMsgId.activity_avg_reward_receive_req, ActivityAvgRewardReceiveReqSchema, {
+          ActivityId: 1010002,
+          LevelId: 999999,
+        })
+      ).msgId
+    ).toBe(NetMsgId.activity_avg_reward_receive_failed_ack);
+
+    await client.relog();
+    const avg = (await client.send(NetMsgId.activity_detail_req))
+      .parse(ActivityRespSchema)
+      .List.find((a) => a.Id === 1010002)?.Avg;
+    expect(avg?.RewardIds).toContain(10001);
+  });
+
+  test('double activity tracks energy quests, supports single and claim-all, and persists', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [103001]);
+
+    const getDouble = async () =>
+      (await client.send(NetMsgId.activity_detail_req))
+        .parse(ActivityRespSchema)
+        .List.find((a) => a.Id === 103001)?.Double;
+
+    // Early claim fails
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_double_quest_reward_receive_req,
+          ActivityDoubleQuestRewardReqSchema,
+          { ActivityId: 103001, QuestId: 101001 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_double_quest_reward_receive_failed_ack);
+
+    // Trigger 200 energy consumed (cond 39 = EnergyDeplete)
+    client.player.activityManager.trigger(39, 200, 0, 0);
+    const mid = await getDouble();
+    expect(mid?.Quests.find((q) => q.Id === 101001)?.Status).toBe(1);
+    const q2 = mid?.Quests.find((q) => q.Id === 101002);
+    expect(q2?.Status).toBe(0);
+    expect(q2?.Progress[0]?.Cur).toBe(200);
+    expect(q2?.Progress[0]?.Max).toBe(300);
+
+    const beforeGold = client.player.inventory.getResourceCount(1);
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_double_quest_reward_receive_req,
+          ActivityDoubleQuestRewardReqSchema,
+          { ActivityId: 103001, QuestId: 101001 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_double_quest_reward_receive_succeed_ack);
+    expect(client.player.inventory.getResourceCount(1)).toBe(beforeGold + 60000);
+
+    // Re-claim fails
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_double_quest_reward_receive_req,
+          ActivityDoubleQuestRewardReqSchema,
+          { ActivityId: 103001, QuestId: 101001 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_double_quest_reward_receive_failed_ack);
+
+    // Trigger another 100 energy -> quest 101002 completes; claim-all (QuestId: 0)
+    client.player.activityManager.trigger(39, 100, 0, 0);
+    const before32000 = client.player.inventory.getItemCount(32000);
+    expect(
+      (
+        await client.send(
+          NetMsgId.activity_double_quest_reward_receive_req,
+          ActivityDoubleQuestRewardReqSchema,
+          { ActivityId: 103001, QuestId: 0 }
+        )
+      ).msgId
+    ).toBe(NetMsgId.activity_double_quest_reward_receive_succeed_ack);
+    expect(client.player.inventory.getItemCount(32000)).toBe(before32000 + 25);
+
+    await client.relog();
+    const afterRelog = await getDouble();
+    expect(afterRelog?.Quests.find((q) => q.Id === 101001)?.Status).toBe(2);
+    expect(afterRelog?.Quests.find((q) => q.Id === 101002)?.Status).toBe(2);
+    expect(afterRelog?.Quests.find((q) => q.Id === 101002)?.Progress[0]?.Cur).toBeGreaterThanOrEqual(300);
+  });
+
+  test('mailBind claims once and persists', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [211002]);
+
+    const getMailBind = async () =>
+      (await client.send(NetMsgId.activity_detail_req))
+        .parse(ActivityRespSchema)
+        .List.find((a) => a.Id === 211002)?.MailBind;
+
+    expect((await getMailBind())?.Bind).toBe(false);
+    const beforeGem = client.player.inventory.getResourceCount(2);
+
+    expect(
+      (await client.send(NetMsgId.activity_mail_bind_reward_receive_req, UI32Schema, { Value: 211002 })).msgId
+    ).toBe(NetMsgId.activity_mail_bind_reward_receive_succeed_ack);
+    expect(client.player.inventory.getResourceCount(2)).toBe(beforeGem + 100);
+
+    expect(
+      (await client.send(NetMsgId.activity_mail_bind_reward_receive_req, UI32Schema, { Value: 211002 })).msgId
+    ).toBe(NetMsgId.activity_mail_bind_reward_receive_failed_ack);
+
+    await client.relog();
+    expect((await getMailBind())?.Bind).toBe(true);
+    expect(
+      (await client.send(NetMsgId.activity_mail_bind_reward_receive_req, UI32Schema, { Value: 211002 })).msgId
+    ).toBe(NetMsgId.activity_mail_bind_reward_receive_failed_ack);
+  });
+
+  test('advertise and historyStory entries are emitted in activity detail', async () => {
+    const client = await PacketTestHarness.createClient();
+    await activateActivities(client, [201001, 1110002]);
+
+    const list = (await client.send(NetMsgId.activity_detail_req)).parse(ActivityRespSchema).List;
+    expect(list.some((a) => a.Id === 201001)).toBe(true);
+    const hs = list.find((a) => a.Id === 1110002);
+    expect(hs).toBeDefined();
+    expect(hs!.HistoryStoryChapter).toBeDefined();
   });
 });

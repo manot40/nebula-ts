@@ -1,11 +1,15 @@
 import { create, fromBinary } from '@bufbuild/protobuf';
 import {
+  AvgActivity,
+  DoubleActivity,
   FollowSocialMediaActivity,
   GingerbreadActivity,
   LevelsActivity,
   LoginRewardActivity,
+  MailBindActivity,
   MallLoginActivity,
   PenguinCardActivity,
+  PeriodicQuestActivity,
   ShopActivity,
   StoryActivity,
   TaskActivity,
@@ -20,7 +24,9 @@ import { NetMsgId } from '@nebula/proto';
 import { ActivityArchiveStoryApplyReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryApply_pb';
 import { ActivityArchiveStoryChapterPassReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryChapterPass_pb';
 import { ActivityArchiveStorySettleReqSchema } from '@nebula/proto/gen/ActivityArchiveStorySettle_pb';
+import { ActivityAvgRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityAvgRewardReceive_pb';
 import { ActivityRespSchema } from '@nebula/proto/gen/ActivityDetail_pb';
+import { ActivityDoubleQuestRewardReqSchema } from '@nebula/proto/gen/ActivityDoubleQuestRewardReceive_pb';
 import {
   ActivityGingerBreadInfoReqSchema,
   ActivityGingerBreadInfoRespSchema,
@@ -52,6 +58,7 @@ import {
 import { ActivityPenguinCardEndlessLevelSaveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardEndlessLevelSave_pb';
 import { ActivityPenguinCardSettleReqSchema } from '@nebula/proto/gen/ActivityPenguinCardLevelSettle_pb';
 import { ActivityPenguinCardQuestReceiveReqSchema } from '@nebula/proto/gen/ActivityPenguinCardQuestRewardReceive_pb';
+import { ActivityPeriodicRewardReqSchema } from '@nebula/proto/gen/ActivityPeriodicRewardReceive_pb';
 import { ActivityShareRewardReqSchema } from '@nebula/proto/gen/ActivityShareRewardReceive_pb';
 import {
   ActivityShopPurchaseReqSchema,
@@ -88,7 +95,7 @@ import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
 
-/** Registers all 36 Activity packet handlers. */
+/** Registers all 41 Activity packet handlers. */
 export function registerActivityHandlers(handlers: HandlerRegistry, deps: HandlerRegistryDependencies): void {
   handlers.set(NetMsgId.activity_archive_story_apply_req, {
     handle(session, message) {
@@ -134,6 +141,83 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       return session!.encodeMessage(
         NetMsgId.activity_archive_story_settle_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_avg_reward_receive_req, {
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = fromBinary(ActivityAvgRewardReceiveReqSchema, message);
+      const activity = player.activityManager.getActivity(AvgActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_avg_reward_receive_failed_ack);
+      const change = activity.claimLevel(req.LevelId);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_avg_reward_receive_failed_ack);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+      return session!.encodeMessage(
+        NetMsgId.activity_avg_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_double_quest_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityDoubleQuestRewardReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(DoubleActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_double_quest_reward_receive_failed_ack);
+      const change = activity.claimQuest(req.QuestId);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_double_quest_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_double_quest_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_mail_bind_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = getPlayer(session).activityManager.getActivity(MailBindActivity, req.Value);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_mail_bind_reward_receive_failed_ack);
+      const change = activity.claim();
+      if (!change) return session!.encodeMsg(NetMsgId.activity_mail_bind_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_mail_bind_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_periodic_final_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = getPlayer(session).activityManager.getActivity(PeriodicQuestActivity, req.Value);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_periodic_final_reward_receive_failed_ack);
+      const change = activity.claimFinalReward();
+      if (!change) return session!.encodeMsg(NetMsgId.activity_periodic_final_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_periodic_final_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_periodic_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityPeriodicRewardReqSchema, message);
+      const activity = getPlayer(session).activityManager.getActivity(PeriodicQuestActivity, req.ActivityId);
+      if (!activity) return session!.encodeMsg(NetMsgId.activity_periodic_reward_receive_failed_ack);
+      const change = activity.claimQuest(req.QuestId);
+      if (!change) return session!.encodeMsg(NetMsgId.activity_periodic_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_periodic_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );

@@ -3,6 +3,8 @@ import { QuestCondition, type ActivityDef, type GameDoc } from '@nebula/model';
 import type { ActivityMsg } from '@nebula/proto/gen/ActivityDetail_pb';
 import type { ActivityStorySettle } from '@nebula/proto/gen/ActivityStorySettleOuterClass_pb';
 import {
+  ActivityHistoryStoryChapterSchema,
+  ActivityHistoryStorySchema,
   ActivityStoryChapterSchema,
   ActivityStoryChoiceSchema,
   ActivityStorySchema,
@@ -10,6 +12,7 @@ import {
   type ActivityStory,
 } from '@nebula/proto/gen/Public_pb';
 import type { ActivityManager } from '../activity-manager';
+import { ActivityType } from '../activity-type';
 import { GameActivity } from '../game-activity';
 import { PlayerChangeInfo } from '../../player/player-change-info';
 import { big, docEntries, mapToDoc, num, numArray, numEntries } from '../../doc';
@@ -128,6 +131,26 @@ export class StoryActivity extends GameActivity {
   }
 
   encodeActivityMsg(msg: ActivityMsg): void {
+    if (this.data.ActivityType === ActivityType.HistoryStory) {
+      msg.HistoryStoryChapter = create(ActivityHistoryStoryChapterSchema, {
+        ChapterId: this.getChapterId(),
+        Build: create(UseBuildSchema, { BuildId: this.buildId, Type: 1 }),
+        Evidences: [...this.evidences],
+        Stories: [...this.stories.values()].map((s) =>
+          create(ActivityHistoryStorySchema, {
+            Id: s.id,
+            Major: [...s.major.entries()].map(([Group, Value]) =>
+              create(ActivityStoryChoiceSchema, { Group, Value })
+            ),
+            Personality: [...s.personality.entries()].map(([Group, Value]) =>
+              create(ActivityStoryChoiceSchema, { Group, Value })
+            ),
+            Receive: true,
+          })
+        ),
+      });
+      return;
+    }
     msg.StoryChapter = create(ActivityStoryChapterSchema, {
       Build: create(UseBuildSchema, { BuildId: this.buildId, Type: 1 }),
       Evidences: [...this.evidences],

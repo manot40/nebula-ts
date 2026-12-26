@@ -9,13 +9,18 @@ import type { PlayerChangeInfo } from '../player/player-change-info';
 import type { ActivityModule } from './activity-module';
 import { ActivityType } from './activity-type';
 import type { GameActivity } from './game-activity';
+import { AdvertiseActivity } from './type/advertise-activity';
+import { AvgActivity } from './type/avg-activity';
+import { DoubleActivity } from './type/double-activity';
 import { FollowSocialMediaActivity } from './type/follow-social-media-activity';
 import { GingerbreadActivity } from './type/gingerbread-activity';
 import { JointDrillActivity } from './type/joint-drill-activity';
 import { LevelsActivity } from './type/levels-activity';
 import { LoginRewardActivity } from './type/login-reward-activity';
+import { MailBindActivity } from './type/mail-bind-activity';
 import { MallLoginActivity } from './type/mall-login-activity';
 import { PenguinCardActivity } from './type/penguin-card-activity';
+import { PeriodicQuestActivity } from './type/periodic-quest-activity';
 import { ShopActivity } from './type/shop-activity';
 import { SignInActivity } from './type/sign-in-activity';
 import { StoryActivity } from './type/story-activity';
@@ -157,11 +162,22 @@ export class ActivityManager {
         return new TrekkerVersusActivity(this, data);
       case ActivityType.Story:
       case ActivityType.NewStory:
+      case ActivityType.HistoryStory:
         return new StoryActivity(this, data);
       case ActivityType.PenguinCard:
         return new PenguinCardActivity(this, data);
       case ActivityType.FollowSocialMedia:
         return new FollowSocialMediaActivity(this, data);
+      case ActivityType.PeriodicQuest:
+        return new PeriodicQuestActivity(this, data);
+      case ActivityType.Avg:
+        return new AvgActivity(this, data);
+      case ActivityType.Advertise:
+        return new AdvertiseActivity(this, data);
+      case ActivityType.Double:
+        return new DoubleActivity(this, data);
+      case ActivityType.MailBind:
+        return new MailBindActivity(this, data);
       case ActivityType.MallLogin:
         return new MallLoginActivity(this, data);
       case ActivityType.SignIn:
@@ -201,6 +217,9 @@ export class ActivityManager {
         drill ? { entry: drill.getRankEntry(), activityId: drill.id, forceOpen: drill.isForceOpen() } : null,
       sendMail: (mail) => this.host.sendMail(mail),
     });
+    for (const activity of this.activities.values()) {
+      if (activity instanceof DoubleActivity) activity.onDailyReset();
+    }
   }
 
   toDocument(): GameDoc {
