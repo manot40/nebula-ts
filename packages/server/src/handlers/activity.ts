@@ -1,0 +1,616 @@
+import { create, fromBinary } from '@bufbuild/protobuf';
+import {
+  GingerbreadActivity,
+  LevelsActivity,
+  LoginRewardActivity,
+  MallLoginActivity,
+  PenguinCardActivity,
+  ShopActivity,
+  StoryActivity,
+  TaskActivity,
+  TowerDefenseActivity,
+  TrekkerVersusActivity,
+  TrialActivity,
+  type ActivityShopInfo,
+  type InstanceSettleData,
+  type Player,
+} from '@nebula/game';
+import type { GameData } from '@nebula/model';
+import { NetMsgId, encodeMsg } from '@nebula/proto';
+import { ActivityArchiveStoryApplyReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryApply_pb';
+import { ActivityArchiveStoryChapterPassReqSchema } from '@nebula/proto/gen/ActivityArchiveStoryChapterPass_pb';
+import { ActivityArchiveStorySettleReqSchema } from '@nebula/proto/gen/ActivityArchiveStorySettle_pb';
+import { ActivityRespSchema } from '@nebula/proto/gen/ActivityDetail_pb';
+import {
+  ActivityGingerBreadInfoReqSchema,
+  ActivityGingerBreadInfoRespSchema,
+} from '@nebula/proto/gen/ActivityGingerbreadInfo_pb';
+import {
+  ActivityGingerBreadMakeReqSchema,
+  ActivityGingerBreadMakeRespSchema,
+} from '@nebula/proto/gen/ActivityGingerbreadMake_pb';
+import {
+  ActivityGingerBreadQuestRewardReceiveReqSchema,
+  ActivityGingerBreadQuestRewardReceiveRespSchema,
+} from '@nebula/proto/gen/ActivityGingerbreadQuestRewardReceive_pb';
+import {
+  ActivityGingerBreadTakeReqSchema,
+  ActivityGingerBreadTakeRespSchema,
+} from '@nebula/proto/gen/ActivityGingerbreadTake_pb';
+import { ActivityHistoryStoryApplyReqSchema } from '@nebula/proto/gen/ActivityHistoryStoryApply_pb';
+import { ActivityHistoryStorySettleReqSchema } from '@nebula/proto/gen/ActivityHistoryStorySettle_pb';
+import { ActivityLevelsApplyReqSchema } from '@nebula/proto/gen/ActivityLevelsApply_pb';
+import {
+  ActivityLevelsSettleReqSchema,
+  ActivityLevelsSettleRespSchema,
+} from '@nebula/proto/gen/ActivityLevelsSettle_pb';
+import {
+  ActivityLevelsSweepReqSchema,
+  ActivityLevelsSweepRespSchema,
+  ActivityLevelsSweepRewardSchema,
+} from '@nebula/proto/gen/ActivityLevelsSweep_pb';
+import { ActivityPenguinCardSettleReqSchema } from '@nebula/proto/gen/ActivityPenguinCardLevelSettle_pb';
+import {
+  ActivityShopPurchaseReqSchema,
+  ActivityShopPurchaseRespSchema,
+} from '@nebula/proto/gen/ActivityShopPurchase_pb';
+import { ActivityStoryApplyReqSchema } from '@nebula/proto/gen/ActivityStoryApply_pb';
+import { ActivityStorySettleReqSchema } from '@nebula/proto/gen/ActivityStorySettleOuterClass_pb';
+import { ActivityTaskRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityTaskRewardReceive_pb';
+import { ActivityTowerDefenseLevelSettleReqSchema } from '@nebula/proto/gen/ActivityTowerDefenseLevelSettle_pb';
+import { ActivityTrekkerVersusApplyReqSchema } from '@nebula/proto/gen/ActivityTrekkerVersusApply_pb';
+import { ActivityTrekkerVersusIdleRewardReceiveRespSchema } from '@nebula/proto/gen/ActivityTrekkerVersusIdleRewardReceive_pb';
+import {
+  ActivityTrekkerVersusRankBoostReqSchema,
+  ActivityTrekkerVersusRankBoostRespSchema,
+} from '@nebula/proto/gen/ActivityTrekkerVersusRankBoost_pb';
+import { ActivityTrekkerVersusRewardReceiveRespSchema } from '@nebula/proto/gen/ActivityTrekkerVersusRewardReceive_pb';
+import {
+  ActivityTrekkerVersusScheduleRewardReceiveReqSchema,
+  ActivityTrekkerVersusScheduleRewardReceiveRespSchema,
+} from '@nebula/proto/gen/ActivityTrekkerVersusScheduleRewardReceive_pb';
+import {
+  ActivityTrekkerVersusSettleReqSchema,
+  ActivityTrekkerVersusSettleRespSchema,
+} from '@nebula/proto/gen/ActivityTrekkerVersusSettle_pb';
+import { ActivityTrialRewardReceiveReqSchema } from '@nebula/proto/gen/ActivityTrialRewardReceive_pb';
+import {
+  ActivityStoryChapterSchema,
+  ChangeInfoSchema,
+  ItemTplSchema,
+  TrekkerVersusShowSchema,
+  UI32Schema,
+} from '@nebula/proto/gen/Public_pb';
+import type { ItemParamMap } from '@nebula/shared';
+import type { HandlerRegistry } from './registry';
+
+export interface ActivityHandlerDeps {
+  readonly gameData?: GameData | undefined;
+}
+
+/** Registers all 32 Activity packet handlers. */
+export function registerActivityHandlers(handlers: HandlerRegistry, deps: ActivityHandlerDeps = {}): void {
+  handlers.set(NetMsgId.activity_archive_story_apply_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityArchiveStoryApplyReqSchema, message);
+      const ok = (session!.player as Player).storyManager.applyArchiveStory(
+        req.ActivityId,
+        req.StoryId,
+        req.Build
+      );
+      return encodeMsg(
+        ok
+          ? NetMsgId.activity_archive_story_apply_succeed_ack
+          : NetMsgId.activity_archive_story_apply_failed_ack
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_archive_story_chapter_pass_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityArchiveStoryChapterPassReqSchema, message);
+      if ((session!.player as Player).storyManager.resolveArchiveChapterId(req.ChapterId) === 0) {
+        return encodeMsg(NetMsgId.activity_archive_story_chapter_pass_failed_ack);
+      }
+      return encodeMsg(NetMsgId.activity_archive_story_chapter_pass_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_archive_story_info_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const proto = (session!.player as Player).storyManager.getArchiveChapterProto(req.Value);
+      if (!proto) return encodeMsg(NetMsgId.activity_archive_story_info_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_archive_story_info_succeed_ack,
+        ActivityStoryChapterSchema,
+        proto
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_archive_story_settle_req, {
+    handle(session, message) {
+      const player = session!.player as Player;
+      const req = fromBinary(ActivityArchiveStorySettleReqSchema, message);
+      const change = player.storyManager.settleArchiveStory(req.ActivityId, req.List, req.Evidences);
+      if (!change) return encodeMsg(NetMsgId.activity_archive_story_settle_failed_ack);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+      return session!.encodeMessage(
+        NetMsgId.activity_archive_story_settle_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_detail_req, {
+    handle(session) {
+      const player = session!.player as Player;
+      const list = [...player.activityManager.activities.values()].map((a) => a.toMsgProto());
+      return session!.encodeMessage(
+        NetMsgId.activity_detail_succeed_ack,
+        ActivityRespSchema,
+        create(ActivityRespSchema, { List: list })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_ginger_bread_info_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityGingerBreadInfoReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        GingerbreadActivity,
+        req.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_info_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_ginger_bread_info_succeed_ack,
+        ActivityGingerBreadInfoRespSchema,
+        activity.buildInfoProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_ginger_bread_make_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityGingerBreadMakeReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        GingerbreadActivity,
+        req.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_make_failed_ack);
+      const rsp = activity.make(req.Plate, req.Idx);
+      if (!rsp) return encodeMsg(NetMsgId.activity_ginger_bread_make_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_ginger_bread_make_succeed_ack,
+        ActivityGingerBreadMakeRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_ginger_bread_quest_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityGingerBreadQuestRewardReceiveReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        GingerbreadActivity,
+        req.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_quest_reward_receive_failed_ack);
+      const rsp = activity.claimQuestReward(req.QuestId);
+      if (!rsp) return encodeMsg(NetMsgId.activity_ginger_bread_quest_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_ginger_bread_quest_reward_receive_succeed_ack,
+        ActivityGingerBreadQuestRewardReceiveRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_ginger_bread_take_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityGingerBreadTakeReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        GingerbreadActivity,
+        req.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_ginger_bread_take_failed_ack);
+      const rsp = activity.take(req.Plate, req.PosIdx);
+      if (!rsp) return encodeMsg(NetMsgId.activity_ginger_bread_take_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_ginger_bread_take_succeed_ack,
+        ActivityGingerBreadTakeRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_history_story_apply_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityHistoryStoryApplyReqSchema, message);
+      const ok = (session!.player as Player).storyManager.applyArchiveStory(
+        req.ActivityId,
+        req.StoryId,
+        req.Build
+      );
+      return encodeMsg(
+        ok
+          ? NetMsgId.activity_history_story_apply_succeed_ack
+          : NetMsgId.activity_history_story_apply_failed_ack
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_history_story_settle_req, {
+    handle(session, message) {
+      const player = session!.player as Player;
+      const req = fromBinary(ActivityHistoryStorySettleReqSchema, message);
+      const change = player.storyManager.settleArchiveStory(req.ActivityId, req.List, req.Evidences);
+      if (!change) return encodeMsg(NetMsgId.activity_history_story_settle_failed_ack);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+      return session!.encodeMessage(
+        NetMsgId.activity_history_story_settle_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_levels_apply_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityLevelsApplyReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(LevelsActivity, req.ActivityId);
+      if (!activity || !activity.apply(req.LevelId, req.Build?.BuildId ?? 0n)) {
+        return encodeMsg(NetMsgId.activity_levels_apply_failed_ack);
+      }
+      return encodeMsg(NetMsgId.activity_levels_apply_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_levels_settle_req, {
+    handle(session, message) {
+      const player = session!.player as Player;
+      const req = fromBinary(ActivityLevelsSettleReqSchema, message);
+      const activity = player.activityManager.getActivity(LevelsActivity, req.ActivityId);
+      if (!activity || !activity.level) return encodeMsg(NetMsgId.activity_levels_settle_failed_ack);
+
+      const change = activity.settle(req.Star);
+      if (!change) return encodeMsg(NetMsgId.activity_levels_settle_failed_ack);
+      const settleData = change.extraData as InstanceSettleData;
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+
+      return session!.encodeMessage(
+        NetMsgId.activity_levels_settle_succeed_ack,
+        ActivityLevelsSettleRespSchema,
+        create(ActivityLevelsSettleRespSchema, {
+          Exp: settleData.exp,
+          ChangeInfo: change.toProto(),
+          Fixed: [...settleData.rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+          First: [...settleData.firstRewards.entries()].map(([Tid, Qty]) =>
+            create(ItemTplSchema, { Tid, Qty })
+          ),
+        })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_levels_sweep_req, {
+    handle(session, message) {
+      const player = session!.player as Player;
+      const req = fromBinary(ActivityLevelsSweepReqSchema, message);
+      const activity = player.activityManager.getActivity(LevelsActivity, req.ActivityId);
+      const data = deps.gameData?.activityLevelsLevelDataTable.get(req.LevelId);
+      if (!activity || !data) return encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
+
+      const change = activity.sweep(data, req.Times);
+      if (!change) return encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+
+      const list = Array.isArray(change.extraData) ? (change.extraData as ItemParamMap[]) : [];
+      return session!.encodeMessage(
+        NetMsgId.activity_levels_sweep_succeed_ack,
+        ActivityLevelsSweepRespSchema,
+        create(ActivityLevelsSweepRespSchema, {
+          ChangeInfo: change.toProto(),
+          Rewards: list.map((rewards) =>
+            create(ActivityLevelsSweepRewardSchema, {
+              Exp: data.EnergyConsume,
+              AwardItems: [...rewards.entries()].map(([Tid, Qty]) => create(ItemTplSchema, { Tid, Qty })),
+            })
+          ),
+        })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_login_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        LoginRewardActivity,
+        req.Value
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_login_reward_receive_failed_ack);
+      const change = activity.claim();
+      return session!.encodeMessage(
+        NetMsgId.activity_login_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_malllogin_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        MallLoginActivity,
+        req.Value
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_malllogin_reward_receive_failed_ack);
+      const change = activity.claim();
+      return session!.encodeMessage(
+        NetMsgId.activity_malllogin_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_penguin_card_level_settle_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityPenguinCardSettleReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(PenguinCardActivity, 800001);
+      if (activity) {
+        activity.completedLevels.set(req.LevelId, { score: req.Score, stars: req.Star });
+        activity.save();
+      }
+      return encodeMsg(NetMsgId.activity_penguin_card_level_settle_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_shop_purchase_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityShopPurchaseReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(ShopActivity, req.ActivityId);
+      if (!activity) return encodeMsg(NetMsgId.activity_shop_purchase_failed_ack);
+      const change = activity.buy(req.ShopId, req.GoodsId, req.Number);
+      if (!change) return encodeMsg(NetMsgId.activity_shop_purchase_failed_ack);
+      const shop = change.extraData as ActivityShopInfo;
+      return session!.encodeMessage(
+        NetMsgId.activity_shop_purchase_succeed_ack,
+        ActivityShopPurchaseRespSchema,
+        create(ActivityShopPurchaseRespSchema, {
+          Change: change.toProto(),
+          PurchasedNumber: req.Number,
+          Shop: shop.toProto(req.ShopId),
+        })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_story_apply_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityStoryApplyReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(StoryActivity, req.ActivityId);
+      if (!activity || !activity.apply(req.StoryId, req.Build?.BuildId ?? 0n)) {
+        return encodeMsg(NetMsgId.activity_story_apply_failed_ack);
+      }
+      return encodeMsg(NetMsgId.activity_story_apply_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_story_settle_req, {
+    handle(session, message) {
+      const player = session!.player as Player;
+      const req = fromBinary(ActivityStorySettleReqSchema, message);
+      const activity = player.activityManager.getActivity(StoryActivity, req.ActivityId);
+      if (!activity) return encodeMsg(NetMsgId.activity_story_settle_failed_ack);
+      const change = activity.settle(req.List, req.Evidences);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+      return session!.encodeMessage(
+        NetMsgId.activity_story_settle_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_task_group_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const group = deps.gameData?.activityTaskGroupDataTable.get(req.Value);
+      if (!group) return encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TaskActivity,
+        group.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
+      const change = activity.claimGroup(group.Id);
+      if (!change) return encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_task_group_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_task_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTaskRewardReceiveReqSchema, message);
+      const task = deps.gameData?.activityTaskDataTable.get(req.QuestId);
+      const group = deps.gameData?.activityTaskGroupDataTable.get(
+        task ? task.ActivityTaskGroupId : req.GroupId
+      );
+      if (!group) return encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TaskActivity,
+        group.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
+      const change = activity.claimTasks(req.GroupId, req.TabType, req.QuestId);
+      if (!change) return encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_task_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_tower_defense_level_apply_req, {
+    handle() {
+      return encodeMsg(NetMsgId.activity_tower_defense_level_apply_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_tower_defense_level_settle_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTowerDefenseLevelSettleReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getFirstActivity(TowerDefenseActivity);
+      if (!activity) return encodeMsg(NetMsgId.activity_tower_defense_level_settle_failed_ack);
+      if (!activity.completedStages.has(req.LevelId)) {
+        const change = activity.claimReward(req.LevelId);
+        activity.completedStages.set(req.LevelId, req.Star);
+        activity.save();
+        return session!.encodeMessage(
+          NetMsgId.activity_tower_defense_level_settle_succeed_ack,
+          ChangeInfoSchema,
+          change.toProto()
+        );
+      }
+      return encodeMsg(NetMsgId.activity_tower_defense_level_settle_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_apply_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTrekkerVersusApplyReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TrekkerVersusActivity,
+        req.ActivityId
+      );
+      if (!activity || !req.Build || !activity.apply(req.Build, req.AffixIds)) {
+        return encodeMsg(NetMsgId.activity_trekker_versus_apply_failed_ack);
+      }
+      return encodeMsg(NetMsgId.activity_trekker_versus_apply_succeed_ack);
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_idle_refresh_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TrekkerVersusActivity,
+        req.Value
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_idle_refresh_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_trekker_versus_idle_refresh_succeed_ack,
+        TrekkerVersusShowSchema,
+        activity.getShowProto()
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_idle_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TrekkerVersusActivity,
+        req.Value
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_idle_reward_receive_failed_ack);
+      const rsp = activity.claimIdleRewards();
+      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_idle_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_trekker_versus_idle_reward_receive_succeed_ack,
+        ActivityTrekkerVersusIdleRewardReceiveRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_rank_boost_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTrekkerVersusRankBoostReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TrekkerVersusActivity,
+        req.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_rank_boost_failed_ack);
+      const rsp = activity.rankBoost(req.Items);
+      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_rank_boost_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_trekker_versus_rank_boost_succeed_ack,
+        ActivityTrekkerVersusRankBoostRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(UI32Schema, message);
+      const activity = (session!.player as Player).activityManager.getFirstActivity(TrekkerVersusActivity);
+      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_reward_receive_failed_ack);
+      const rsp = activity.claimQuestReward(req.Value);
+      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_trekker_versus_reward_receive_succeed_ack,
+        ActivityTrekkerVersusRewardReceiveRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_schedule_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTrekkerVersusScheduleRewardReceiveReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(
+        TrekkerVersusActivity,
+        req.ActivityId
+      );
+      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_schedule_reward_receive_failed_ack);
+      const rsp = activity.claimScheduleReward(req.ScheduleType);
+      if (!rsp) return encodeMsg(NetMsgId.activity_trekker_versus_schedule_reward_receive_failed_ack);
+      return session!.encodeMessage(
+        NetMsgId.activity_trekker_versus_schedule_reward_receive_succeed_ack,
+        ActivityTrekkerVersusScheduleRewardReceiveRespSchema,
+        rsp
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trekker_versus_settle_req, {
+    handle(session, message) {
+      const player = session!.player as Player;
+      const req = fromBinary(ActivityTrekkerVersusSettleReqSchema, message);
+      const activity = player.activityManager.getActivity(TrekkerVersusActivity, req.ActivityId);
+      if (!activity) return encodeMsg(NetMsgId.activity_trekker_versus_settle_failed_ack);
+      activity.settle(req.Passed);
+      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+      return session!.encodeMessage(
+        NetMsgId.activity_trekker_versus_settle_succeed_ack,
+        ActivityTrekkerVersusSettleRespSchema,
+        create(ActivityTrekkerVersusSettleRespSchema, { Show: activity.getShowProto() })
+      );
+    },
+  });
+
+  handlers.set(NetMsgId.activity_trial_reward_receive_req, {
+    handle(session, message) {
+      const req = fromBinary(ActivityTrialRewardReceiveReqSchema, message);
+      const activity = (session!.player as Player).activityManager.getActivity(TrialActivity, req.ActivityId);
+      if (!activity) return encodeMsg(NetMsgId.activity_trial_reward_receive_failed_ack);
+      const change = activity.claimReward(req.GroupId);
+      return session!.encodeMessage(
+        NetMsgId.activity_trial_reward_receive_succeed_ack,
+        ChangeInfoSchema,
+        change.toProto()
+      );
+    },
+  });
+}

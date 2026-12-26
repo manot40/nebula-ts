@@ -1,7 +1,9 @@
 import { create } from '@bufbuild/protobuf';
 import { QuestCondition, type GameData, type GameDoc } from '@nebula/model';
 import type { PlayerInfo } from '@nebula/proto/gen/PlayerData_pb';
+import type { ActivityStorySettle } from '@nebula/proto/gen/ActivityStorySettleOuterClass_pb';
 import {
+  ActivityStoryChapterSchema,
   HandbookInfoSchema,
   LastReadActivityStorySchema,
   LastReadSchema,
@@ -9,12 +11,16 @@ import {
   LastReadStorySetSchema,
   StoryInfoSchema,
   StorySchema,
+  UseBuildSchema,
+  type ActivityStoryChapter,
   type HandbookInfo,
   type LastRead,
+  type UseBuild,
 } from '@nebula/proto/gen/Public_pb';
 import type { StorySettle } from '@nebula/proto/gen/StorySett_pb';
 import { Bitset, type ItemParamMap } from '@nebula/shared';
 import { AchievementCondition } from '../achievement/achievement-condition';
+import { ActivityStoryInfo, type StoryActivity } from '../activity/type/story-activity';
 import { PlayerChangeInfo } from '../player/player-change-info';
 import { StoryOptionLog } from './story-option-log';
 
@@ -28,6 +34,55 @@ export interface StoryManagerHost {
   addToSet(collection: string, id: number, field: string, value: unknown): Promise<void>;
   addItems(items: ItemParamMap, changes?: PlayerChangeInfo): PlayerChangeInfo;
   trigger(condition: number, progress: number, param1: number, param2: number): void;
+  getLiveStoryActivity?(chapterId: number): StoryActivity | null;
+}
+
+class ArchiveChapterData {
+  stories = new Map<number, ActivityStoryInfo>();
+  evidences = new Set<number>();
+  buildId = 0n;
+  buildType = 0;
+
+  static fromDocument(doc: GameDoc): ArchiveChapterData {
+    const out = new ArchiveChapterData();
+    if (doc.stories && typeof doc.stories === 'object' && !Array.isArray(doc.stories)) {
+      for (const [k, v] of Object.entries(doc.stories as GameDoc)) {
+        const id = Number(k);
+        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
+          out.stories.set(id, ActivityStoryInfo.fromDocument(v as GameDoc));
+        }
+      }
+    }
+    if (Array.isArray(doc.evidences)) {
+      out.evidences = new Set(doc.evidences.filter((v): v is number => typeof v === 'number'));
+    }
+    if (typeof doc.buildId === 'bigint') out.buildId = doc.buildId;
+    else if (typeof doc.buildId === 'number') out.buildId = BigInt(doc.buildId);
+    if (typeof doc.buildType === 'number') out.buildType = doc.buildType;
+    return out;
+  }
+
+  toDocument(): GameDoc {
+    const stories: GameDoc = {};
+    for (const [k, v] of this.stories.entries()) stories[String(k)] = v.toDocument();
+    return {
+      stories,
+      evidences: [...this.evidences],
+      buildId: this.buildId,
+      buildType: this.buildType,
+    };
+  }
+
+  toProto(): ActivityStoryChapter {
+    return create(ActivityStoryChapterSchema, {
+      Build: create(UseBuildSchema, {
+        BuildId: this.buildId,
+        Type: this.buildType > 0 ? this.buildType : 1,
+      }),
+      Evidences: [...this.evidences],
+      Stories: [...this.stories.values()].map((s) => s.toProto()),
+    });
+  }
 }
 
 /** Ported from emu.nebula.game.story.StoryManager. */
@@ -36,8 +91,111 @@ export class StoryManager {
   readonly completedSets = new Map<number, number>();
   readonly evidences = new Set<number>();
   readonly options = new Map<number, StoryOptionLog>();
-  // Preserved verbatim for Phase 4B archived event stories compatibility
-  private archiveChapters: GameDoc = {};
+  private archiveChapters = new Map<number, ArchiveChapterData>();
+
+  resolveArchiveChapterId(id: number): number {
+    const chapterId = id > 100000 ? Math.trunc(id / 100) : id;
+    return this.host.gameData.activityStoryChapterDataTable.get(chapterId * 100 + 2) ? chapterId : 0;
+  }
+
+  hasArchiveStory(chapterId: number, storyId: number): boolean {
+    return this.archiveChapters.get(chapterId)?.stories.has(storyId) ?? false;
+  }
+
+  private saveArchiveChapter(chapterId: number, chapter: ArchiveChapterData): void {
+    const doc = chapter.toDocument();
+    this.host.queueWrite(() =>
+      this.host.updateFields('story', this.host.uid, { [`archiveChapters.${chapterId}`]: doc })
+    );
+  }
+
+  getArchiveChapterProto(activityOrChapterId: number): ActivityStoryChapter | null {
+    const chapterId = this.resolveArchiveChapterId(activityOrChapterId);
+    if (chapterId === 0) return null;
+
+    const data = this.archiveChapters.get(chapterId) ?? new ArchiveChapterData();
+    const proto = data.toProto();
+
+    const active = this.host.getLiveStoryActivity?.(chapterId) ?? null;
+    if (active) {
+      if (data.buildId === 0n) {
+        proto.Build = create(UseBuildSchema, { BuildId: active.buildId, Type: 1 });
+      }
+      for (const id of active.evidences) {
+        if (!data.evidences.has(id)) proto.Evidences.push(id);
+      }
+      for (const info of active.stories.values()) {
+        if (!data.stories.has(info.id)) proto.Stories.push(info.toProto());
+      }
+    }
+    return proto;
+  }
+
+  applyArchiveStory(activityOrChapterId: number, storyId: number, build: UseBuild | undefined): boolean {
+    const chapterId = this.resolveArchiveChapterId(activityOrChapterId);
+    const story = this.host.gameData.activityStoryDataTable.get(storyId);
+    if (!story || story.ChapterId !== chapterId) return false;
+
+    if (build && build.BuildId !== 0n) {
+      let chapter = this.archiveChapters.get(chapterId);
+      if (!chapter) {
+        chapter = new ArchiveChapterData();
+        this.archiveChapters.set(chapterId, chapter);
+      }
+      chapter.buildId = build.BuildId;
+      chapter.buildType = build.Type;
+      this.saveArchiveChapter(chapterId, chapter);
+    }
+    return true;
+  }
+
+  settleArchiveStory(
+    activityOrChapterId: number,
+    list: readonly ActivityStorySettle[],
+    evidences: readonly number[]
+  ): PlayerChangeInfo | null {
+    const chapterId = this.resolveArchiveChapterId(activityOrChapterId);
+    if (chapterId === 0) return null;
+
+    const change = new PlayerChangeInfo();
+    let chapter = this.archiveChapters.get(chapterId);
+    if (!chapter) {
+      chapter = new ArchiveChapterData();
+      this.archiveChapters.set(chapterId, chapter);
+    }
+    const active = this.host.getLiveStoryActivity?.(chapterId) ?? null;
+
+    for (const settle of list) {
+      const story = this.host.gameData.activityStoryDataTable.get(settle.StoryId);
+      if (!story || story.ChapterId !== chapterId) continue;
+
+      const firstClear = !chapter.stories.has(story.Id) && (!active || !active.stories.has(story.Id));
+      let info = chapter.stories.get(story.Id);
+      if (!info) {
+        info = new ActivityStoryInfo(story.Id);
+        chapter.stories.set(story.Id, info);
+      }
+
+      for (const option of settle.Major) {
+        const prev = info.major.get(option.Group) ?? 0;
+        info.addMajor(option.Group, prev | option.Choice);
+      }
+      for (const option of settle.Personality) {
+        info.addPersonality(option.Group, option.Choice);
+      }
+
+      if (firstClear) {
+        this.host.addItems(story.rewards, change);
+      }
+    }
+
+    for (const id of evidences) {
+      chapter.evidences.add(id);
+    }
+
+    this.saveArchiveChapter(chapterId, chapter);
+    return change;
+  }
 
   lastReadType = 0;
   lastReadStoryIdx = 0;
@@ -201,12 +359,18 @@ export class StoryManager {
         }
       }
     }
+    this.archiveChapters = new Map();
     if (
       doc.archiveChapters &&
       typeof doc.archiveChapters === 'object' &&
       !Array.isArray(doc.archiveChapters)
     ) {
-      this.archiveChapters = structuredClone(doc.archiveChapters as GameDoc);
+      for (const [k, v] of Object.entries(doc.archiveChapters as GameDoc)) {
+        const id = Number(k);
+        if (Number.isInteger(id) && v && typeof v === 'object' && !Array.isArray(v)) {
+          this.archiveChapters.set(id, ArchiveChapterData.fromDocument(v as GameDoc));
+        }
+      }
     }
     if (typeof doc.lastReadType === 'number') this.lastReadType = doc.lastReadType;
     if (typeof doc.lastReadStoryIdx === 'number') this.lastReadStoryIdx = doc.lastReadStoryIdx;
@@ -219,13 +383,15 @@ export class StoryManager {
     for (const [k, v] of this.completedSets.entries()) setsObj[String(k)] = v;
     const optsObj: GameDoc = {};
     for (const [k, v] of this.options.entries()) optsObj[String(k)] = v.toDocument();
+    const archiveObj: GameDoc = {};
+    for (const [k, v] of this.archiveChapters.entries()) archiveObj[String(k)] = v.toDocument();
     return {
       _id: this.host.uid,
       completedStories: this.completedStories,
       completedSets: setsObj,
       evidences: this.evidences,
       options: optsObj,
-      archiveChapters: structuredClone(this.archiveChapters),
+      archiveChapters: archiveObj,
       lastReadType: this.lastReadType,
       lastReadStoryIdx: this.lastReadStoryIdx,
       lastReadChapterId: this.lastReadChapterId,

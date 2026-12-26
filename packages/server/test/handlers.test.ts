@@ -33,7 +33,7 @@ describe('handler registry', () => {
       ([name, value]) =>
         typeof value === 'number' &&
         name.endsWith('_req') &&
-        name.startsWith('activity_tower_defense_') &&
+        name.startsWith('activity_cookie_') &&
         typeof enumRecord[`${name.slice(0, -3)}failed_ack`] === 'number'
     );
     if (unimplementedEntry) {

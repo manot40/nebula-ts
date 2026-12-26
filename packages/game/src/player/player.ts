@@ -70,6 +70,10 @@ import {
   type AppConfig,
 } from '@nebula/shared';
 import { AchievementManager } from '../achievement/achievement-manager';
+import { ActivityManager } from '../activity/activity-manager';
+import { ActivityModule } from '../activity/activity-module';
+import { GingerbreadActivity } from '../activity/type/gingerbread-activity';
+import { StoryActivity } from '../activity/type/story-activity';
 import { AgentManager } from '../agent/agent-manager';
 import { BattlePassManager } from '../battlepass/battle-pass-manager';
 import { CharacterStorage } from '../character/character-storage';
@@ -80,6 +84,7 @@ import { FriendList } from '../friends/friend-list';
 import { GachaManager } from '../gacha/gacha-manager';
 import { InfinityTowerManager } from '../infinitytower/infinity-tower-manager';
 import { InstanceManager } from '../instance/instance-manager';
+import { JointDrillModule } from '../jointdrill/joint-drill-module';
 import { Inventory } from '../inventory/inventory';
 import { matchesShopCondition } from '../inventory/shop-condition';
 import { Mailbox } from '../mail/mailbox';
@@ -112,6 +117,8 @@ export interface PlayerDeps {
   readonly getCachedPlayerByUid?: (uid: number) => Player | undefined;
   readonly getScoreBossControlId?: () => number;
   readonly getTraceHuntControlId?: () => number;
+  readonly getActivityModule?: () => ActivityModule | undefined;
+  readonly getJointDrillModule?: () => JointDrillModule | undefined;
 }
 
 function toIntSet(raw: unknown): Set<number> {
@@ -215,6 +222,7 @@ export class Player {
   readonly vampireSurvivorManager: VampireSurvivorManager;
   readonly scoreBossManager: ScoreBossManager;
   readonly traceHuntManager: TraceHuntManager;
+  readonly activityManager: ActivityManager;
 
   get levelRewards(): Bitset {
     return this.questManager.levelRewards;
@@ -327,6 +335,8 @@ export class Player {
       addToSet: (col, id, field, value) => deps.gameStore.addToSet(col, id, field, value),
       addItems: (items, changes) => this.inventory.addItems(items, changes),
       trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
+      getLiveStoryActivity: (chapterId) =>
+        this.activityManager.getActivity(StoryActivity, chapterId * 100 + 2),
     });
     this.instanceManager = new InstanceManager({
       gameData: deps.gameData,
@@ -470,6 +480,57 @@ export class Player {
       removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
     });
+    const getOrFallbackDrillModule = () =>
+      deps.getJointDrillModule?.() ??
+      new JointDrillModule({
+        gameData: deps.gameData,
+        gameStore: deps.gameStore,
+        config: deps.config,
+      });
+    const getOrFallbackActivityModule = () =>
+      deps.getActivityModule?.() ?? new ActivityModule({ jointDrillModule: getOrFallbackDrillModule() });
+    this.activityManager = new ActivityManager({
+      uid: this.uid,
+      gameData: deps.gameData,
+      gameStore: deps.gameStore,
+      config: deps.config,
+      get activityModule() {
+        return getOrFallbackActivityModule();
+      },
+      get jointDrillModule() {
+        return getOrFallbackDrillModule();
+      },
+      hasSession: () => this.hasSession(),
+      getLastEpochDay: () => this.lastEpochDay,
+      getEnergy: () => this.getEnergy(),
+      consumeEnergy: (amount, change) => this.consumeEnergy(amount, change),
+      queueWrite: (fn) => this.queueWrite(fn),
+      addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      trigger: (cond, prog, p1, p2) => this.trigger(cond, prog, p1, p2),
+      hasItem: (id, count) => this.inventory.hasItem(id, count),
+      hasItems: (items) => this.inventory.hasItems(items),
+      getResourceCount: (id) => this.inventory.getResourceCount(id),
+      addItem: (id, count, change) => this.inventory.addItem(id, count, change),
+      addItems: (items, change) => this.inventory.addItems(items, change),
+      removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
+      removeItems: (items, change) => this.inventory.removeItems(items, change),
+      buyItem: (currencyId, price, items, count) => this.inventory.buyItem(currencyId, price, items, count),
+      getBuildById: () => null,
+      getRankPlayerView: () => ({
+        uid: this.uid,
+        name: this.name,
+        level: this.level,
+        headIcon: this.headIcon,
+        avatarFrame: this.avatarFrame,
+        titlePrefix: this.titlePrefix,
+        titleSuffix: this.titleSuffix,
+        honor: this.honor,
+        getCharacterLevel: (charId) => this.characters.getCharacterById(charId)?.level,
+        getCharacterAffinityLevel: (charId) => this.characters.getCharacterById(charId)?.affinityLevel,
+      }),
+      sendMail: (mail) => this.mailbox.sendMail(mail),
+      hasArchiveStory: (chapterId, storyId) => this.storyManager.hasArchiveStory(chapterId, storyId),
+    });
   }
 
   static createNew(
@@ -506,6 +567,7 @@ export class Player {
     p.agentManager.save();
     p.dormManager.initNew();
     p.traceHuntManager.initNew();
+    p.activityManager.init();
     p.questManager.initAllNewPlayer();
     p.save();
     p.loaded = true;
@@ -706,6 +768,7 @@ export class Player {
     this.questManager.trigger(condition, progress, param1, param2);
     this.achievementManager.trigger(condition, progress, param1, param2);
     this.battlePassManager.battlePass.trigger(condition, progress, param1, param2);
+    this.activityManager.trigger(condition, progress, param1, param2);
     this.onTriggerHook?.(condition, progress, param1, param2);
   }
 
@@ -726,6 +789,7 @@ export class Player {
       agentDoc,
       dormDoc,
       traceDoc,
+      activityDoc,
     ] = await Promise.all([
       this.deps.gameStore.findOne('inventory', { _id: this.uid }),
       this.deps.gameStore.findOne('formations', { _id: this.uid }),
@@ -739,6 +803,7 @@ export class Player {
       this.deps.gameStore.findOne('agents', { _id: this.uid }),
       this.deps.gameStore.findOne('dorm', { _id: this.uid }),
       this.deps.gameStore.findOne('trace_hunts', { _id: this.uid }),
+      this.deps.gameStore.findOne('activity', { _id: this.uid }),
       this.friendList.loadFromDatabase(),
     ]);
 
@@ -754,6 +819,7 @@ export class Player {
     this.questManager.loadFromDocument(questDoc, this.legacyLevelRewards);
     this.dormManager.loadFromDocument(dormDoc);
     this.traceHuntManager.loadFromDocument(traceDoc);
+    this.activityManager.loadFromDocument(activityDoc);
 
     const skipIntro = this.deps.config.serverOptions.skipIntro;
     const legacyNoNewbieInfo = !this.hasNewbieInfoInDoc;
@@ -793,6 +859,7 @@ export class Player {
 
   onLogin(): void {
     this.checkResetDailies();
+    void this.activityManager.onLogin();
     this.onLoginHook?.();
     this.checkBrokenHonor();
     this.lastLogin = Date.now();
@@ -1158,6 +1225,8 @@ export class Player {
     const out = this.modifyEnergy(-amount, change);
     this.trigger(QuestCondition.EnergyDeplete, amount, 0, 0);
     this.traceHuntManager.onSpendEnergy(amount);
+    const gb = this.activityManager.getFirstActivity(GingerbreadActivity);
+    gb?.onSpendEnergy(amount, change);
     return out;
   }
 
@@ -1257,6 +1326,7 @@ export class Player {
     this.battlePassManager.battlePass.resetDailyQuests(resetWeekly);
     this.dormManager.resetDailies();
     this.traceHuntManager.resetDailyQuota();
+    this.activityManager.onDailyReset();
     this.onResetDailiesHook?.(resetWeekly, resetMonthly);
   }
 
@@ -1582,7 +1652,7 @@ export class Player {
       ],
       Phone: { NewMessage: this.characters.getNewPhoneMessageCount() },
       Agent: { Infos: [...this.agentManager.agents.values()].map((a) => a.toProto()) },
-      Activities: [],
+      Activities: [...this.activityManager.activities.values()].map((a) => a.toProto()),
       HuntPermit: {
         Tid: TRACE_HUNT_PERMIT_ITEM_ID,
         DailyCount: this.traceHuntManager.dailyPermits,

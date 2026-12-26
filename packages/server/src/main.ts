@@ -7,10 +7,12 @@ import {
   type DatabaseClient,
 } from '@nebula/model';
 import {
+  ActivityModule,
   BanModule,
   GachaModule,
   GameContext,
   JointDrillModule,
+  MallLoginActivity,
   PayModule,
   PlayerModule,
   ScoreBossModule,
@@ -129,6 +131,8 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     sessionTimeoutSeconds: config.serverOptions.sessionTimeout,
   });
   const accountStore = createAccountStore(db.accountDb);
+  let jointDrillModuleRef: JointDrillModule | undefined;
+  let activityModuleRef: ActivityModule | undefined;
   let scoreBossModuleRef: ScoreBossModule | undefined;
   let traceHuntModuleRef: TraceHuntModule | undefined;
   const playerModule = new PlayerModule({
@@ -137,6 +141,8 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     config,
     getScoreBossControlId: () => scoreBossModuleRef?.getControlId() ?? 1,
     getTraceHuntControlId: () => traceHuntModuleRef?.getControlId() ?? 1,
+    getJointDrillModule: () => jointDrillModuleRef,
+    getActivityModule: () => activityModuleRef,
   });
   const gachaModule = new GachaModule(gameData, gameStore);
   const tutorialModule = new TutorialModule({ gameData });
@@ -146,8 +152,11 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     config,
     log: log.child('JointDrillModule'),
   });
+  const activityModule = new ActivityModule({ jointDrillModule, log: log.child('ActivityModule') });
   const scoreBossModule = new ScoreBossModule({ gameData, gameStore, config });
   const traceHuntModule = new TraceHuntModule({ gameData });
+  jointDrillModuleRef = jointDrillModule;
+  activityModuleRef = activityModule;
   scoreBossModuleRef = scoreBossModule;
   traceHuntModuleRef = traceHuntModule;
   gameContext.onDayRollover = () => {
@@ -160,7 +169,11 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     getOnlinePlayers: () => playerModule.getCachedPlayers().values(),
     log: log.child('BanModule'),
   });
-  const payModule = new PayModule({ httpBindPort: config.httpServer.bindPort });
+  const payModule = new PayModule({
+    httpBindPort: config.httpServer.bindPort,
+    getMallLoginActivity: (player, activityId) =>
+      player.activityManager.getActivity(MallLoginActivity, activityId) ?? undefined,
+  });
   gameContext.start();
 
   const ctx: HttpContext = {
@@ -180,6 +193,7 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
     tutorialModule,
     gachaModule,
     jointDrillModule,
+    activityModule,
     scoreBossModule,
     traceHuntModule,
     payModule,

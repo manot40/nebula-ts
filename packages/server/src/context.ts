@@ -1,6 +1,7 @@
 import type { AppConfig, Logger, RegionCryptoKeys } from '@nebula/shared';
 import type { AccountStore, DatabaseClient, GameData, GameStore } from '@nebula/model';
 import type {
+  ActivityModule,
   BanModule,
   GachaModule,
   GameContext,
@@ -53,6 +54,7 @@ export interface HttpContext {
   readonly tutorialModule?: TutorialModule;
   readonly gachaModule?: GachaModule;
   readonly jointDrillModule?: JointDrillModule;
+  readonly activityModule?: ActivityModule;
   readonly scoreBossModule?: ScoreBossModule;
   readonly traceHuntModule?: TraceHuntModule;
   readonly payModule?: PayModule;

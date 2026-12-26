@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { NetMsgId } from '@nebula/proto';
 import { FriendNameSearchReqSchema, FriendNameSearchRespSchema } from '@nebula/proto/gen/FriendNameSearch_pb';
+import { MallActivityListSchema } from '@nebula/proto/gen/MallActivityListOuterClass_pb';
 import { MallCustomPackageListSchema } from '@nebula/proto/gen/MallCustomPackageListOuterClass_pb';
+import { OrderInfoSchema } from '@nebula/proto/gen/MallGemOrder_pb';
 import { PlayerInfoSchema } from '@nebula/proto/gen/PlayerData_pb';
 import { PlayerSurveyReqSchema } from '@nebula/proto/gen/PlayerSurvey_pb';
 import {
@@ -13,8 +15,50 @@ import {
 import { PlayerErrorCode } from '@nebula/shared';
 import { PacketTestHarness, create } from './harness';
 
-// Note: mallActivityOrder_activatesMallLoginActivityOnCollect depends on Phase 4B ActivityModule.
+const MALL_ACTIVITY_PRODUCT = 'pack.18_qd';
+const MALL_ACTIVITY_ID = 302001;
+
 describe('ShopAccountSocialParityTest', () => {
+  test('mallActivityOrder activates MallLoginActivity on collect', async () => {
+    const rt = await PacketTestHarness.createRuntime();
+    const activities = rt.activityModule.activities;
+    const added = !activities.includes(MALL_ACTIVITY_ID);
+    if (added) activities.push(MALL_ACTIVITY_ID);
+
+    try {
+      const client = await PacketTestHarness.createClient(rt);
+      client.player.activityManager.init();
+
+      const orderResp = await client.send(
+        NetMsgId.mall_activity_order_req,
+        StringSchema,
+        create(StringSchema, { Value: MALL_ACTIVITY_PRODUCT })
+      );
+      expect(orderResp.msgId).toBe(NetMsgId.mall_activity_order_succeed_ack);
+      const order = orderResp.parse(OrderInfoSchema);
+      expect(order.Id.length).toBeGreaterThan(0);
+
+      const collectResp = await client.send(
+        NetMsgId.mall_order_collect_req,
+        StringSchema,
+        create(StringSchema, { Value: order.Id })
+      );
+      expect(collectResp.msgId).toBe(NetMsgId.mall_order_collect_succeed_ack);
+
+      await client.relog();
+
+      const listResp = await client.sendEmpty(NetMsgId.mall_activity_list_req);
+      expect(listResp.msgId).toBe(NetMsgId.mall_activity_list_succeed_ack);
+      const list = listResp.parse(MallActivityListSchema);
+      const entry = list.List.find((item) => item.Id === MALL_ACTIVITY_PRODUCT);
+      expect(entry?.Purchased).toBe(true);
+    } finally {
+      if (added) {
+        const idx = activities.indexOf(MALL_ACTIVITY_ID);
+        if (idx >= 0) activities.splice(idx, 1);
+      }
+    }
+  });
   test('mallCustomPackageList returns empty list', async () => {
     const client = await PacketTestHarness.createClient();
     const resp = await client.sendEmpty(NetMsgId.mall_custom_package_list_req);

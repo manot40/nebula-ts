@@ -63,6 +63,7 @@ export function createAgentZoneHandler(ctx: HttpContext): {
     tutorialModule: ctx.tutorialModule,
     gachaModule: ctx.gachaModule,
     jointDrillModule: ctx.jointDrillModule,
+    activityModule: ctx.activityModule,
     scoreBossModule: ctx.scoreBossModule,
     traceHuntModule: ctx.traceHuntModule,
     payModule: ctx.payModule,

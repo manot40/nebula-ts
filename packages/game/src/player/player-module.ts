@@ -1,5 +1,7 @@
 import type { GameData, GameStore } from '@nebula/model';
 import { KeyedLock, type AppConfig } from '@nebula/shared';
+import type { ActivityModule } from '../activity/activity-module';
+import type { JointDrillModule } from '../jointdrill/joint-drill-module';
 import { Player, type PlayerAccount, type PlayerDeps } from './player';
 
 export interface PlayerModuleDeps {
@@ -9,6 +11,8 @@ export interface PlayerModuleDeps {
   readonly getAccountByUid?: (uid: string) => Promise<PlayerAccount | null>;
   readonly getScoreBossControlId?: () => number;
   readonly getTraceHuntControlId?: () => number;
+  readonly getActivityModule?: () => ActivityModule | undefined;
+  readonly getJointDrillModule?: () => JointDrillModule | undefined;
 }
 
 /** Ported from emu.nebula.game.player.PlayerModule. */
@@ -29,6 +33,8 @@ export class PlayerModule {
       getCachedPlayerByUid: (uid) => this.getCachedPlayerByUid(uid),
       ...(this.deps.getScoreBossControlId ? { getScoreBossControlId: this.deps.getScoreBossControlId } : {}),
       ...(this.deps.getTraceHuntControlId ? { getTraceHuntControlId: this.deps.getTraceHuntControlId } : {}),
+      ...(this.deps.getActivityModule ? { getActivityModule: this.deps.getActivityModule } : {}),
+      ...(this.deps.getJointDrillModule ? { getJointDrillModule: this.deps.getJointDrillModule } : {}),
     };
     if (this.deps.getAccountByUid) {
       return { ...out, getAccountByUid: this.deps.getAccountByUid };

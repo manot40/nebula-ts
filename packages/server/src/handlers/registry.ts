@@ -1,20 +1,23 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
 import type { AccountStore, GameData } from '@nebula/model';
 import type { AppConfig, Logger } from '@nebula/shared';
-import type {
-  BanModule,
-  GachaModule,
-  GameContext,
-  JointDrillModule,
-  PayModule,
-  PlayerModule,
-  ScoreBossModule,
-  TraceHuntModule,
-  TutorialModule,
+import {
+  MallLoginActivity,
+  type ActivityModule,
+  type BanModule,
+  type GachaModule,
+  type GameContext,
+  type JointDrillModule,
+  type PayModule,
+  type PlayerModule,
+  type ScoreBossModule,
+  type TraceHuntModule,
+  type TutorialModule,
 } from '@nebula/game';
 import type { CommandManager } from '../context';
 import type { GameSession } from '../session';
 import { registerAchievementHandlers } from './achievement';
+import { registerActivityHandlers } from './activity';
 import { registerAgentHandlers } from './agent';
 import { registerBattlePassHandlers } from './battlepass';
 import { registerCharacterHandlers } from './character';
@@ -27,6 +30,7 @@ import { createIkeHandler } from './ike';
 import { registerInfinityTowerHandlers } from './infinity-tower';
 import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
+import { registerJointDrillHandlers } from './joint-drill';
 import { registerMailHandlers } from './mail';
 import { registerMallHandlers } from './mall';
 import { registerPlayerAuthHandlers } from './player-auth';
@@ -52,6 +56,7 @@ export interface HandlerRegistryDependencies {
   readonly tutorialModule?: TutorialModule | undefined;
   readonly gachaModule?: GachaModule | undefined;
   readonly jointDrillModule?: JointDrillModule | undefined;
+  readonly activityModule?: ActivityModule | undefined;
   readonly scoreBossModule?: ScoreBossModule | undefined;
   readonly traceHuntModule?: TraceHuntModule | undefined;
   readonly payModule?: PayModule | undefined;
@@ -98,6 +103,8 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
     ...(deps.config ? { config: deps.config } : {}),
     ...(deps.payModule ? { payModule: deps.payModule } : {}),
+    getMallLoginActivity: (player, activityId) =>
+      player.activityManager.getActivity(MallLoginActivity, activityId) ?? undefined,
   });
   registerBattlePassHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
@@ -120,6 +127,12 @@ export function createHandlerRegistry(deps: HandlerRegistryDependencies): Handle
     ...(deps.scoreBossModule ? { scoreBossModule: deps.scoreBossModule } : {}),
   });
   registerTraceHuntHandlers(handlers);
+  registerActivityHandlers(handlers, {
+    ...(deps.gameData ? { gameData: deps.gameData } : {}),
+  });
+  registerJointDrillHandlers(handlers, {
+    ...(deps.jointDrillModule ? { jointDrillModule: deps.jointDrillModule } : {}),
+  });
   registerDatingPhoneHandlers(handlers, {
     ...(deps.gameData ? { gameData: deps.gameData } : {}),
   });
