@@ -378,6 +378,7 @@ export class Inventory {
       }
       case ItemType.Item: {
         if (data.itemSubType === ItemSubType.RandomPackage && data.useParams) {
+          // Deviation from Java: aggregates drops into one addItems/DB write/ChangeInfo entry instead of N.
           if (count <= 0) break;
           const drops = new ItemParamMap();
           for (const [pkgId, pkgQty] of data.useParams.entries()) {

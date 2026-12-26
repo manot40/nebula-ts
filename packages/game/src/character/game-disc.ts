@@ -207,6 +207,7 @@ export class GameDisc {
   }
 
   limitBreak(count: number): PlayerChangeInfo | null {
+    // Deviation from Java: clamps cost to stars needed for 5★ instead of burning overflow materials.
     const stars = Math.min(count, 5 - this.star);
     if (stars <= 0) return null;
     const materials = ItemParamMap.of(this.data.TransformItemId, stars);

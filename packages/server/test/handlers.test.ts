@@ -115,6 +115,12 @@ describe('handler registry', () => {
       NetMsgId.activity_history_story_settle_req,
       NetMsgId.activity_story_apply_req,
       NetMsgId.activity_story_settle_req,
+      NetMsgId.disc_strengthen_req,
+      NetMsgId.disc_promote_req,
+      NetMsgId.disc_promote_auto_req,
+      NetMsgId.disc_limit_break_req,
+      NetMsgId.disc_all_limit_break_req,
+      NetMsgId.disc_read_reward_receive_req,
     ];
 
     for (const opcode of realOpcodes) {

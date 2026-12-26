@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { NetMsgId } from '@nebula/proto';
+import { CharAdvanceAutoReqSchema, CharAdvanceAutoRespSchema } from '@nebula/proto/gen/CharAdvanceAuto_pb';
 import {
   CharAffinityQuestRewardReceiveReqSchema,
   CharAffinityQuestRewardReceiveRespSchema,
 } from '@nebula/proto/gen/CharAffinityQusetRewardReceive_pb';
+import { CharArchiveRewardReceiveReqSchema } from '@nebula/proto/gen/CharArchive_pb';
 import { CharDatingBranchASelectReqSchema } from '@nebula/proto/gen/CharDatingBranchASelect_pb';
 import {
   CharDatingBranchBSelectReqSchema,
@@ -11,13 +13,18 @@ import {
 } from '@nebula/proto/gen/CharDatingBranchBSelect_pb';
 import { CharDatingEventRewardReceiveReqSchema } from '@nebula/proto/gen/CharDatingEventRewardReceive_pb';
 import { CharDatingLandmarkSelectReqSchema } from '@nebula/proto/gen/CharDatingLandmarkSelect_pb';
+import { CharGemRenamePresetReqSchema } from '@nebula/proto/gen/CharGemRenamePreset_pb';
+import { CharSkillUpgradeReqSchema } from '@nebula/proto/gen/CharSkillUpgrade_pb';
+import { CharSkinSetReqSchema } from '@nebula/proto/gen/CharSkinSet_pb';
 import {
   PhoneContactsInfoRespSchema,
   PhoneSetDatingTopReqSchema,
   PhoneSetDatingTopRespSchema,
 } from '@nebula/proto/gen/PhoneContactsInfo_pb';
+import { PlayerCharsShowReqSchema } from '@nebula/proto/gen/PlayerCharsShow_pb';
 import { UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { TalentGroupUnlockRespSchema } from '@nebula/proto/gen/TalentGroupUnlock_pb';
+import { GOLD_ITEM_ID } from '@nebula/shared';
 import { PacketTestHarness } from './harness';
 
 const CHAR_ID = 103;
@@ -199,5 +206,100 @@ describe('CharacterParityTest (Tier 1)', () => {
     expect(plot).toBeDefined();
     const resp = await client.send(NetMsgId.plot_reward_receive_req, UI32Schema, { Value: plot.Id });
     expect(resp.msgId).toBe(NetMsgId.plot_reward_receive_succeed_ack);
+  });
+
+  test('advance, advanceAuto, skillUpgrade, skinSet, favorite, archive, showChars, and gemPreset>0', async () => {
+    const client = await PacketTestHarness.createClient();
+    const gd = client.runtime.gameData;
+    const ch = client.player.characters.getCharacterById(CHAR_ID)!;
+    client.player.level = 99;
+    client.player.inventory.addItem(GOLD_ITEM_ID, 5_000_000);
+
+    // Advance directly after reaching max level
+    const expItem = [...gd.charItemExpDataTable].sort((a, b) => a.ExpValue - b.ExpValue)[0]!;
+    client.player.inventory.addItem(expItem.ItemId, 5000);
+    const adv1Def = gd.characterAdvanceDataTable.get(ch.data.AdvanceGroup * 100 + (ch.advanceLevel + 1))!;
+    for (const [matId, matQty] of adv1Def.materials.entries()) {
+      client.player.inventory.addItem(matId, matQty);
+    }
+    const advResp = await client.send(NetMsgId.char_advance_req, UI32Schema, { Value: CHAR_ID });
+    expect(advResp.msgId).toBe(NetMsgId.char_advance_succeed_ack);
+    const advAfterDirect = ch.advanceLevel;
+
+    // AdvanceAuto to next advance level
+    const advNextDef = gd.characterAdvanceDataTable.get(ch.data.AdvanceGroup * 100 + (ch.advanceLevel + 1));
+    if (advNextDef) {
+      for (const [matId, matQty] of advNextDef.materials.entries()) {
+        client.player.inventory.addItem(matId, matQty);
+      }
+      const autoResp = await client.send(NetMsgId.char_advance_auto_req, CharAdvanceAutoReqSchema, {
+        CharId: CHAR_ID,
+        Items: [{ Tid: expItem.ItemId, Qty: 5000 }],
+      });
+      expect(autoResp.msgId).toBe(NetMsgId.char_advance_auto_succeed_ack);
+      expect(autoResp.parse(CharAdvanceAutoRespSchema).Advance).toBeGreaterThan(advAfterDirect);
+    }
+
+    // Skill upgrade (1-based Index)
+    const skillDef = gd.characterSkillUpgradeDataTable.get(ch.data.getSkillsUpgradeGroup(0) * 100 + 1);
+    if (skillDef) {
+      for (const [matId, matQty] of skillDef.materials.entries()) {
+        client.player.inventory.addItem(matId, matQty);
+      }
+    }
+    const skillResp = await client.send(NetMsgId.char_skill_upgrade_req, CharSkillUpgradeReqSchema, {
+      CharId: CHAR_ID,
+      Index: 1,
+    });
+    expect(skillResp.msgId).toBe(NetMsgId.char_skill_upgrade_succeed_ack);
+
+    // Skin set (grant an alternate owned skin)
+    const altSkin = [...gd.characterSkinDataTable].find(
+      (s) => s.CharId === CHAR_ID && s.Id !== ch.skin && s.Type !== 2
+    );
+    if (altSkin) {
+      client.player.inventory.addSkin(altSkin.Id);
+      const skinResp = await client.send(NetMsgId.char_skin_set_req, CharSkinSetReqSchema, {
+        CharId: CHAR_ID,
+        SkinId: altSkin.Id,
+      });
+      expect(skinResp.msgId).toBe(NetMsgId.char_skin_set_succeed_ack);
+      expect(ch.skin).toBe(altSkin.Id);
+    }
+
+    // Favorite toggle
+    const favBefore = ch.favorite;
+    const favResp = await client.send(NetMsgId.char_favorite_set_req, UI32Schema, { Value: CHAR_ID });
+    expect(favResp.msgId).toBe(NetMsgId.char_favorite_set_succeed_ack);
+    expect(ch.favorite).toBe(!favBefore);
+
+    // Archive reward receive
+    const archiveDef = [...gd.characterArchiveDataTable].find(
+      (a) => a.CharacterId === CHAR_ID && a.ArchReward > 0
+    );
+    if (archiveDef) {
+      ch.setAffinityLevel(archiveDef.UnlockAffinityLevel);
+      const archResp = await client.send(
+        NetMsgId.char_archive_reward_receive_req,
+        CharArchiveRewardReceiveReqSchema,
+        { ArchiveId: archiveDef.Id }
+      );
+      expect(archResp.msgId).toBe(NetMsgId.char_archive_reward_receive_succeed_ack);
+    }
+
+    // Show chars
+    const showResp = await client.send(NetMsgId.player_chars_show_req, PlayerCharsShowReqSchema, {
+      CharIds: [CHAR_ID],
+    });
+    expect(showResp.msgId).toBe(NetMsgId.player_chars_show_succeed_ack);
+
+    // Gem preset rename with PresetId > current gemPresetIndex (intentional Java bugfix)
+    const renameResp = await client.send(NetMsgId.char_gem_rename_preset_req, CharGemRenamePresetReqSchema, {
+      CharId: CHAR_ID,
+      PresetId: 1,
+      NewName: 'PresetTwo',
+    });
+    expect(renameResp.msgId).toBe(NetMsgId.char_gem_rename_preset_succeed_ack);
+    expect(ch.getGemPreset(1).name).toBe('PresetTwo');
   });
 });

@@ -1,6 +1,6 @@
 import type { GachaDef, GachaNewbieDef, GameData, GameDoc } from '@nebula/model';
 import { GachaBannerInfo } from './gacha-banner-info';
-import { deriveLegacyPityStates } from './gacha-data-migration';
+import { deriveLegacyPityStates, extractLegacyHistories } from './gacha-data-migration';
 import { GachaHistoryLog } from './gacha-history-log';
 import { GachaPityState } from './gacha-pity-state';
 import { NewbieGachaState } from './newbie-gacha-state';
@@ -11,6 +11,7 @@ export interface GachaManagerHost {
   queueWrite(fn: () => Promise<void>): void;
   replaceOne(collection: string, id: number | string, doc: GameDoc): Promise<void>;
   updateFields(collection: string, id: number | string, fields: GameDoc): Promise<void>;
+  unsetField(collection: string, id: number | string, field: string): Promise<void>;
 }
 
 /** Ported from emu.nebula.game.gacha.GachaManager. */
@@ -127,14 +128,23 @@ export class GachaManager {
     for (const [storageId, value] of docEntries(doc.pityStates)) {
       this.pityStates.set(storageId, GachaPityState.fromDocument(value));
     }
-    if (this.pityStates.size === 0 && doc.banners && gameData) {
+    if (doc.pityStates == null && doc.banners && gameData) {
       const derived = deriveLegacyPityStates(doc.banners, gameData);
       if (derived) {
         for (const [storageId, value] of docEntries(derived)) {
           this.pityStates.set(storageId, GachaPityState.fromDocument(value));
         }
-        this.save();
+        this.host.queueWrite(() => this.host.updateFields('gacha', this.host.uid, { pityStates: derived }));
       }
+    }
+    if (doc.histories != null) {
+      const entries = extractLegacyHistories(this.host.uid, doc.histories);
+      for (const entry of entries) {
+        this.host.queueWrite(() =>
+          this.host.replaceOne('gacha_history', entry.id, { _id: entry.id, ...entry.log.toDocument() })
+        );
+      }
+      this.host.queueWrite(() => this.host.unsetField('gacha', this.host.uid, 'histories'));
     }
     for (const [, value] of docEntries(doc.newbieStates)) {
       const state = NewbieGachaState.fromDocument(value);

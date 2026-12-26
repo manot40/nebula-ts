@@ -343,6 +343,7 @@ export class Player {
       queueWrite: (fn) => this.queueWrite(fn),
       replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
       updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
+      unsetField: (col, id, field) => this.store.unsetField(col, id, field),
     });
     this.battlePassManager = new BattlePassManager({
       uid: this.uid,

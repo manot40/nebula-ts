@@ -575,6 +575,7 @@ export class GameCharacter {
   }
 
   getGemPreset(presetIndex: number): CharacterGemPreset {
+    // Deviation from Java: Java loops on gemPresetIndex and throws when presetIndex > gemPresetIndex.
     while (presetIndex >= this.gemPresets.length) {
       this.gemPresets.push(new CharacterGemPreset());
     }
@@ -912,6 +913,7 @@ export class GameCharacter {
     return create(CharSchema, {
       Tid: this.charId,
       Level: this.level,
+      // Deviation from Java: Java toProto omits .setExp().
       Exp: this.exp,
       Skin: this.skin,
       Advance: this.advanceLevel,

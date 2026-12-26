@@ -239,6 +239,7 @@ export class CharacterStorage {
     }
 
     if (this.hasAddedDisc) {
+      // Deviation from Java: Java re-checks the already-cleared hasAddedChar flag (dead trigger).
       this.hasAddedDisc = false;
       this.host.trigger(AchievementCondition.DiscAcquireSpecificQuantityAndRarity, this.discs.size, 0, 0);
       let masterCount = 0;

@@ -82,9 +82,6 @@ export function registerInventoryHandlers(handlers: Map<number, NetHandler>): vo
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(ItemUseReqSchema, message);
-      if (!req.Use && !req.Pick) {
-        return session!.encodeMsg(NetMsgId.item_use_failed_ack);
-      }
       const change = new PlayerChangeInfo();
       for (const param of req.Use?.List ?? []) {
         player.inventory.useItem(param.Tid, param.Qty, 0, change);

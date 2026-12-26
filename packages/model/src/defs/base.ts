@@ -92,14 +92,15 @@ export function hydrateDef<T extends BaseDef>(
   renames?: Readonly<Record<string, string>>
 ): T {
   const instance = new Ctor();
-  if (!renames) {
-    Object.assign(instance, raw);
-    return instance;
-  }
-
   const target = instance as unknown as Record<string, unknown>;
   for (const [key, value] of Object.entries(raw)) {
-    target[renames[key] ?? key] = value;
+    const dest = renames ? (renames[key] ?? key) : key;
+    if (typeof target[dest] === 'number' && typeof value === 'string' && value.trim() !== '') {
+      const n = Number(value);
+      target[dest] = Number.isFinite(n) ? n : value;
+    } else {
+      target[dest] = value;
+    }
   }
   return instance;
 }

@@ -190,8 +190,8 @@ describe('NewbieGachaState', () => {
 });
 
 describe('GachaManager legacy pity migration', () => {
-  test('derives storage pityStates from legacy banner-embedded counters when pityStates is absent', () => {
-    let saved = false;
+  test('derives storage pityStates from legacy banner-embedded counters via updateFields', async () => {
+    const ops: Array<{ op: string; col: string; id: number | string; payload?: unknown }> = [];
     const bannerA = new GachaDef();
     bannerA.Id = 1001;
     bannerA.StorageId = 10;
@@ -208,11 +208,17 @@ describe('GachaManager legacy pity migration', () => {
     const manager = new GachaManager({
       uid: 10001,
       queueWrite: (fn) => {
-        saved = true;
         void fn();
       },
-      replaceOne: async () => {},
-      updateFields: async () => {},
+      replaceOne: async (col, id, doc) => {
+        ops.push({ op: 'replaceOne', col, id, payload: doc });
+      },
+      updateFields: async (col, id, fields) => {
+        ops.push({ op: 'updateFields', col, id, payload: fields });
+      },
+      unsetField: async (col, id, field) => {
+        ops.push({ op: 'unsetField', col, id, payload: field });
+      },
     });
 
     manager.loadFromDocument(
@@ -221,6 +227,12 @@ describe('GachaManager legacy pity migration', () => {
         banners: {
           '1001': { id: 1001, total: 35, missTimesA: 22, missTimesUpA: 35, missTimesB: 4 },
           '1002': { id: 1002, total: 10, missTimesA: 30, missTimesUpA: 12, missTimesB: 7 },
+        },
+        histories: {
+          '10': [
+            { type: 10, gid: 1001, time: 1700000000, ids: [5001, 3001] },
+            { type: 10, gid: 1001, time: 1700000001 }, // missing ids -> skipped
+          ],
         },
       },
       fakeGameData as never
@@ -231,6 +243,128 @@ describe('GachaManager legacy pity migration', () => {
     expect(pity?.missTimesA).toBe(30);
     expect(pity?.missTimesUpA).toBe(35);
     expect(pity?.missTimesB).toBe(7);
-    expect(saved).toBe(true);
+
+    // Must NOT use replaceOne on gacha (would drop histories / unknown legacy fields)
+    expect(ops.some((o) => o.op === 'replaceOne' && o.col === 'gacha')).toBe(false);
+    expect(ops[0]).toEqual({
+      op: 'updateFields',
+      col: 'gacha',
+      id: 10001,
+      payload: {
+        pityStates: {
+          '10': { missTimesA: 30, missTimesUpA: 35, missTimesB: 7 },
+        },
+      },
+    });
+    expect(ops[1]).toEqual({
+      op: 'replaceOne',
+      col: 'gacha_history',
+      id: 'legacy_10001_10_1001_1700000000_5001,3001',
+      payload: {
+        _id: 'legacy_10001_10_1001_1700000000_5001,3001',
+        playerUid: 10001,
+        type: 10,
+        gid: 1001,
+        time: 1700000000,
+        ids: [5001, 3001],
+      },
+    });
+    // unsetField MUST come after all gacha_history writes
+    expect(ops[2]).toEqual({
+      op: 'unsetField',
+      col: 'gacha',
+      id: 10001,
+      payload: 'histories',
+    });
+    expect(ops.length).toBe(3);
+  });
+
+  test('migrates legacy histories even when pityStates already exists', () => {
+    const ops: Array<{ op: string; col: string; id: number | string; payload?: unknown }> = [];
+    const manager = new GachaManager({
+      uid: 10002,
+      queueWrite: (fn) => {
+        void fn();
+      },
+      replaceOne: async (col, id, doc) => {
+        ops.push({ op: 'replaceOne', col, id, payload: doc });
+      },
+      updateFields: async (col, id, fields) => {
+        ops.push({ op: 'updateFields', col, id, payload: fields });
+      },
+      unsetField: async (col, id, field) => {
+        ops.push({ op: 'unsetField', col, id, payload: field });
+      },
+    });
+
+    manager.loadFromDocument({
+      _id: 10002,
+      pityStates: {
+        '10': { missTimesA: 5, missTimesUpA: 5, missTimesB: 1 },
+      },
+      histories: {
+        '10': [{ type: 10, gid: 1001, time: 1700000010, ids: [4001] }],
+      },
+    });
+
+    expect(ops).toEqual([
+      {
+        op: 'replaceOne',
+        col: 'gacha_history',
+        id: 'legacy_10002_10_1001_1700000010_4001',
+        payload: {
+          _id: 'legacy_10002_10_1001_1700000010_4001',
+          playerUid: 10002,
+          type: 10,
+          gid: 1001,
+          time: 1700000010,
+          ids: [4001],
+        },
+      },
+      {
+        op: 'unsetField',
+        col: 'gacha',
+        id: 10002,
+        payload: 'histories',
+      },
+    ]);
+  });
+
+  test('does not re-derive pityStates when pityStates key is present even if empty', () => {
+    const ops: Array<{ op: string; col: string }> = [];
+    const bannerA = new GachaDef();
+    bannerA.Id = 1001;
+    bannerA.StorageId = 10;
+    const fakeGameData = { gachaDataTable: new Map([[1001, bannerA]]) };
+
+    const manager = new GachaManager({
+      uid: 10003,
+      queueWrite: (fn) => {
+        void fn();
+      },
+      replaceOne: async (col) => {
+        ops.push({ op: 'replaceOne', col });
+      },
+      updateFields: async (col) => {
+        ops.push({ op: 'updateFields', col });
+      },
+      unsetField: async (col) => {
+        ops.push({ op: 'unsetField', col });
+      },
+    });
+
+    manager.loadFromDocument(
+      {
+        _id: 10003,
+        pityStates: {},
+        banners: {
+          '1001': { id: 1001, total: 10, missTimesA: 9, missTimesUpA: 9, missTimesB: 2 },
+        },
+      },
+      fakeGameData as never
+    );
+
+    expect(manager.findPityState(10)).toBeUndefined();
+    expect(ops).toEqual([]);
   });
 });
