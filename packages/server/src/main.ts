@@ -6,7 +6,7 @@ import {
   loadGameData,
   type DatabaseClient,
 } from '@nebula/model';
-import { CommandManager as GameCommandManager } from '@nebula/game';
+import { CommandManager as GameCommandManager, generateHandbook } from '@nebula/game';
 import {
   ConsoleLogSink,
   FileLogSink,
@@ -148,6 +148,15 @@ export async function main(args: readonly string[] = process.argv.slice(2)): Pro
   }
   const { gameData, counts } = loadedGameData;
   gameDataLog.info(`Loaded ${counts.length} game data tables`);
+
+  if (serverTypeRunsGame(serverType) && !noHandbook) {
+    try {
+      await generateHandbook(gameData, config.resourceDir, config.language);
+      gameDataLog.info('Generated Nebula Handbook');
+    } catch (error) {
+      gameDataLog.error('Failed to generate handbook', error);
+    }
+  }
 
   const accountStore = createAccountStore(db.accountDb);
   const modules = createGameModules({ config, gameData, gameStore, accountStore, log });
