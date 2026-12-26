@@ -1,7 +1,7 @@
 /** Wednesday, January 1, 2025 12:00:00 AM GMT. */
 export const SNOWFLAKE_EPOCH_MS = 1_735_689_600_000n;
 const SNOWFLAKE_EPOCH_SECONDS = SNOWFLAKE_EPOCH_MS / 1000n;
-const SEQUENCE_MASK = 0x7f;
+const MAX_SEQUENCE = 15;
 
 export class Snowflake {
   private cachedTimestamp = 0;
@@ -11,18 +11,21 @@ export class Snowflake {
 
   /**
    * Generates a snowflake ID using a bigint so 64-bit timestamps never lose
-   * precision. The low 4 bits follow the Java generator's timestamp << 4
-   * layout; the sequence is kept non-negative instead of wrapping to a signed
-   * Java byte.
+   * precision. Keeps Java's timestamp << 4 layout, but a burst of more than 16
+   * ids borrows from the following seconds: ids are document keys, so a repeat
+   * would overwrite another player's data.
    */
   newUid(): bigint {
     const timestamp = Math.trunc((this.now() - Number(SNOWFLAKE_EPOCH_MS)) / 1000);
 
-    if (this.cachedTimestamp !== timestamp) {
+    if (timestamp > this.cachedTimestamp) {
       this.sequence = 0;
       this.cachedTimestamp = timestamp;
+    } else if (this.sequence < MAX_SEQUENCE) {
+      this.sequence++;
     } else {
-      this.sequence = (this.sequence + 1) & SEQUENCE_MASK;
+      this.sequence = 0;
+      this.cachedTimestamp++;
     }
 
     return (BigInt(this.cachedTimestamp) << 4n) + BigInt(this.sequence);

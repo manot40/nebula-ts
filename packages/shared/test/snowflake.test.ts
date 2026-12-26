@@ -28,4 +28,15 @@ describe('Snowflake', () => {
     expect(nextSecond - first).toBe(16n);
     expect(nextSecond & 0xfn).toBe(0n);
   });
+
+  test('never repeats an id across bursts or when the clock steps back', () => {
+    let now = Number(SNOWFLAKE_EPOCH_MS) + 1000 * 123_456_789;
+    const generator = new Snowflake(() => now);
+    const ids = new Set<bigint>();
+    for (const step of [0, 1000, 1000, -5000]) {
+      now += step;
+      for (let i = 0; i < 200; i++) ids.add(generator.newUid());
+    }
+    expect(ids.size).toBe(800);
+  });
 });
