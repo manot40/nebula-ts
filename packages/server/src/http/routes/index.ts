@@ -17,6 +17,8 @@ export interface HttpRoute {
 const get = (path: string, handle: RouteHandler): HttpRoute => ({ method: 'GET', path, handle });
 const post = (path: string, handle: RouteHandler): HttpRoute => ({ method: 'POST', path, handle });
 
+export const HEALTHZ = get('/healthz', () => new Response('OK'));
+
 /** Account, SDK and server-list endpoints. */
 export function loginRoutes(ctx: LoginContext): HttpRoute[] {
   const login: RouteHandler = (request) => handleUserLogin(request, ctx);

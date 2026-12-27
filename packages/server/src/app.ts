@@ -25,7 +25,7 @@ import type { CliOptions } from './cli';
 import { startServerConsole } from './console';
 import { serverTypeRunsGame, serverTypeRunsLogin, type AppServices } from './context';
 import { loadRedeemCodes } from './handlers/mall';
-import { gameRoutes, loginRoutes, type HttpRoute } from './http/routes';
+import { gameRoutes, HEALTHZ, loginRoutes, type HttpRoute } from './http/routes';
 import { createHttpServer } from './http/server';
 import { createGameModules } from './modules';
 import { PatchListManager } from './patchlist';
@@ -184,10 +184,9 @@ export async function createApp(
 
     const accountStore = createAccountStore(db.accountDb);
     const crypto = regionKeys(config.region);
-    const routes: HttpRoute[] = [];
-    if (serverTypeRunsLogin(serverType)) {
+    const routes: HttpRoute[] = [HEALTHZ];
+    if (serverTypeRunsLogin(serverType))
       routes.push(...loginRoutes({ config, accountStore, patchList, crypto }));
-    }
 
     let httpPort = config.httpServer.bindPort;
     let game: GameServices | null = null;

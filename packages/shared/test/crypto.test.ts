@@ -27,7 +27,7 @@ interface CryptoVectors {
   };
 }
 
-describe('AeadHelper golden vectors (generated from Java Nebula.jar)', () => {
+describe('AeadHelper golden vectors', () => {
   let vectors: CryptoVectors;
 
   beforeAll(async () => {
