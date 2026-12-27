@@ -23,12 +23,13 @@ import {
 } from '@nebula/shared';
 import {
   PatchListManager,
-  ServerType,
   createHttpServer,
   handleRemoteCommand,
   type CommandManager,
-  type HttpContext,
+  type GameHttpContext,
+  type LoginContext,
 } from '../src/index';
+import { gameRoutes, loginRoutes } from '../src/http/routes';
 import type { GameSession } from '../src/session';
 import type { InMemoryAccountStore } from '../../model/test/support';
 import { PacketTestHarness } from './harness';
@@ -96,7 +97,7 @@ describe('HTTP server + AgentZone integration', () => {
   let db: DatabaseClient;
   let accountStore: InMemoryAccountStore;
   let gameContext: GameContext<GameSession>;
-  let ctx: HttpContext;
+  let ctx: GameHttpContext & LoginContext;
   let server: ReturnType<typeof createHttpServer>;
   let baseUrl: string;
   let webDir: string;
@@ -122,13 +123,12 @@ describe('HTTP server + AgentZone integration', () => {
     };
     ctx = {
       ...runtime,
-      serverType: ServerType.BOTH,
       db,
       commandManager,
       patchList,
       crypto: regionKeys('global'),
     };
-    server = createHttpServer(ctx);
+    server = createHttpServer({ config, log, routes: [...loginRoutes(ctx), ...gameRoutes(ctx)] });
     baseUrl = `http://127.0.0.1:${server.port}`;
   });
 
@@ -380,7 +380,7 @@ describe('HTTP server + AgentZone integration', () => {
         },
       },
     };
-    const remoteCtx: HttpContext = {
+    const remoteCtx: GameHttpContext = {
       ...ctx,
       db: fakeDb as unknown as DatabaseClient,
       playerModule: { getPlayer: async () => ({}) } as unknown as PlayerModule,
@@ -524,23 +524,5 @@ describe('HTTP server + AgentZone integration', () => {
       body: binaryBody(unhandledBody),
     });
     await headersExpect(unhandled, 500);
-  });
-
-  test('LOGIN-only servers gate game routes with 404', async () => {
-    const loginCtx: HttpContext = {
-      ...ctx,
-      serverType: ServerType.LOGIN,
-    };
-    const loginServer = createHttpServer(loginCtx);
-    try {
-      const loginBase = `http://127.0.0.1:${loginServer.port}`;
-      const configRes = await fetch(`${loginBase}/common/config`, { method: 'POST' });
-      expect(configRes.status).toBe(200);
-      const agentRes = await fetch(`${loginBase}/agent-zone-1/`, { method: 'POST' });
-      expect(agentRes.status).toBe(404);
-      expect(await agentRes.text()).toBe('{}');
-    } finally {
-      await loginServer.stop(true);
-    }
   });
 });

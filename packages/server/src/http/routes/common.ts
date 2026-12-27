@@ -1,5 +1,5 @@
 import { getDisplayAddress } from '@nebula/shared';
-import type { HttpContext } from '../context';
+import type { LoginContext } from '../../context';
 import { getAuthorizationChannel, jsonResponse } from './util';
 import {
   COMMON_CLIENT_CODE,
@@ -9,7 +9,7 @@ import {
   OK_EMPTY,
 } from './static-json';
 
-export function handleCommonConfig(request: Request, ctx: HttpContext): Response {
+export function handleCommonConfig(request: Request, ctx: LoginContext): Response {
   const displayAddress = getDisplayAddress(ctx.config.httpServer);
   const channel = getAuthorizationChannel(request);
   const template = channel === 'official' ? COMMON_CONFIG_CN : COMMON_CONFIG_OS;

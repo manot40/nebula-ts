@@ -1,10 +1,10 @@
 import { create, toBinary } from '@bufbuild/protobuf';
 import { ServerAgentSchema, ServerListMetaSchema } from '@nebula/proto/gen/Pb_pb';
 import { encryptCBC, getDisplayAddress } from '@nebula/shared';
-import type { HttpContext } from '../context';
+import type { LoginContext } from '../../context';
 import { asRecord, asString, jsonResponse, readJsonBody } from './util';
 
-export async function handleGetAuth(request: Request, ctx: HttpContext): Promise<Response> {
+export async function handleGetAuth(request: Request, ctx: LoginContext): Promise<Response> {
   const body = asRecord(await readJsonBody(request));
   const accountEmail = body === null ? null : asString(body.Account);
   const code = body === null ? null : asString(body.Code);
@@ -38,7 +38,7 @@ export async function handleGetAuth(request: Request, ctx: HttpContext): Promise
   return jsonResponse(JSON.stringify(response));
 }
 
-export function handleMetaServerlist(ctx: HttpContext): Response {
+export function handleMetaServerlist(ctx: LoginContext): Response {
   const displayAddress = getDisplayAddress(ctx.config.httpServer);
   const list = create(ServerListMetaSchema, {
     version: BigInt(ctx.patchList.dataVersion),

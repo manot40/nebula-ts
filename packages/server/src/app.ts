@@ -4,6 +4,7 @@ import {
   createDatabaseClient,
   createGameStore,
   loadGameData,
+  type AccountStore,
   type DatabaseClient,
 } from '@nebula/model';
 import { CommandManager, generateHandbook } from '@nebula/game';
@@ -22,9 +23,10 @@ import {
 import { CleanupStack } from './cleanup';
 import type { CliOptions } from './cli';
 import { startServerConsole } from './console';
-import { serverTypeRunsGame, type HttpContext } from './context';
+import { serverTypeRunsGame, serverTypeRunsLogin, type AppServices } from './context';
 import { loadRedeemCodes } from './handlers/mall';
-import { createHttpServer } from './http';
+import { gameRoutes, loginRoutes, type HttpRoute } from './http/routes';
+import { createHttpServer } from './http/server';
 import { createGameModules } from './modules';
 import { PatchListManager } from './patchlist';
 
@@ -33,6 +35,7 @@ const DRAIN_TIMEOUT_MS = 10_000;
 
 export interface App {
   readonly port: number;
+  /** Attaches the command console. Does nothing on login-only servers, which have no commands to run. */
   startConsole(onSigint: () => void): Promise<void>;
   /** Stops everything in reverse boot order. Safe to call repeatedly. */
   stop(reason: string): Promise<void>;
@@ -81,6 +84,71 @@ async function stopHttpServer(server: ReturnType<typeof createHttpServer>): Prom
   }
 }
 
+interface GameServices extends AppServices {
+  readonly commandManager: CommandManager;
+}
+
+/** Loads game data and starts the modules, tick loop and commands. Login-only servers skip all of it. */
+async function startGame(deps: {
+  config: AppConfig;
+  db: DatabaseClient;
+  accountStore: AccountStore;
+  patchList: PatchListManager;
+  log: Logger;
+  cleanup: CleanupStack;
+  writeHandbook: boolean;
+  getHttpPort: () => number;
+}): Promise<GameServices> {
+  const { config, db, accountStore, patchList, log, cleanup } = deps;
+
+  const gameDataLog = log.child('GameData');
+  const { gameData, counts } = await bootStep(gameDataLog, 'Failed to load game data', () =>
+    loadGameData({ resourceDir: config.resourceDir })
+  );
+  gameDataLog.info(`Loaded ${counts.length} game data tables`);
+
+  if (deps.writeHandbook) {
+    try {
+      await generateHandbook(gameData, config.resourceDir, config.language);
+      gameDataLog.info('Generated Nebula Handbook');
+    } catch (error) {
+      gameDataLog.error('Failed to generate handbook', error);
+    }
+  }
+
+  const gameStore = createGameStore(db.gameDb);
+  const modules = createGameModules({ config, gameData, gameStore, accountStore, log });
+  cleanup.defer('game loop', () => modules.gameContext.stop());
+  modules.gameContext.start();
+
+  const commandManager = new CommandManager({
+    config,
+    gameData,
+    gameStore,
+    accountStore,
+    playerModule: modules.playerModule,
+    banModule: modules.banModule,
+    reloadPatchList: () => patchList.reload(),
+    getHttpInfo: () => ({
+      scheme: config.httpServer.useSSL ? 'https' : 'http',
+      address: config.httpServer.publicAddress,
+      port: config.httpServer.publicPort || deps.getHttpPort(),
+    }),
+    log: log.child('Command'),
+  });
+
+  return {
+    ...modules,
+    config,
+    log,
+    gameData,
+    gameStore,
+    accountStore,
+    commandManager,
+    redeemCodes: loadRedeemCodes(),
+  };
+}
+
 /** Boots the server. If any step fails, whatever was already opened is released before rejecting. */
 export async function createApp(
   options: CliOptions,
@@ -114,61 +182,33 @@ export async function createApp(
     const patchList = new PatchListManager(config.patchListPath, dataVersion, log.child('PatchList'));
     await patchList.reload();
 
-    const gameDataLog = log.child('GameData');
-    const { gameData, counts } = await bootStep(gameDataLog, 'Failed to load game data', () =>
-      loadGameData({ resourceDir: config.resourceDir })
-    );
-    gameDataLog.info(`Loaded ${counts.length} game data tables`);
-
-    if (runsGame && !noHandbook) {
-      try {
-        await generateHandbook(gameData, config.resourceDir, config.language);
-        gameDataLog.info('Generated Nebula Handbook');
-      } catch (error) {
-        gameDataLog.error('Failed to generate handbook', error);
-      }
+    const accountStore = createAccountStore(db.accountDb);
+    const crypto = regionKeys(config.region);
+    const routes: HttpRoute[] = [];
+    if (serverTypeRunsLogin(serverType)) {
+      routes.push(...loginRoutes({ config, accountStore, patchList, crypto }));
     }
 
-    const gameStore = createGameStore(db.gameDb);
-    const accountStore = createAccountStore(db.accountDb);
-    const modules = createGameModules({ config, gameData, gameStore, accountStore, log });
-    cleanup.defer('game loop', () => modules.gameContext.stop());
-    modules.gameContext.start();
-
     let httpPort = config.httpServer.bindPort;
-    const commandManager = new CommandManager({
-      config,
-      gameData,
-      gameStore,
-      accountStore,
-      playerModule: modules.playerModule,
-      banModule: modules.banModule,
-      reloadPatchList: () => patchList.reload(),
-      getHttpInfo: () => ({
-        scheme: config.httpServer.useSSL ? 'https' : 'http',
-        address: config.httpServer.publicAddress,
-        port: config.httpServer.publicPort || httpPort,
-      }),
-      log: log.child('Command'),
-    });
-
-    const ctx: HttpContext = {
-      ...modules,
-      serverType,
-      config,
-      db,
-      accountStore,
-      commandManager,
-      patchList,
-      log,
-      crypto: regionKeys(config.region),
-      gameData,
-      gameStore,
-      redeemCodes: loadRedeemCodes(),
-    };
+    let game: GameServices | null = null;
+    if (runsGame) {
+      game = await startGame({
+        config,
+        db,
+        accountStore,
+        patchList,
+        log,
+        cleanup,
+        writeHandbook: !noHandbook,
+        getHttpPort: () => httpPort,
+      });
+      routes.push(...gameRoutes({ ...game, db, crypto }));
+    }
 
     const httpLog = log.child('Server');
-    const server = await bootStep(httpLog, 'Failed to start HTTP server', async () => createHttpServer(ctx));
+    const server = await bootStep(httpLog, 'Failed to start HTTP server', async () =>
+      createHttpServer({ config, log, routes })
+    );
     cleanup.defer('HTTP server', () => stopHttpServer(server));
     httpPort = server.port ?? httpPort;
     httpLog.info(`Http Server started on ${httpPort}`);
@@ -181,11 +221,15 @@ export async function createApp(
     return {
       port: httpPort,
       async startConsole(onSigint) {
+        if (game === null) {
+          return;
+        }
+        const { commandManager, playerModule } = game;
         const serverConsole = await startServerConsole({
           commandManager,
           log,
           onSigint,
-          getOnlineUids: () => [...modules.playerModule.getCachedPlayers().keys()],
+          getOnlineUids: () => [...playerModule.getCachedPlayers().keys()],
         });
         cleanup.defer('console', () => serverConsole.close());
         writeConsoleLine = (line) => serverConsole.writeLine(line);

@@ -1,10 +1,10 @@
 import type { Server } from 'bun';
 import { decodeMsgId } from '@nebula/proto';
 import { decryptBasic, decryptGCM, encryptBasic, encryptGCM } from '@nebula/shared';
-import type { HttpContext } from '../context';
-import { createHandlerRegistry } from '../handlers/registry';
-import { createPacketDispatcher } from '../packet/dispatcher';
-import type { GameSession } from '../session';
+import type { GameHttpContext } from '../../context';
+import { createHandlerRegistry } from '../../handlers/registry';
+import { createPacketDispatcher } from '../../packet/dispatcher';
+import type { GameSession } from '../../session';
 
 type BunServer = Server<undefined>;
 
@@ -41,7 +41,7 @@ function getClientIp(request: Request, server: BunServer): string {
   return server.requestIP(request)?.address ?? '';
 }
 
-export function createAgentZoneHandler(ctx: HttpContext): {
+export function createAgentZoneHandler(ctx: GameHttpContext): {
   handle(request: Request, server: BunServer): Promise<Response>;
 } {
   const log = ctx.log.child('AgentZone');

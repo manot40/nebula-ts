@@ -58,6 +58,48 @@ describe('createApp', () => {
     await expect(fetch(url, { method: 'POST' })).rejects.toThrow();
   });
 
+  test('login-only servers skip game data and answer 404 on game routes', async () => {
+    const logged: string[] = [];
+    const log = createLogger('Test', {
+      level: 'info',
+      sinks: [{ write: (entry) => logged.push(entry.message) }],
+    });
+    const app = await createApp(
+      { serverType: ServerType.LOGIN, noHandbook: true },
+      testConfig({ HOST: '127.0.0.1', PORT: '0' }, {}),
+      { createDatabase: (config) => offlineDatabase(config, []), log }
+    );
+    try {
+      const post = (path: string) => fetch(`http://127.0.0.1:${app.port}${path}`, { method: 'POST' });
+      expect((await post('/common/config')).status).toBe(200);
+      for (const path of ['/agent-zone-1/', '/api/command']) {
+        const response = await post(path);
+        expect(response.status).toBe(404);
+        expect(await response.text()).toBe('{}');
+      }
+      expect(logged.some((line) => line.includes('game data') || line.includes('handlers'))).toBe(false);
+    } finally {
+      await app.stop('test');
+    }
+  });
+
+  test('game-only servers do not serve login routes', async () => {
+    const app = await createApp(
+      { serverType: ServerType.GAME, noHandbook: true },
+      testConfig({ HOST: '127.0.0.1', PORT: '0' }, {}),
+      { createDatabase: (config) => offlineDatabase(config, []), log: silent }
+    );
+    try {
+      const post = (path: string) => fetch(`http://127.0.0.1:${app.port}${path}`, { method: 'POST' });
+      expect((await post('/user/login')).status).toBe(404);
+      // Reaches the handlers: short packets and disabled remote commands are rejected by them, not by routing.
+      expect((await post('/agent-zone-1/')).status).toBe(500);
+      expect((await post('/api/command')).status).toBe(403);
+    } finally {
+      await app.stop('test');
+    }
+  });
+
   test('closes the database when connecting fails', async () => {
     const events: string[] = [];
     const boot = createApp(options, testConfig({}, {}), {

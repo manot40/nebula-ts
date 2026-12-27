@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { decodeInt32 } from '@nebula/model';
-import type { HttpContext } from '../context';
+import type { GameHttpContext } from '../../context';
 import { asRecord, asString, readJsonBody } from './util';
 
 function tokensEqual(a: string, b: string): boolean {
@@ -9,7 +9,7 @@ function tokensEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
-export async function handleRemoteCommand(request: Request, ctx: HttpContext): Promise<Response> {
+export async function handleRemoteCommand(request: Request, ctx: GameHttpContext): Promise<Response> {
   if (!ctx.config.remoteCommand.useRemoteServices) {
     return new Response('{"Code":403,"Msg":"RemoteServer not enable"}', { status: 403 });
   }

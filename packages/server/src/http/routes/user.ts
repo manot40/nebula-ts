@@ -1,5 +1,5 @@
 import type { AccountRecord } from '@nebula/model';
-import type { HttpContext } from '../context';
+import type { LoginContext } from '../../context';
 import {
   asRecord,
   asString,
@@ -14,7 +14,7 @@ const VALID_FAIL = '{"Code":100110,"Data":{},"Msg":"Error"}';
 
 async function getAccountFromHeader(
   auth: AuthorizationData | null,
-  ctx: HttpContext
+  ctx: LoginContext
 ): Promise<AccountRecord | null> {
   const token = auth?.Head?.Token;
   if (token === undefined) {
@@ -23,7 +23,7 @@ async function getAccountFromHeader(
   return ctx.accountStore.getByLoginToken(token);
 }
 
-async function getAccountFromBody(request: Request, ctx: HttpContext): Promise<AccountRecord | null> {
+async function getAccountFromBody(request: Request, ctx: LoginContext): Promise<AccountRecord | null> {
   const body = asRecord(await readJsonBody(request));
   if (body === null) {
     return null;
@@ -141,7 +141,7 @@ function buildChinaLoginJson(account: AccountRecord, token: string): string {
 
 async function buildLoginResult(
   channel: string,
-  ctx: HttpContext,
+  ctx: LoginContext,
   account: AccountRecord | null
 ): Promise<string> {
   if (account === null) {
@@ -160,7 +160,7 @@ async function buildLoginResult(
   return channel === 'official' ? buildChinaLoginJson(account, token) : buildOverseaLoginJson(account, token);
 }
 
-export async function handleUserLogin(request: Request, ctx: HttpContext): Promise<Response> {
+export async function handleUserLogin(request: Request, ctx: LoginContext): Promise<Response> {
   const auth = parseAuthorization(request);
   let account = await getAccountFromHeader(auth, ctx);
   if (account === null) {
@@ -170,7 +170,7 @@ export async function handleUserLogin(request: Request, ctx: HttpContext): Promi
   return jsonResponse(await buildLoginResult(channel, ctx, account));
 }
 
-export async function handleUserSetData(request: Request, ctx: HttpContext): Promise<Response> {
+export async function handleUserSetData(request: Request, ctx: LoginContext): Promise<Response> {
   const account = await getAccountFromHeader(parseAuthorization(request), ctx);
   if (account === null) {
     return jsonResponse(TOKEN_AUTH_FAILED);

@@ -37,10 +37,16 @@ export interface AppServices extends GameModules {
   readonly redeemCodes: ReadonlyMap<string, RedeemCodeEntry>;
 }
 
-/** Services plus what only the HTTP layer needs. */
-export interface HttpContext extends AppServices {
-  readonly serverType: ServerType;
-  readonly db: DatabaseClient;
+/** What the login/SDK endpoints need. Deliberately excludes game data and player state. */
+export interface LoginContext {
+  readonly config: AppConfig;
+  readonly accountStore: AccountStore;
   readonly patchList: PatchListService;
+  readonly crypto: RegionCryptoKeys;
+}
+
+/** What the game endpoints need on top of the packet handlers' services. */
+export interface GameHttpContext extends AppServices {
+  readonly db: DatabaseClient;
   readonly crypto: RegionCryptoKeys;
 }
