@@ -1,10 +1,9 @@
 import type { Server } from 'bun';
-import { decodeMsgId, getMsgIdName } from '@nebula/proto';
-import { KeyedLock, decryptBasic, decryptGCM, encryptBasic, encryptGCM } from '@nebula/shared';
+import { decodeMsgId } from '@nebula/proto';
+import { decryptBasic, decryptGCM, encryptBasic, encryptGCM } from '@nebula/shared';
 import type { HttpContext } from '../context';
-import { loadRedeemCodes } from '../handlers/mall';
 import { createHandlerRegistry } from '../handlers/registry';
-import { requiresPlayer, requiresSession } from '../handlers/types';
+import { createPacketDispatcher } from '../packet/dispatcher';
 import type { GameSession } from '../session';
 
 type BunServer = Server<undefined>;
@@ -45,9 +44,8 @@ function getClientIp(request: Request, server: BunServer): string {
 export function createAgentZoneHandler(ctx: HttpContext): {
   handle(request: Request, server: BunServer): Promise<Response>;
 } {
-  const handlers = createHandlerRegistry({ ...ctx, redeemCodes: loadRedeemCodes() });
   const log = ctx.log.child('AgentZone');
-  const sessionLock = new KeyedLock<string>();
+  const dispatcher = createPacketDispatcher(createHandlerRegistry(ctx), log);
 
   return {
     async handle(request, server) {
@@ -98,57 +96,18 @@ export function createAgentZoneHandler(ctx: HttpContext): {
         session.updateIpAddress(getClientIp(request, server));
       }
 
-      const runDispatch = async (): Promise<Response> => {
-        const handler = handlers.get(msgId);
-        let result: Uint8Array | null = null;
-
-        try {
-          if (handler === undefined) {
-            log.warn(`Unhandled request: ${msgId}`);
-          } else {
-            let allowed = true;
-            if (session === null) {
-              if (requiresSession(handler)) {
-                allowed = false;
-              }
-            } else if (session.player === null && requiresPlayer(handler)) {
-              allowed = false;
-            }
-
-            if (allowed) {
-              result = await handler.handle(session, data);
-            }
-          }
-        } catch (error) {
-          log.error(`Handler error for ${getMsgIdName(msgId)} (${msgId})`, error);
-        }
-
-        if (result === null) {
-          return agentEmpty(500);
-        }
-
-        log.packet('SEND', decodeMsgId(result), result.subarray(2));
-
-        let encrypted = encryptGCM(result, sessionKey);
-        if (!hasKey3) {
-          encrypted = encryptBasic(encrypted, sessionKey);
-        }
-
-        if (session !== null) {
-          try {
-            await session.afterResponse();
-          } catch (error) {
-            log.error('Session afterResponse failed', error);
-          }
-        }
-
-        return agentResponse(encrypted, 200);
-      };
-
-      if (session !== null && session.token !== null) {
-        return sessionLock.withLock(session.token, runDispatch);
+      const result = await dispatcher.dispatch(session, msgId, data);
+      if (result === null) {
+        return agentEmpty(500);
       }
-      return runDispatch();
+
+      log.packet('SEND', decodeMsgId(result), result.subarray(2));
+
+      let encrypted = encryptGCM(result, sessionKey);
+      if (!hasKey3) {
+        encrypted = encryptBasic(encrypted, sessionKey);
+      }
+      return agentResponse(encrypted, 200);
     },
   };
 }

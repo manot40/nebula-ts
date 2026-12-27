@@ -8,13 +8,11 @@ import { ScoreBossSettleReqSchema, ScoreBossSettleRespSchema } from '@nebula/pro
 import { ScoreBossStarRewardReceiveReqSchema } from '@nebula/proto/gen/ScoreBossStarRewardReceive_pb';
 import { getCurrentServerTime } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
+import type { HandlerRegistry } from './registry';
 
 /** Registers all 5 Score Boss packet handlers. */
-export function registerScoreBossHandlers(
-  handlers: HandlerRegistry,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: AppServices): void {
   handlers.set(NetMsgId.score_boss_apply_req, {
     handle(session, message) {
       const req = fromBinary(ScoreBossApplyReqSchema, message);
@@ -73,7 +71,7 @@ export function registerScoreBossHandlers(
       const player = getPlayer(session);
       const selfEntry = await player.scoreBossManager.loadRankEntry();
       const selfProto = selfEntry ? selfEntry.toProto() : undefined;
-      const ranking = deps.scoreBossModule ? await deps.scoreBossModule.getRanking() : [];
+      const ranking = await deps.scoreBossModule.getRanking();
 
       if (selfProto) {
         for (const entry of ranking) {

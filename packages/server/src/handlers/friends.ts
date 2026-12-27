@@ -18,12 +18,9 @@ import { FriendUIdSearchReqSchema, FriendUIdSearchRespSchema } from '@nebula/pro
 import type { Friend } from '@nebula/proto/gen/Public_pb';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerFriendHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerFriendHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.friend_list_get_req, {
     async handle(session) {
       const rsp = await getPlayer(session).friendList.toProto();
@@ -97,9 +94,7 @@ export function registerFriendHandlers(
   handlers.set(NetMsgId.friend_name_search_req, {
     async handle(session, message) {
       const req = decodeMessage(FriendNameSearchReqSchema, message);
-      const matches = deps.playerModule
-        ? await deps.playerModule.searchPlayersByName(req.Name, getPlayer(session).uid, 20)
-        : [];
+      const matches = await deps.playerModule.searchPlayersByName(req.Name, getPlayer(session).uid, 20);
       return session!.encodeMessage(
         NetMsgId.friend_name_search_succeed_ack,
         FriendNameSearchRespSchema,
@@ -111,7 +106,7 @@ export function registerFriendHandlers(
   handlers.set(NetMsgId.friend_uid_search_req, {
     async handle(session, message) {
       const req = decodeMessage(FriendUIdSearchReqSchema, message);
-      const target = deps.playerModule ? await deps.playerModule.getPlayer(Number(req.Id)) : null;
+      const target = await deps.playerModule.getPlayer(Number(req.Id));
       if (!target) {
         return session!.encodeMsg(NetMsgId.friend_uid_search_failed_ack);
       }
@@ -125,7 +120,7 @@ export function registerFriendHandlers(
 
   handlers.set(NetMsgId.friend_recommendation_get_req, {
     handle(session) {
-      const players = deps.playerModule ? deps.playerModule.getRandomPlayerList(getPlayer(session)) : [];
+      const players = deps.playerModule.getRandomPlayerList(getPlayer(session));
       return session!.encodeMessage(
         NetMsgId.friend_recommendation_get_succeed_ack,
         FriendRecommendationGetRespSchema,

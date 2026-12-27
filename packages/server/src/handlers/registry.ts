@@ -1,20 +1,5 @@
 import { encodeMsg, NetMsgId } from '@nebula/proto';
-import type { AccountStore, GameData } from '@nebula/model';
-import type { AppConfig, Logger } from '@nebula/shared';
-import type {
-  ActivityModule,
-  BanModule,
-  GachaModule,
-  GameContext,
-  JointDrillModule,
-  PayModule,
-  PlayerModule,
-  ScoreBossModule,
-  TraceHuntModule,
-  TutorialModule,
-} from '@nebula/game';
-import type { CommandManager } from '../context';
-import type { GameSession } from '../session';
+import type { AppServices } from '../context';
 import { registerAchievementHandlers } from './achievement';
 import { registerActivityHandlers } from './activity';
 import { registerAgentHandlers } from './agent';
@@ -31,7 +16,7 @@ import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
 import { registerJointDrillHandlers } from './joint-drill';
 import { registerMailHandlers } from './mail';
-import { registerMallHandlers, type RedeemCodeEntry } from './mall';
+import { registerMallHandlers } from './mall';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
@@ -46,25 +31,6 @@ import type { NetHandler } from './types';
 
 export type HandlerRegistry = Map<number, NetHandler>;
 
-export interface HandlerRegistryDependencies {
-  readonly gameContext: GameContext<GameSession>;
-  readonly log: Logger;
-  readonly gameData?: GameData | undefined;
-  readonly config?: AppConfig | undefined;
-  readonly accountStore?: AccountStore | undefined;
-  readonly playerModule?: PlayerModule | undefined;
-  readonly banModule?: BanModule | undefined;
-  readonly tutorialModule?: TutorialModule | undefined;
-  readonly gachaModule?: GachaModule | undefined;
-  readonly jointDrillModule?: JointDrillModule | undefined;
-  readonly activityModule?: ActivityModule | undefined;
-  readonly scoreBossModule?: ScoreBossModule | undefined;
-  readonly traceHuntModule?: TraceHuntModule | undefined;
-  readonly payModule?: PayModule | undefined;
-  readonly commandManager?: CommandManager | undefined;
-  readonly redeemCodes?: Map<string, RedeemCodeEntry> | undefined;
-}
-
 function createDummyHandler(failedAckId: number): NetHandler {
   return {
     isDummy: true,
@@ -74,7 +40,7 @@ function createDummyHandler(failedAckId: number): NetHandler {
   };
 }
 
-export function createHandlerRegistry(deps: HandlerRegistryDependencies): HandlerRegistry {
+export function createHandlerRegistry(deps: AppServices): HandlerRegistry {
   const handlers: HandlerRegistry = new Map();
 
   handlers.set(NetMsgId.ike_req, createIkeHandler(deps));

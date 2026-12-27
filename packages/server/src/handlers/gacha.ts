@@ -12,24 +12,19 @@ import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerGachaHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerGachaHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.gacha_information_req, {
     handle(session) {
       const player = getPlayer(session);
       const infos = [];
-      if (deps.gameData) {
-        const now = getCurrentServerTime();
-        for (const data of deps.gameData.gachaDataTable) {
-          if (!data.isActiveAt(now)) continue;
-          const bannerInfo = player.gachaManager.findBannerInfo(data.Id) ?? new GachaBannerInfo(data.Id);
-          const pityState = player.gachaManager.findPityState(data.StorageId);
-          infos.push(bannerInfo.toProto(pityState, deps.gameData));
-        }
+      const now = getCurrentServerTime();
+      for (const data of deps.gameData.gachaDataTable) {
+        if (!data.isActiveAt(now)) continue;
+        const bannerInfo = player.gachaManager.findBannerInfo(data.Id) ?? new GachaBannerInfo(data.Id);
+        const pityState = player.gachaManager.findPityState(data.StorageId);
+        infos.push(bannerInfo.toProto(pityState, deps.gameData));
       }
       return session!.encodeMessage(
         NetMsgId.gacha_information_succeed_ack,
@@ -43,7 +38,7 @@ export function registerGachaHandlers(
     handle(session, message) {
       const req = decodeMessage(GachaSpinReqSchema, message);
       const amount = GachaMode.getAmountByMode(req.Mode);
-      if (amount === null || !deps.gachaModule || !deps.gameData) {
+      if (amount === null) {
         return session!.encodeMsg(NetMsgId.gacha_spin_failed_ack);
       }
       const result = deps.gachaModule.spin(getPlayer(session), req.Id, amount);
@@ -62,9 +57,6 @@ export function registerGachaHandlers(
   handlers.set(NetMsgId.gacha_histories_req, {
     async handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
-      if (!deps.gachaModule) {
-        return session!.encodeMsg(NetMsgId.gacha_histories_failed_ack);
-      }
       const logs = await deps.gachaModule.getHistories(getPlayer(session).uid, req.Value);
       if (logs === null) {
         return session!.encodeMsg(NetMsgId.gacha_histories_failed_ack);
@@ -80,7 +72,7 @@ export function registerGachaHandlers(
   handlers.set(NetMsgId.gacha_reward_get_req, {
     handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
-      const change = deps.gachaModule?.recvReward(getPlayer(session), req.Value) ?? null;
+      const change = deps.gachaModule.recvReward(getPlayer(session), req.Value);
       if (!change) {
         return session!.encodeMsg(NetMsgId.gacha_reward_get_failed_ack);
       }
@@ -95,7 +87,7 @@ export function registerGachaHandlers(
   handlers.set(NetMsgId.gacha_guarantee_reward_receive_req, {
     handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
-      const change = deps.gachaModule?.recvGuarantee(getPlayer(session), req.Value) ?? null;
+      const change = deps.gachaModule.recvGuarantee(getPlayer(session), req.Value);
       if (!change) {
         return session!.encodeMsg(NetMsgId.gacha_guarantee_reward_receive_failed_ack);
       }
@@ -109,7 +101,7 @@ export function registerGachaHandlers(
 
   handlers.set(NetMsgId.gacha_newbie_info_req, {
     handle(session) {
-      const list = deps.gachaModule?.listNewbieInfos(getPlayer(session)) ?? [];
+      const list = deps.gachaModule.listNewbieInfos(getPlayer(session)) ?? [];
       return session!.encodeMessage(
         NetMsgId.gacha_newbie_info_succeed_ack,
         GachaNewbieInfoRespSchema,
@@ -122,7 +114,7 @@ export function registerGachaHandlers(
     handle(session, message) {
       const req = decodeMessage(GachaSpinReqSchema, message);
       const amount = GachaMode.getAmountByMode(req.Mode);
-      if (amount === null || !deps.gachaModule) {
+      if (amount === null) {
         return session!.encodeMsg(NetMsgId.gacha_newbie_spin_failed_ack);
       }
       const cards = deps.gachaModule.spinNewbie(getPlayer(session), req.Id);
@@ -143,7 +135,7 @@ export function registerGachaHandlers(
       // Note: Idx is optional in proto2; pass null when absent so saveNewbie appends a new slot.
       const hasIdx = Object.prototype.hasOwnProperty.call(req, 'Idx') && req.Idx !== undefined;
       const indexArg = hasIdx ? req.Idx : null;
-      if (req.Id < 0 || (indexArg !== null && indexArg < 0) || !deps.gachaModule) {
+      if (req.Id < 0 || (indexArg !== null && indexArg < 0)) {
         return session!.encodeMsg(NetMsgId.gacha_newbie_save_failed_ack);
       }
       const ok = deps.gachaModule.saveNewbie(getPlayer(session), req.Id, indexArg);
@@ -156,7 +148,7 @@ export function registerGachaHandlers(
   handlers.set(NetMsgId.gacha_newbie_obtain_req, {
     handle(session, message) {
       const req = decodeMessage(GachaNewbieObtainReqSchema, message);
-      if (req.Id < 0 || req.Idx < 0 || !deps.gachaModule) {
+      if (req.Id < 0 || req.Idx < 0) {
         return session!.encodeMsg(NetMsgId.gacha_newbie_obtain_failed_ack);
       }
       const change = deps.gachaModule.obtainNewbie(getPlayer(session), req.Id, req.Idx);

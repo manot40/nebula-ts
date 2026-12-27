@@ -27,12 +27,9 @@ import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { randomElement } from '@nebula/shared';
 import { getPlayer, itemParamsFromTemplates } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerDatingPhoneHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerDatingPhoneHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.char_dating_landmark_select_req, {
     handle(session, message) {
       const player = getPlayer(session);
@@ -114,7 +111,7 @@ export function registerDatingPhoneHandlers(
     handle(session, message) {
       const req = decodeMessage(CharDatingEventRewardReceiveReqSchema, message);
       const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      const eventDef = deps.gameData?.datingCharacterEventDataTable.get(req.EventId);
+      const eventDef = deps.gameData.datingCharacterEventDataTable.get(req.EventId);
       if (!ch || !eventDef) {
         return session!.encodeMsg(NetMsgId.char_dating_event_reward_receive_failed_ack);
       }
@@ -171,7 +168,7 @@ export function registerDatingPhoneHandlers(
   handlers.set(NetMsgId.phone_contacts_report_req, {
     handle(session, message) {
       const req = decodeMessage(PhoneContactsReportReqSchema, message);
-      const chatDef = deps.gameData?.chatDataTable.get(req.ChatId);
+      const chatDef = deps.gameData.chatDataTable.get(req.ChatId);
       if (!chatDef) return session!.encodeMsg(NetMsgId.phone_contacts_report_failed_ack);
       const ch = getPlayer(session).characters.getCharacterById(chatDef.AddressBookId);
       if (!ch) return session!.encodeMsg(NetMsgId.phone_contacts_report_failed_ack);

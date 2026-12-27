@@ -117,10 +117,11 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
+import type { HandlerRegistry } from './registry';
 
 /** Registers all 45 Activity packet handlers. */
-export function registerActivityHandlers(handlers: HandlerRegistry, deps: HandlerRegistryDependencies): void {
+export function registerActivityHandlers(handlers: HandlerRegistry, deps: AppServices): void {
   handlers.set(NetMsgId.activity_archive_story_apply_req, {
     handle(session, message) {
       const req = fromBinary(ActivityArchiveStoryApplyReqSchema, message);
@@ -470,7 +471,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
       const player = getPlayer(session);
       const req = fromBinary(ActivityLevelsSweepReqSchema, message);
       const activity = player.activityManager.getActivity(LevelsActivity, req.ActivityId);
-      const data = deps.gameData?.activityLevelsLevelDataTable.get(req.LevelId);
+      const data = deps.gameData.activityLevelsLevelDataTable.get(req.LevelId);
       if (!activity || !data) return session!.encodeMsg(NetMsgId.activity_levels_sweep_failed_ack);
 
       const change = activity.sweep(data, req.Times);
@@ -525,7 +526,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
   handlers.set(NetMsgId.activity_penguin_card_endless_level_save_req, {
     handle(session, message) {
       const req = fromBinary(ActivityPenguinCardEndlessLevelSaveReqSchema, message);
-      const levelDef = deps.gameData?.activityPenguinCardLevelDataTable.get(req.LevelId);
+      const levelDef = deps.gameData.activityPenguinCardLevelDataTable.get(req.LevelId);
       const activity = levelDef
         ? getPlayer(session).activityManager.getActivity(PenguinCardActivity, levelDef.ActivityId)
         : null;
@@ -540,7 +541,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
   handlers.set(NetMsgId.activity_penguin_card_level_settle_req, {
     handle(session, message) {
       const req = fromBinary(ActivityPenguinCardSettleReqSchema, message);
-      const levelDef = deps.gameData?.activityPenguinCardLevelDataTable.get(req.LevelId);
+      const levelDef = deps.gameData.activityPenguinCardLevelDataTable.get(req.LevelId);
       // Keep returning succeed_ack when inactive/unknown for existing disabled-activity behavior.
       const activity = levelDef
         ? getPlayer(session).activityManager.getActivity(PenguinCardActivity, levelDef.ActivityId)
@@ -639,7 +640,7 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
   handlers.set(NetMsgId.activity_task_group_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(UI32Schema, message);
-      const group = deps.gameData?.activityTaskGroupDataTable.get(req.Value);
+      const group = deps.gameData.activityTaskGroupDataTable.get(req.Value);
       if (!group) return session!.encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
       const activity = getPlayer(session).activityManager.getActivity(TaskActivity, group.ActivityId);
       if (!activity) return session!.encodeMsg(NetMsgId.activity_task_group_reward_receive_failed_ack);
@@ -656,8 +657,8 @@ export function registerActivityHandlers(handlers: HandlerRegistry, deps: Handle
   handlers.set(NetMsgId.activity_task_reward_receive_req, {
     handle(session, message) {
       const req = fromBinary(ActivityTaskRewardReceiveReqSchema, message);
-      const task = deps.gameData?.activityTaskDataTable.get(req.QuestId);
-      const group = deps.gameData?.activityTaskGroupDataTable.get(
+      const task = deps.gameData.activityTaskDataTable.get(req.QuestId);
+      const group = deps.gameData.activityTaskGroupDataTable.get(
         task ? task.ActivityTaskGroupId : req.GroupId
       );
       if (!group) return session!.encodeMsg(NetMsgId.activity_task_reward_receive_failed_ack);

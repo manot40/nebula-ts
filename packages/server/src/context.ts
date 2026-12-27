@@ -1,19 +1,8 @@
 import type { AppConfig, Logger, RegionCryptoKeys } from '@nebula/shared';
 import type { AccountStore, DatabaseClient, GameData, GameStore } from '@nebula/model';
-import type {
-  ActivityModule,
-  BanModule,
-  GachaModule,
-  GameContext,
-  JointDrillModule,
-  PayModule,
-  PlayerModule,
-  ScoreBossModule,
-  TraceHuntModule,
-  TutorialModule,
-} from '@nebula/game';
+import type { RedeemCodeEntry } from './handlers/mall';
+import type { GameModules } from './modules';
 import type { PatchListService } from './patchlist';
-import type { GameSession } from './session';
 
 export enum ServerType {
   LOGIN = 'LOGIN',
@@ -37,25 +26,21 @@ export interface CommandManager {
   invoke(sender: unknown, command: string): CommandResult | Promise<CommandResult>;
 }
 
-export interface HttpContext {
-  readonly serverType: ServerType;
+/** Everything a packet handler may depend on. All members are required so wiring mistakes fail to compile. */
+export interface AppServices extends GameModules {
   readonly config: AppConfig;
-  readonly db: DatabaseClient;
-  readonly accountStore: AccountStore;
-  readonly gameContext: GameContext<GameSession>;
-  readonly commandManager: CommandManager;
-  readonly patchList: PatchListService;
   readonly log: Logger;
+  readonly gameData: GameData;
+  readonly gameStore: GameStore;
+  readonly accountStore: AccountStore;
+  readonly commandManager: CommandManager;
+  readonly redeemCodes: ReadonlyMap<string, RedeemCodeEntry>;
+}
+
+/** Services plus what only the HTTP layer needs. */
+export interface HttpContext extends AppServices {
+  readonly serverType: ServerType;
+  readonly db: DatabaseClient;
+  readonly patchList: PatchListService;
   readonly crypto: RegionCryptoKeys;
-  readonly gameData?: GameData;
-  readonly gameStore?: GameStore;
-  readonly playerModule?: PlayerModule;
-  readonly banModule?: BanModule;
-  readonly tutorialModule?: TutorialModule;
-  readonly gachaModule?: GachaModule;
-  readonly jointDrillModule?: JointDrillModule;
-  readonly activityModule?: ActivityModule;
-  readonly scoreBossModule?: ScoreBossModule;
-  readonly traceHuntModule?: TraceHuntModule;
-  readonly payModule?: PayModule;
 }

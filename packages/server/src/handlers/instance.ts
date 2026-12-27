@@ -54,27 +54,24 @@ import type { InstanceSettleData } from '@nebula/game';
 import type { ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
 function toItemProtos(map: ItemParamMap | null) {
   if (!map) return [];
   return [...map.entries()].map(([Tid, Qty]) => create(ItemSchema, { Tid, Qty }));
 }
 
-export function registerInstanceHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerInstanceHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   // Daily instance
   handlers.set(NetMsgId.daily_instance_apply_req, {
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(DailyInstanceApplyReqSchema, message);
-      const data = deps.gameData?.dailyInstanceDataTable.get(req.Id);
+      const data = deps.gameData.dailyInstanceDataTable.get(req.Id);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.daily_instance_apply_failed_ack);
       }
-      if (!data.getRewardGroup(req.RewardType, deps.gameData!)) {
+      if (!data.getRewardGroup(req.RewardType, deps.gameData)) {
         return session!.encodeMsg(NetMsgId.daily_instance_apply_failed_ack);
       }
       player.instanceManager.setCurInstanceId(req.Id, req.RewardType);
@@ -85,7 +82,7 @@ export function registerInstanceHandlers(
   handlers.set(NetMsgId.daily_instance_settle_req, {
     handle(session, message) {
       const player = getPlayer(session);
-      const data = deps.gameData?.dailyInstanceDataTable.get(player.instanceManager.curInstanceId);
+      const data = deps.gameData.dailyInstanceDataTable.get(player.instanceManager.curInstanceId);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.daily_instance_settle_failed_ack);
       }
@@ -116,8 +113,8 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(DailyInstanceRaidReqSchema, message);
-      const data = deps.gameData?.dailyInstanceDataTable.get(req.Id);
-      if (!data || !data.getRewardGroup(req.RewardType, deps.gameData!)) {
+      const data = deps.gameData.dailyInstanceDataTable.get(req.Id);
+      if (!data || !data.getRewardGroup(req.RewardType, deps.gameData)) {
         return session!.encodeMsg(NetMsgId.daily_instance_raid_failed_ack);
       }
       const change = player.instanceManager.sweepInstance(
@@ -152,7 +149,7 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(RegionBossLevelApplyReqSchema, message);
-      const data = deps.gameData?.regionBossLevelDataTable.get(req.Id);
+      const data = deps.gameData.regionBossLevelDataTable.get(req.Id);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.region_boss_level_apply_failed_ack);
       }
@@ -164,7 +161,7 @@ export function registerInstanceHandlers(
   handlers.set(NetMsgId.region_boss_level_settle_req, {
     handle(session, message) {
       const player = getPlayer(session);
-      const data = deps.gameData?.regionBossLevelDataTable.get(player.instanceManager.curInstanceId);
+      const data = deps.gameData.regionBossLevelDataTable.get(player.instanceManager.curInstanceId);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.region_boss_level_settle_failed_ack);
       }
@@ -196,7 +193,7 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(RegionBossLevelSweepReqSchema, message);
-      const data = deps.gameData?.regionBossLevelDataTable.get(req.Id);
+      const data = deps.gameData.regionBossLevelDataTable.get(req.Id);
       if (!data) {
         return session!.encodeMsg(NetMsgId.region_boss_level_sweep_failed_ack);
       }
@@ -232,7 +229,7 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(SkillInstanceApplyReqSchema, message);
-      const data = deps.gameData?.skillInstanceDataTable.get(req.Id);
+      const data = deps.gameData.skillInstanceDataTable.get(req.Id);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.skill_instance_apply_failed_ack);
       }
@@ -244,7 +241,7 @@ export function registerInstanceHandlers(
   handlers.set(NetMsgId.skill_instance_settle_req, {
     handle(session, message) {
       const player = getPlayer(session);
-      const data = deps.gameData?.skillInstanceDataTable.get(player.instanceManager.curInstanceId);
+      const data = deps.gameData.skillInstanceDataTable.get(player.instanceManager.curInstanceId);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.skill_instance_settle_failed_ack);
       }
@@ -276,7 +273,7 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(SkillInstanceSweepReqSchema, message);
-      const data = deps.gameData?.skillInstanceDataTable.get(req.Id);
+      const data = deps.gameData.skillInstanceDataTable.get(req.Id);
       if (!data) {
         return session!.encodeMsg(NetMsgId.skill_instance_sweep_failed_ack);
       }
@@ -312,11 +309,11 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(CharGemInstanceApplyReqSchema, message);
-      const data = deps.gameData?.charGemInstanceDataTable.get(req.Id);
+      const data = deps.gameData.charGemInstanceDataTable.get(req.Id);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.char_gem_instance_apply_failed_ack);
       }
-      if (data.DropId > 0 && !data.getRewardGroup(req.RewardType, deps.gameData!)) {
+      if (data.DropId > 0 && !data.getRewardGroup(req.RewardType, deps.gameData)) {
         return session!.encodeMsg(NetMsgId.char_gem_instance_apply_failed_ack);
       }
       player.instanceManager.setCurInstanceId(req.Id, req.RewardType);
@@ -327,7 +324,7 @@ export function registerInstanceHandlers(
   handlers.set(NetMsgId.char_gem_instance_settle_req, {
     handle(session, message) {
       const player = getPlayer(session);
-      const data = deps.gameData?.charGemInstanceDataTable.get(player.instanceManager.curInstanceId);
+      const data = deps.gameData.charGemInstanceDataTable.get(player.instanceManager.curInstanceId);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.char_gem_instance_settle_failed_ack);
       }
@@ -359,11 +356,11 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(CharGemInstanceSweepReqSchema, message);
-      const data = deps.gameData?.charGemInstanceDataTable.get(req.Id);
+      const data = deps.gameData.charGemInstanceDataTable.get(req.Id);
       if (!data) {
         return session!.encodeMsg(NetMsgId.char_gem_instance_sweep_failed_ack);
       }
-      if (data.DropId > 0 && !data.getRewardGroup(req.RewardType, deps.gameData!)) {
+      if (data.DropId > 0 && !data.getRewardGroup(req.RewardType, deps.gameData)) {
         return session!.encodeMsg(NetMsgId.char_gem_instance_sweep_failed_ack);
       }
       const change = player.instanceManager.sweepInstance(
@@ -398,7 +395,7 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(WeekBossApplyReqSchema, message);
-      const data = deps.gameData?.weekBossLevelDataTable.get(req.Id);
+      const data = deps.gameData.weekBossLevelDataTable.get(req.Id);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.week_boss_apply_failed_ack);
       }
@@ -410,7 +407,7 @@ export function registerInstanceHandlers(
   handlers.set(NetMsgId.week_boss_settle_req, {
     handle(session, message) {
       const player = getPlayer(session);
-      const data = deps.gameData?.weekBossLevelDataTable.get(player.instanceManager.curInstanceId);
+      const data = deps.gameData.weekBossLevelDataTable.get(player.instanceManager.curInstanceId);
       if (!data || !player.instanceManager.hasEnergy(data)) {
         return session!.encodeMsg(NetMsgId.week_boss_settle_failed_ack);
       }
@@ -435,7 +432,7 @@ export function registerInstanceHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = decodeMessage(WeekBossSweepReqSchema, message);
-      const data = deps.gameData?.weekBossLevelDataTable.get(req.Id);
+      const data = deps.gameData.weekBossLevelDataTable.get(req.Id);
       if (!data) {
         return session!.encodeMsg(NetMsgId.week_boss_sweep_failed_ack);
       }

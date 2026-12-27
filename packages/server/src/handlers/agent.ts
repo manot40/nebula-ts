@@ -19,12 +19,9 @@ import { ErrorSchema, ItemTplSchema, UI32Schema } from '@nebula/proto/gen/Public
 import { PlayerErrorCode } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerAgentHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerAgentHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.agent_apply_req, {
     handle(session, message) {
       const player = getPlayer(session);
@@ -109,7 +106,7 @@ export function registerAgentHandlers(
   handlers.set(NetMsgId.npc_affinity_plot_reward_receive_req, {
     handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
-      const plot = deps.gameData?.npcAffinityPlotDataTable.get(req.Value);
+      const plot = deps.gameData.npcAffinityPlotDataTable.get(req.Value);
       if (!plot) {
         return session!.encodeMsg(NetMsgId.npc_affinity_plot_reward_receive_failed_ack);
       }

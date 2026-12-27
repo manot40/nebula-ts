@@ -7,10 +7,9 @@ import { NetMsgId, decodeMsg, encodeMessage, encodeMsg } from '@nebula/proto';
 import { IKEReqSchema, IKERespSchema } from '@nebula/proto/gen/Ike_pb';
 import { ServerListMetaSchema } from '@nebula/proto/gen/Pb_pb';
 import { encodeInt32, DatabaseClient } from '@nebula/model';
-import { GameContext } from '@nebula/game';
+import type { GameContext, PlayerModule } from '@nebula/game';
 import {
   calcEcdhSharedKey,
-  createLogger,
   decryptBasic,
   decryptCBC,
   decryptGCM,
@@ -30,8 +29,9 @@ import {
   type CommandManager,
   type HttpContext,
 } from '../src/index';
-import { GameSession } from '../src/session';
-import { InMemoryAccountStore, testConfig } from '../../model/test/support';
+import type { GameSession } from '../src/session';
+import type { InMemoryAccountStore } from '../../model/test/support';
+import { PacketTestHarness } from './harness';
 
 interface LoginResponse {
   Code: number;
@@ -106,18 +106,13 @@ describe('HTTP server + AgentZone integration', () => {
   beforeAll(async () => {
     webDir = await mkdtemp(path.join(tmpdir(), 'nebula-web-'));
     await writeFile(path.join(webDir, 'hello.txt'), 'hello static', 'utf8');
-    config = testConfig(
-      {
-        HOST: '127.0.0.1',
-        PORT: '0',
-        NEBULA_WEB_FILES_DIR: webDir,
-      },
-      {}
-    );
-    log = createLogger('Test', { sinks: [], level: 'error' });
+    const runtime = await PacketTestHarness.createRuntime({
+      HOST: '127.0.0.1',
+      PORT: '0',
+      NEBULA_WEB_FILES_DIR: webDir,
+    });
+    ({ config, log, accountStore, gameContext } = runtime);
     db = new DatabaseClient(config);
-    accountStore = new InMemoryAccountStore();
-    gameContext = new GameContext<GameSession>();
     const patchList = new PatchListManager('./nonexistent-patchlist.json', 155, log);
     await patchList.reload();
     commandManager = {
@@ -126,14 +121,11 @@ describe('HTTP server + AgentZone integration', () => {
       },
     };
     ctx = {
+      ...runtime,
       serverType: ServerType.BOTH,
-      config,
       db,
-      accountStore,
-      gameContext,
       commandManager,
       patchList,
-      log,
       crypto: regionKeys('global'),
     };
     server = createHttpServer(ctx);
@@ -388,7 +380,11 @@ describe('HTTP server + AgentZone integration', () => {
         },
       },
     };
-    const remoteCtx: HttpContext = { ...ctx, db: fakeDb as unknown as DatabaseClient };
+    const remoteCtx: HttpContext = {
+      ...ctx,
+      db: fakeDb as unknown as DatabaseClient,
+      playerModule: { getPlayer: async () => ({}) } as unknown as PlayerModule,
+    };
     const call = (token: string, command = 'status') =>
       handleRemoteCommand(
         new Request('http://127.0.0.1/api/command', {

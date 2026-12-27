@@ -10,17 +10,14 @@ import { PlayerErrorCode, getCurrentServerTime } from '@nebula/shared';
 import type { SessionPlayer } from '../session';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerPlayerAuthHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerPlayerAuthHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.player_login_req, {
     requirePlayer: false,
     async handle(session, message) {
-      if (session === null || !deps.accountStore || !deps.playerModule || !deps.config) {
-        return session ? session.encodeMsg(NetMsgId.player_login_failed_ack) : null;
+      if (session === null) {
+        return null;
       }
 
       const req = decodeMessage(LoginReqSchema, message);
@@ -29,7 +26,7 @@ export function registerPlayerAuthHandlers(
         loginToken = req.Official?.Token ?? '';
       }
 
-      if (deps.banModule && (await deps.banModule.isIpBanned(session.ipAddress))) {
+      if (await deps.banModule.isIpBanned(session.ipAddress)) {
         const banInfo = await deps.banModule.getIpBanInfo(session.ipAddress);
         if (banInfo) {
           return session.encodeMessage(NetMsgId.player_login_failed_ack, ErrorSchema, banInfo.toProto());
@@ -50,7 +47,7 @@ export function registerPlayerAuthHandlers(
       }
 
       const player = session.player as unknown as { uid: number } | null;
-      if (player !== null && deps.banModule && (await deps.banModule.isPlayerBanned(player.uid))) {
+      if (player !== null && (await deps.banModule.isPlayerBanned(player.uid))) {
         const banInfo = await deps.banModule.getPlayerBanInfo(player.uid);
         if (banInfo) {
           session.clearPlayer();
@@ -73,7 +70,7 @@ export function registerPlayerAuthHandlers(
   handlers.set(NetMsgId.player_reg_req, {
     requirePlayer: false,
     async handle(session, message) {
-      if (session === null || session.account === null || !deps.playerModule) {
+      if (session === null || session.account === null) {
         return session ? session.encodeMsg(NetMsgId.player_reg_failed_ack) : null;
       }
 

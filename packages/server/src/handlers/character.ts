@@ -28,16 +28,13 @@ import { TalentGroupUnlockRespSchema } from '@nebula/proto/gen/TalentGroupUnlock
 import { NebulaError } from '@nebula/shared';
 import { getPlayer, itemParamsFromTemplates } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
 function errorProto(err: NebulaError) {
   return create(ErrorSchema, { Code: err.code, Arguments: [...err.args] });
 }
 
-export function registerCharacterHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerCharacterHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.char_upgrade_req, {
     handle(session, message) {
       const req = decodeMessage(CharUpgradeReqSchema, message);
@@ -128,7 +125,7 @@ export function registerCharacterHandlers(
   handlers.set(NetMsgId.char_archive_reward_receive_req, {
     handle(session, message) {
       const req = decodeMessage(CharArchiveRewardReceiveReqSchema, message);
-      const archive = deps.gameData?.characterArchiveDataTable.get(req.ArchiveId);
+      const archive = deps.gameData.characterArchiveDataTable.get(req.ArchiveId);
       if (!archive) return session!.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
       const ch = getPlayer(session).characters.getCharacterById(archive.CharacterId);
       if (!ch) return session!.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
@@ -181,7 +178,7 @@ export function registerCharacterHandlers(
   handlers.set(NetMsgId.talent_group_unlock_req, {
     handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
-      const talentGroup = deps.gameData?.talentGroupDataTable.get(req.Value);
+      const talentGroup = deps.gameData.talentGroupDataTable.get(req.Value);
       if (!talentGroup) return session!.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
       const ch = getPlayer(session).characters.getCharacterById(talentGroup.CharId);
       if (!ch) return session!.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
@@ -345,7 +342,7 @@ export function registerCharacterHandlers(
   handlers.set(NetMsgId.plot_reward_receive_req, {
     handle(session, message) {
       const req = decodeMessage(UI32Schema, message);
-      const plot = deps.gameData?.plotDataTable.get(req.Value);
+      const plot = deps.gameData.plotDataTable.get(req.Value);
       if (!plot) {
         return session!.encodeMessage(
           NetMsgId.plot_reward_receive_succeed_ack,

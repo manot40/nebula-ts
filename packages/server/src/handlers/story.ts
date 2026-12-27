@@ -7,12 +7,9 @@ import { StorySetRewardReceiveReqSchema } from '@nebula/proto/gen/StorySetReward
 import { StorySettleReqSchema } from '@nebula/proto/gen/StorySett_pb';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerStoryHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerStoryHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.player_last_read_update_req, {
     handle(session, message) {
       const req = decodeMessage(LastReadSchema, message);
@@ -45,21 +42,19 @@ export function registerStoryHandlers(
     handle(session) {
       const completedSets = getPlayer(session).storyManager.completedSets;
       const chapters = [];
-      if (deps.gameData) {
-        for (const chapterId of deps.gameData.storySetChapterIds) {
-          const index = completedSets.get(chapterId) ?? 0;
-          const rewardedIds: number[] = [];
-          for (let i = 1; i <= index; i++) {
-            rewardedIds.push(chapterId * 100 + i);
-          }
-          chapters.push(
-            create(StorySetChapterSchema, {
-              ChapterId: chapterId,
-              SectionIndex: index,
-              RewardedIds: rewardedIds,
-            })
-          );
+      for (const chapterId of deps.gameData.storySetChapterIds) {
+        const index = completedSets.get(chapterId) ?? 0;
+        const rewardedIds: number[] = [];
+        for (let i = 1; i <= index; i++) {
+          rewardedIds.push(chapterId * 100 + i);
         }
+        chapters.push(
+          create(StorySetChapterSchema, {
+            ChapterId: chapterId,
+            SectionIndex: index,
+            RewardedIds: rewardedIds,
+          })
+        );
       }
       return session!.encodeMessage(
         NetMsgId.story_set_info_succeed_ack,

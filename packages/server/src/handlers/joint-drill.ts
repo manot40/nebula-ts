@@ -18,13 +18,11 @@ import { JointDrillSettleSchema } from '@nebula/proto/gen/PublicJointDrill_pb';
 import { ChangeInfoSchema, ItemTplsSchema } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime, type ItemParamMap } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
+import type { HandlerRegistry } from './registry';
 
 /** Registers all 17 Joint Drill packet handlers (10 v1 + 7 v2). */
-export function registerJointDrillHandlers(
-  handlers: HandlerRegistry,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppServices): void {
   // v2 handlers
   handlers.set(NetMsgId.joint_drill_2_apply_req, {
     handle(session, message) {
@@ -211,10 +209,9 @@ export function registerJointDrillHandlers(
   handlers.set(NetMsgId.joint_drill_rank_req, {
     async handle(session) {
       const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      const module = deps.jointDrillModule;
-      if (!activity || !module) return session!.encodeMsg(NetMsgId.joint_drill_rank_failed_ack);
+      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_rank_failed_ack);
 
-      const ranking = await module.getRanking(activity.id);
+      const ranking = await deps.jointDrillModule.getRanking(activity.id);
       const self = await activity.loadRankEntry();
       const hasSelfRank = self !== null && self.activityId === activity.id && self.score > 0;
       let selfRank = 0;
@@ -228,7 +225,7 @@ export function registerJointDrillHandlers(
       let selfProto;
       if (hasSelfRank && self) {
         if (selfRank === 0) {
-          selfRank = (await module.getRankPosition(self.playerUid, activity.id)).rank;
+          selfRank = (await deps.jointDrillModule.getRankPosition(self.playerUid, activity.id)).rank;
         }
         selfProto = self.toProto();
         selfProto.Rank = selfRank;
@@ -241,7 +238,7 @@ export function registerJointDrillHandlers(
           LastRefreshTime: BigInt(getCurrentServerTime()),
           Rank: ranking,
           ...(selfProto ? { Self: selfProto } : {}),
-          Total: await module.getTotalRanked(activity.id),
+          Total: await deps.jointDrillModule.getTotalRanked(activity.id),
         })
       );
     },

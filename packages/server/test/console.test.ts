@@ -13,7 +13,7 @@ import {
   startServerConsole,
   suggestCommand,
 } from '../src/console';
-import { parseCliArgs, shouldStartConsole } from '../src/main';
+import { parseCliArgs, shouldStartConsole } from '../src/cli';
 import { ServerType } from '../src/context';
 
 const tempDirs: string[] = [];

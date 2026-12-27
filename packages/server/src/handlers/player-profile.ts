@@ -17,12 +17,9 @@ import { ChangeInfoSchema, ErrorSchema, NilSchema, UI32SSchema } from '@nebula/p
 import { PlayerErrorCode } from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerPlayerProfileHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerPlayerProfileHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.player_name_edit_req, {
     handle(session, message) {
       const req = decodeMessage(PlayerNameEditReqSchema, message);
@@ -49,9 +46,7 @@ export function registerPlayerProfileHandlers(
       }
 
       if (req.Signature.startsWith('!') || req.Signature.startsWith('/')) {
-        const result = deps.commandManager
-          ? await deps.commandManager.invoke(player, req.Signature)
-          : { message: 'Command manager unavailable' };
+        const result = await deps.commandManager.invoke(player, req.Signature);
         return session!.encodeMessage(
           NetMsgId.player_signature_edit_failed_ack,
           ErrorSchema,

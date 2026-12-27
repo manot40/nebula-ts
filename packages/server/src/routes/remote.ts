@@ -45,8 +45,8 @@ export async function handleRemoteCommand(request: Request, ctx: HttpContext): P
       return new Response('{"Code":403,"Msg":"Cross-player targeting is not allowed"}', { status: 403 });
     }
     const uid = decodeInt32(player._id);
-    const sender = ctx.playerModule ? await ctx.playerModule.getPlayer(uid) : null;
-    if (ctx.playerModule && sender === null) {
+    const sender = await ctx.playerModule.getPlayer(uid);
+    if (sender === null) {
       return new Response('{"Code":403,"Msg":"Invalid token"}', { status: 403 });
     }
     const finalCommand = `${command} @${uid}`;

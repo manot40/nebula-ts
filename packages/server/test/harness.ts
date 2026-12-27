@@ -6,12 +6,14 @@ import {
   type MessageInitShape,
   type MessageShape,
 } from '@bufbuild/protobuf';
-import type { AccountRecord, GameData } from '@nebula/model';
+import type { AccountRecord } from '@nebula/model';
 import { CommandManager, type Player } from '@nebula/game';
-import { createLogger, type AppConfig } from '@nebula/shared';
+import { createLogger, type LogEntry } from '@nebula/shared';
 import type { RedeemCodeEntry } from '../src/handlers/mall';
 import { createHandlerRegistry, type HandlerRegistry } from '../src/handlers/registry';
-import { createGameModules, type GameModules } from '../src/modules';
+import type { AppServices } from '../src/context';
+import { createGameModules } from '../src/modules';
+import { createPacketDispatcher, type PacketDispatcher } from '../src/packet/dispatcher';
 import { GameSession } from '../src/session';
 import { InMemoryAccountStore, InMemoryGameStore, testConfig, testGameData } from '../../model/test/support';
 
@@ -21,14 +23,15 @@ export interface PacketResponse {
   parse<Desc extends DescMessage>(schema: Desc): MessageShape<Desc>;
 }
 
-export interface HarnessRuntime extends GameModules {
-  readonly config: AppConfig;
-  readonly gameData: GameData;
+export interface HarnessRuntime extends AppServices {
   readonly accountStore: InMemoryAccountStore;
   readonly gameStore: InMemoryGameStore;
   readonly commandManager: CommandManager;
   readonly redeemCodes: Map<string, RedeemCodeEntry>;
   readonly handlers: HandlerRegistry;
+  readonly dispatcher: PacketDispatcher;
+  /** Errors the dispatcher swallowed; `send` rethrows them so tests still fail loudly. */
+  readonly dispatchErrors: string[];
 }
 
 let accountSeq = 0;
@@ -48,12 +51,11 @@ export class PacketTestClient {
     message?: MessageInitShape<Desc>
   ): Promise<PacketResponse> {
     const body = schema && message ? toBinary(schema, create(schema, message)) : new Uint8Array(0);
-    const handler = this.runtime.handlers.get(reqMsgId);
-    if (!handler) {
-      throw new Error(`No handler registered for msgId=${reqMsgId}`);
+    const raw = await this.runtime.dispatcher.dispatch(this.session, reqMsgId, body);
+    const errors = this.runtime.dispatchErrors.splice(0);
+    if (errors.length > 0) {
+      throw new Error(errors.join('\n'));
     }
-    const raw = await handler.handle(this.session, body);
-    await this.session.afterResponse();
     if (!raw || raw.length < 2) {
       throw new Error(`Empty/short packet for msgId=${reqMsgId}`);
     }
@@ -111,26 +113,25 @@ export const PacketTestHarness = {
     });
 
     const redeemCodes = new Map<string, RedeemCodeEntry>();
-    const handlers = createHandlerRegistry({
+    const services = {
       ...modules,
-      gameData,
       config,
+      gameData,
+      gameStore,
       accountStore,
       commandManager,
       redeemCodes,
       log,
-    });
-
-    return {
-      config,
-      gameData,
-      accountStore,
-      gameStore,
-      ...modules,
-      commandManager,
-      redeemCodes,
-      handlers,
     };
+    const handlers = createHandlerRegistry(services);
+    const dispatchErrors: string[] = [];
+    const dispatchLog = createLogger('Dispatch', {
+      level: 'warn',
+      sinks: [{ write: (entry: LogEntry) => void dispatchErrors.push(entry.message) }],
+    });
+    const dispatcher = createPacketDispatcher(handlers, dispatchLog);
+
+    return { ...services, handlers, dispatcher, dispatchErrors };
   },
 
   async createClient(runtime?: HarnessRuntime): Promise<PacketTestClient> {

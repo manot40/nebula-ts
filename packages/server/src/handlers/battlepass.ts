@@ -14,12 +14,9 @@ import { OrderInfoSchema } from '@nebula/proto/gen/MallGemOrder_pb';
 import { CollectRespSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
-import type { HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
 
-export function registerBattlePassHandlers(
-  handlers: Map<number, NetHandler>,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerBattlePassHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
   handlers.set(NetMsgId.battle_pass_info_req, {
     handle(session) {
       const info = getPlayer(session).battlePassManager.battlePass.toProto();
@@ -60,8 +57,8 @@ export function registerBattlePassHandlers(
       if (requestedMode <= bp.mode) {
         return session!.encodeMsg(NetMsgId.battle_pass_order_failed_ack);
       }
-      const data = deps.gameData?.battlePassDataTable.get(bp.battlePassId);
-      if (!data || !deps.payModule) {
+      const data = deps.gameData.battlePassDataTable.get(bp.battlePassId);
+      if (!data) {
         return session!.encodeMsg(NetMsgId.battle_pass_order_failed_ack);
       }
       const order = deps.payModule.createBattlePassOrder(player, data, requestedMode);
@@ -76,9 +73,7 @@ export function registerBattlePassHandlers(
         return session!.encodeMsg(NetMsgId.battle_pass_order_collect_failed_ack);
       }
       const bp = player.battlePassManager.battlePass;
-      let collectResult = deps.payModule
-        ? await deps.payModule.consumePendingCollect(player.uid, player)
-        : null;
+      let collectResult = await deps.payModule.consumePendingCollect(player.uid, player);
       if (!collectResult) {
         if (!bp.isPremium()) {
           return session!.encodeMsg(NetMsgId.battle_pass_order_collect_failed_ack);
@@ -90,7 +85,7 @@ export function registerBattlePassHandlers(
         collectResp.Items = collectResult.displayChange;
       }
       if (collectResult.hasStateChange()) {
-        deps.payModule?.pushInventoryNotifies(player, collectResult.stateChange);
+        deps.payModule.pushInventoryNotifies(player, collectResult.stateChange);
       }
       return session!.encodeMessage(
         NetMsgId.battle_pass_order_collect_succeed_ack,

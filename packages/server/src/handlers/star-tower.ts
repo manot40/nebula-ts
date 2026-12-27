@@ -70,12 +70,13 @@ import { TowerVitaProjectSetRepSchema } from '@nebula/proto/gen/TowerVitaProject
 import { TowerVitaProjectUpdateRepSchema } from '@nebula/proto/gen/TowerVitaProjectUpdate_pb';
 import { ItemParamMap, TOWER_COIN_ITEM_ID } from '@nebula/shared';
 import { getPlayer } from './helpers';
-import type { HandlerRegistry, HandlerRegistryDependencies } from './registry';
+import type { AppServices } from '../context';
+import type { HandlerRegistry } from './registry';
 
 function isFateCardQuestComplete(
   q: StarTowerBookFateCardQuestDef,
   fateCards: ReadonlySet<number>,
-  gameData: GameData | undefined
+  gameData: GameData
 ): boolean {
   const params = q.finishParams;
   if (!params || params.length === 0) return false;
@@ -85,7 +86,7 @@ function isFateCardQuestComplete(
     const bundleId = params[1]!;
     let owned = 0;
     for (const cardId of fateCards) {
-      const def = gameData?.starTowerBookFateCardDataTable.get(cardId);
+      const def = gameData.starTowerBookFateCardDataTable.get(cardId);
       if (def && def.BundleId === bundleId) owned++;
     }
     return owned >= required;
@@ -100,10 +101,7 @@ function isFateCardQuestComplete(
 }
 
 /** Registers all 35 StarTower, Tower, and PotentialPreselection packet handlers. */
-export function registerStarTowerHandlers(
-  handlers: HandlerRegistry,
-  deps: HandlerRegistryDependencies
-): void {
+export function registerStarTowerHandlers(handlers: HandlerRegistry, deps: AppServices): void {
   // Potential Preselection (6)
   handlers.set(NetMsgId.potential_preselection_delete_req, {
     handle(session, message) {
@@ -219,7 +217,7 @@ export function registerStarTowerHandlers(
       const req = fromBinary(UI32Schema, message);
       const player = getPlayer(session);
       const ch = player.characters.getCharacterById(req.Value);
-      const def = deps.gameData?.charPotentialDataTable.get(req.Value);
+      const def = deps.gameData.charPotentialDataTable.get(req.Value);
       if (!ch || !def) return session!.encodeMsg(NetMsgId.star_tower_book_char_potential_get_failed_ack);
 
       const allIds = [
@@ -528,8 +526,7 @@ export function registerStarTowerHandlers(
     handle(session, message) {
       const player = getPlayer(session);
       const req = fromBinary(TowerBookFateCardRewardReqSchema, message);
-      const table = deps.gameData?.starTowerBookFateCardQuestDataTable;
-      if (!table) return session!.encodeMsg(NetMsgId.tower_book_fate_card_reward_receive_failed_ack);
+      const table = deps.gameData.starTowerBookFateCardQuestDataTable;
 
       const candidates: StarTowerBookFateCardQuestDef[] = [];
       if (req.QuestId > 0) {
