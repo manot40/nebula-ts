@@ -145,6 +145,7 @@ import type {
   TraceHuntLevelDef,
   TraceHuntNpcBossDef,
   TraceHuntSelfHuntExtraCostDef,
+  TraceHuntStarDef,
   VampireSurvivorDef,
   VampireSurvivorQuestDef,
   VampireTalentDef,
@@ -398,6 +399,7 @@ export class GameData {
   readonly traceHuntLevelDataTable = new DataTable<TraceHuntLevelDef>();
   readonly traceHuntNpcBossDataTable = new DataTable<TraceHuntNpcBossDef>();
   readonly traceHuntSelfHuntExtraCostDataTable = new DataTable<TraceHuntSelfHuntExtraCostDef>();
+  readonly traceHuntStarDataTable = new DataTable<TraceHuntStarDef>();
 
   // ===== Dorm =====
   readonly dormRoomDataTable = new DataTable<DormRoomDef>();

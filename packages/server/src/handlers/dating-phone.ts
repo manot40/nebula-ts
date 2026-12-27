@@ -46,7 +46,7 @@ export function registerDatingPhoneHandlers(
         CharDatingLandmarkSelectRespSchema,
         create(CharDatingLandmarkSelectRespSchema, {
           Info: ch.getAffinityProto(),
-          BranchAOptionIds: [...game.branchOptionsB],
+          BranchAOptionIds: [...game.branchOptionsA],
           Change: create(ChangeInfoSchema, {}),
         })
       );
@@ -57,8 +57,9 @@ export function registerDatingPhoneHandlers(
     handle(session, message) {
       const req = decodeMessage(CharDatingBranchASelectReqSchema, message);
       const game = getPlayer(session).datingManager.game;
-      if (!game) return session!.encodeMsg(NetMsgId.char_dating_branch_a_select_failed_ack);
-      game.selectDatingBranchA(req.OptionId);
+      if (!game || !game.selectDatingBranchA(req.OptionId)) {
+        return session!.encodeMsg(NetMsgId.char_dating_branch_a_select_failed_ack);
+      }
       const landmarkEventIds: number[] = [];
       for (const events of game.landmark.landmarkEvents.values()) {
         const picked = randomElement(events);
@@ -78,10 +79,11 @@ export function registerDatingPhoneHandlers(
   handlers.set(NetMsgId.char_dating_branch_b_select_req, {
     handle(session, message) {
       const req = decodeMessage(CharDatingBranchBSelectReqSchema, message);
-      const game = getPlayer(session).datingManager.game;
-      if (!game) return session!.encodeMsg(NetMsgId.char_dating_branch_b_select_failed_ack);
-      // shortcut: dating branch A/B selection still uses simplified option matching without full DatingBranch script tree; see Section 4 Dating partial
-      game.selectDatingBranchB(req.OptionId);
+      const player = getPlayer(session);
+      const game = player.datingManager.game;
+      if (!game || !game.selectDatingBranchB(req.OptionId)) {
+        return session!.encodeMsg(NetMsgId.char_dating_branch_b_select_failed_ack);
+      }
 
       const limited = game.landmark.getLimitedEvent(game.character.charId, req.OptionId);
       let charEventId: number;
@@ -93,13 +95,17 @@ export function registerDatingPhoneHandlers(
       } else {
         charEventId = game.landmark.getRandomCharacterEventId();
       }
+      const resp = create(CharDatingBranchBSelectRespSchema, {
+        AfterBranchId: game.landmark.getRandomAfterBranchId(),
+        CharacterEventId: charEventId,
+        Info: game.character.getAffinityProto?.(),
+        Change: create(ChangeInfoSchema, {}),
+      });
+      player.datingManager.endDatingGame();
       return session!.encodeMessage(
         NetMsgId.char_dating_branch_b_select_succeed_ack,
         CharDatingBranchBSelectRespSchema,
-        create(CharDatingBranchBSelectRespSchema, {
-          AfterBranchId: game.landmark.getRandomAfterBranchId(),
-          CharacterEventId: charEventId,
-        })
+        resp
       );
     },
   });

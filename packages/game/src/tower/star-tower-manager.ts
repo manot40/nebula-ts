@@ -386,12 +386,23 @@ export class StarTowerManager {
     for (const cp of req.CharPotentials) {
       const ch = this.host.getCharacterById(cp.CharId);
       if (!ch || chars.includes(ch)) continue;
+      const isMain = chars.length === 0;
       chars.push(ch);
+      const seenPotIds = new Set<number>();
+      let coreCount = 0;
+      let normalCount = 0;
       for (const p of cp.Potentials) {
         const data = this.host.gameData.potentialDataTable.get(p.Id);
         if (!data || data.CharId !== cp.CharId) continue;
         const lv = Math.min(p.Level, data.getMaxLevel());
-        if (lv > 0) build.potentials.add(p.Id, lv);
+        if (lv <= 0) continue;
+        if (!seenPotIds.has(p.Id)) {
+          seenPotIds.add(p.Id);
+          if (data.isSpecial()) coreCount++;
+          else normalCount++;
+          if (coreCount > 2 || normalCount > (isMain ? 8 : 7)) return null;
+        }
+        build.potentials.add(p.Id, lv);
       }
     }
     if (chars.length !== 3) return null;

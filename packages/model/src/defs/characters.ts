@@ -577,6 +577,8 @@ export class DatingLandmarkDef extends BaseDef {
   characterEvents = new Map<string, DatingEvent[]>();
   landmarkEvents = new Map<string, DatingEvent[]>();
   limitedEventsByChar = new Map<number, DatingCharacterEventDef[]>();
+  branchA: DatingBranchDef | null = null;
+  branchB: DatingBranchDef | null = null;
 
   override getId(): number {
     return this.Id;
@@ -614,6 +616,8 @@ export class DatingLandmarkDef extends BaseDef {
     this.characterEvents = new Map();
     this.landmarkEvents = new Map();
     this.limitedEventsByChar = new Map();
+    this.branchA = null;
+    this.branchB = null;
   }
 }
 
@@ -718,11 +722,17 @@ export class DatingCharacterEventDef extends DatingLandmarkEventDef {
   }
 }
 
-/** Ported from emu.nebula.data.resources.DatingBranchDef (table-less, LOW). */
+/** Ported from emu.nebula.data.resources.DatingBranchDef. */
 export class DatingBranchDef extends BaseDef {
   Id = 0;
   DatingEventType = 0;
   DatingEventParams: number[] = [];
+  DatingEventExclude: number[] = [];
+  Option1 = '';
+  Option2 = '';
+  Option3 = '';
+  Option4 = '';
+  Option5 = '';
 
   override getId(): number {
     return this.Id;
@@ -733,5 +743,25 @@ export class DatingBranchDef extends BaseDef {
       return 0;
     }
     return this.DatingEventParams[0] ?? 0;
+  }
+
+  getValidOptionIds(): number[] {
+    const out: number[] = [];
+    if (this.Option1) out.push(1);
+    if (this.Option2) out.push(2);
+    if (this.Option3) out.push(3);
+    if (this.Option4) out.push(4);
+    if (this.Option5) out.push(5);
+    return out;
+  }
+
+  override onLoad(gameData: CharactersDefContext): void {
+    const landmark = gameData.datingLandmarkDataTable.get(this.getLandmarkId());
+    if (!landmark) return;
+    if (this.DatingEventType === DatingEventType.BranchA) {
+      landmark.branchA = this;
+    } else if (this.DatingEventType === DatingEventType.BranchB) {
+      landmark.branchB = this;
+    }
   }
 }

@@ -1,8 +1,12 @@
 import { create, type DescMessage, type MessageShape } from '@bufbuild/protobuf';
 import type { GameData, GameDoc, TraceHuntControlDef, TraceHuntSelfHuntExtraCostDef } from '@nebula/model';
 import { NetMsgId } from '@nebula/proto';
-import { TraceHuntItemSchema, UseBuildSchema } from '@nebula/proto/gen/Public_pb';
+import { TraceHuntItemSchema, UseBuildSchema, type Friend } from '@nebula/proto/gen/Public_pb';
 import { TraceHuntInfoSchema, type TraceHuntInfo } from '@nebula/proto/gen/TraceHuntInfoOuterClass_pb';
+import {
+  TraceHuntRecommendationSchema,
+  type TraceHuntRecommendation,
+} from '@nebula/proto/gen/TraceHuntRecommend_pb';
 import {
   TRACE_HUNT_MAX_DAILY_PERMITS,
   TRACE_HUNT_MAX_DAILY_REQUESTS,
@@ -19,6 +23,12 @@ import { TraceHuntBoss } from './trace-hunt-boss';
 import { TraceHuntLog } from './trace-hunt-log';
 import { big, docArray, docEntries, mapToDoc } from '../doc';
 
+export interface TraceHuntPeer {
+  readonly uid: number;
+  readonly traceHuntManager: TraceHuntManager;
+  getFriendProto(): Friend;
+}
+
 export interface TraceHuntHost {
   readonly uid: number;
   readonly playerName: string;
@@ -30,6 +40,10 @@ export interface TraceHuntHost {
   addItem(id: number, count: number, change?: PlayerChangeInfo): PlayerChangeInfo;
   removeItem(id: number, count: number, change?: PlayerChangeInfo): PlayerChangeInfo;
   addNextPackage<Desc extends DescMessage>(msgId: number, schema: Desc, message: MessageShape<Desc>): void;
+  getPlayerByUid?(uid: number): TraceHuntPeer | undefined;
+  getRecommendCandidates?(): Iterable<TraceHuntPeer>;
+  isFriend?(uid: number): boolean;
+  isStarFriend?(uid: number): boolean;
 }
 
 function randomIntInclusive(min: number, max: number): number {
@@ -64,6 +78,7 @@ export class TraceHuntManager {
 
   huntPlayerUid = 0;
   huntBossId = 0;
+  huntDifficulty = 1;
   buildId = 0n;
 
   bosses = new Map<number, TraceHuntBoss>();
@@ -275,7 +290,8 @@ export class TraceHuntManager {
   }
 
   getHuntCost(): TraceHuntSelfHuntExtraCostDef | undefined {
-    const times = Math.max(this.huntCount, this.host.gameData.traceHuntSelfHuntExtraCostDataTable.size());
+    if (this.huntCount <= 0) return undefined;
+    const times = Math.min(this.huntCount, this.host.gameData.traceHuntSelfHuntExtraCostDataTable.size());
     return this.host.gameData.traceHuntSelfHuntExtraCostDataTable.get(times);
   }
 
@@ -333,31 +349,68 @@ export class TraceHuntManager {
     return change;
   }
 
-  apply(ownerUid: number, bossId: number, buildId: bigint): boolean {
-    if (!this.isHunting() || this.isHuntComplete()) return false;
-    const cost = this.getHuntCost();
-    if (cost && !this.host.hasItem(cost.ExtraCost1Tid, cost.ExtraCost1Qty)) return false;
+  verifyStar(score: number, reportedStar: number, difficulty: number): number {
+    const diff = difficulty > 0 ? difficulty : 1;
+    let earned = 0;
+    for (const def of this.host.gameData.traceHuntStarDataTable) {
+      if (def.Difficulty === diff && score >= def.ScoreNeed && def.Star > earned) {
+        earned = def.Star;
+      }
+    }
+    const levelMax = this.host.gameData.traceHuntLevelDataTable.get(this.level)?.MaxStar ?? 7;
+    const cappedReported = Math.min(Math.max(reportedStar, 0), 7);
+    return Math.min(earned, levelMax, cappedReported);
+  }
+
+  apply(ownerUid: number, bossId: number, buildId: bigint, difficulty = 1): boolean {
+    if (ownerUid === this.uid) {
+      if (!this.isHunting() || this.isHuntComplete()) return false;
+      const cost = this.getHuntCost();
+      if (cost && !this.host.hasItem(cost.ExtraCost1Tid, cost.ExtraCost1Qty)) return false;
+    } else {
+      const target = this.host.getPlayerByUid?.(ownerUid);
+      if (!target) return false;
+      const targetMgr = target.traceHuntManager;
+      if (targetMgr.bossId !== bossId || !targetMgr.isHunting() || targetMgr.isHuntComplete()) {
+        return false;
+      }
+      if (this.huntPermits < this.getOtherHuntPermitCost()) return false;
+    }
     this.huntPlayerUid = ownerUid;
     this.huntBossId = bossId;
+    this.huntDifficulty = difficulty > 0 ? difficulty : 1;
     this.buildId = buildId;
     return true;
   }
 
-  settle(_score: number, _stars: number): PlayerChangeInfo | null {
+  settle(score: number, stars: number): PlayerChangeInfo | null {
     if (this.huntBossId === 0 || this.huntPlayerUid === 0) return null;
+
+    const ownerUid = this.huntPlayerUid;
+    const bossId = this.huntBossId;
+    const difficulty = this.huntDifficulty;
+    this.huntPlayerUid = 0;
+    this.huntBossId = 0;
 
     const change = new PlayerChangeInfo();
     const logs: TraceHuntLog[] = [];
     change.extraData = logs;
 
-    if (this.huntPlayerUid === this.uid) {
+    const verifiedStar = this.verifyStar(score, stars, difficulty);
+    if (verifiedStar <= 0) {
+      return change;
+    }
+
+    // shortcut: scales hunt progress by verified star (1000/star) because official damage-to-progress formula is server-only
+    const progress = Math.min(TRACE_HUNT_MAX_HUNT_PROGRESS, verifiedStar * 1000);
+
+    if (ownerUid === this.uid) {
       const cost = this.getHuntCost();
       if (cost) {
         if (!this.host.hasItem(cost.ExtraCost1Tid, cost.ExtraCost1Qty)) return null;
         this.host.removeItem(cost.ExtraCost1Tid, cost.ExtraCost1Qty, change);
       }
 
-      const progress = 3500;
       logs.push(new TraceHuntLog(11, this.host.playerName, String(progress)));
       if (this.bossCreateTime === 0) {
         this.bossCreateTime = getCurrentServerTime();
@@ -366,14 +419,49 @@ export class TraceHuntManager {
       this.huntProgress = Math.min(this.huntProgress + progress, TRACE_HUNT_MAX_HUNT_PROGRESS);
       this.huntCount++;
       this.huntLogs.push(...logs);
+      this.addExp(50);
+      this.host.addItem(TRACE_HUNT_TOKEN_ID, this.getRandomMedals(), change);
       this.save();
     } else {
-      return null;
+      const target = this.host.getPlayerByUid?.(ownerUid);
+      if (!target) return null;
+      const targetMgr = target.traceHuntManager;
+      if (targetMgr.bossId !== bossId || !targetMgr.isHunting() || targetMgr.isHuntComplete()) {
+        return null;
+      }
+      const costQty = this.getOtherHuntPermitCost();
+      if (this.huntPermits < costQty) return null;
+
+      targetMgr.huntProgress = Math.min(targetMgr.huntProgress + progress, TRACE_HUNT_MAX_HUNT_PROGRESS);
+      const assistLog = new TraceHuntLog(11, this.host.playerName, String(progress));
+      targetMgr.huntLogs.push(assistLog);
+      targetMgr.save();
+      logs.push(assistLog);
+
+      this.grantAssistReward(bossId, costQty, change);
     }
 
-    this.addExp(50);
-    this.host.addItem(TRACE_HUNT_TOKEN_ID, this.getRandomMedals(), change);
     return change;
+  }
+
+  getRecommendations(): TraceHuntRecommendation[] {
+    const out: TraceHuntRecommendation[] = [];
+    for (const peer of this.host.getRecommendCandidates?.() ?? []) {
+      if (peer.uid === this.uid) continue;
+      const mgr = peer.traceHuntManager;
+      if (!mgr.isHunting() || mgr.isHuntComplete() || mgr.bossCreateTime <= 0) continue;
+      out.push(
+        create(TraceHuntRecommendationSchema, {
+          OwnerUID: BigInt(peer.uid),
+          BossID: mgr.bossId,
+          BossCreateTime: BigInt(mgr.bossCreateTime),
+          IsFriend: this.host.isFriend?.(peer.uid) ?? false,
+          IsStar: this.host.isStarFriend?.(peer.uid) ?? false,
+          Info: peer.getFriendProto(),
+        })
+      );
+    }
+    return out;
   }
 
   private getOtherHuntPermitCost(): number {
@@ -405,13 +493,12 @@ export class TraceHuntManager {
     this.save();
   }
 
-  settleNpc(bossId: number, _difficulty: number, _score: number, star: number): PlayerChangeInfo | null {
+  settleNpc(bossId: number, difficulty: number, score: number, star: number): PlayerChangeInfo | null {
     // shortcut: matches NPC bossId across all ControlIds without enforcing active controlId rotation
     if (!this.isNpcBoss(bossId)) return null;
-    // shortcut: stars clamped without battle verification, upgrade when server-side battle scoring exists
-    const clampedStar = Math.min(Math.max(star, 0), 7);
+    const verifiedStar = this.verifyStar(score, star, difficulty);
     const change = new PlayerChangeInfo();
-    if (clampedStar >= 1) {
+    if (verifiedStar >= 1) {
       const costQty = this.getOtherHuntPermitCost();
       if (this.huntPermits < costQty) return null;
       this.grantAssistReward(bossId, costQty, change);

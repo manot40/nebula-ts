@@ -13,7 +13,8 @@ import {
   LastReadStorySetSchema,
   StringSchema,
 } from '@nebula/proto/gen/Public_pb';
-import { PlayerErrorCode } from '@nebula/shared';
+import { RedeemCodeRespSchema } from '@nebula/proto/gen/RedeemCode_pb';
+import { GOLD_ITEM_ID, PlayerErrorCode, getCurrentServerTime } from '@nebula/shared';
 import { PacketTestHarness } from './harness';
 
 const MALL_ACTIVITY_PRODUCT = 'pack.18_qd';
@@ -119,5 +120,44 @@ describe('ShopAccountSocialParityTest', () => {
     const redeemResp = await client.send(NetMsgId.redeem_code_req, StringSchema, { Value: 'INVALID' });
     expect(redeemResp.msgId).toBe(NetMsgId.redeem_code_failed_ack);
     expect(redeemResp.parse(ErrorSchema).Code).toBe(PlayerErrorCode.ErrRedeemCodeInvalid);
+  });
+
+  test('redeem_code_req validates catalog, expiry, grants items, and persists usage across relog', async () => {
+    const redeemCodes = new Map([
+      ['WELCOME100', { code: 'WELCOME100', items: { [GOLD_ITEM_ID]: 100 } }],
+      [
+        'EXPIRED1',
+        { code: 'EXPIRED1', items: { [GOLD_ITEM_ID]: 50 }, expireAt: getCurrentServerTime() - 60 },
+      ],
+    ]);
+    const rt = await PacketTestHarness.createRuntime();
+    rt.redeemCodes.clear();
+    for (const [k, v] of redeemCodes) rt.redeemCodes.set(k, v);
+    const client = await PacketTestHarness.createClient(rt);
+
+    const unknown = await client.send(NetMsgId.redeem_code_req, StringSchema, { Value: 'NOPE' });
+    expect(unknown.msgId).toBe(NetMsgId.redeem_code_failed_ack);
+    expect(unknown.parse(ErrorSchema).Code).toBe(PlayerErrorCode.ErrRedeemCodeInvalid);
+
+    const expired = await client.send(NetMsgId.redeem_code_req, StringSchema, { Value: 'expired1' });
+    expect(expired.msgId).toBe(NetMsgId.redeem_code_failed_ack);
+    expect(expired.parse(ErrorSchema).Code).toBe(PlayerErrorCode.ErrRedeemCodeInvalid);
+
+    const goldBefore = client.player.inventory.getResourceCount(GOLD_ITEM_ID);
+    const ok = await client.send(NetMsgId.redeem_code_req, StringSchema, { Value: ' welcome100 ' });
+    expect(ok.msgId).toBe(NetMsgId.redeem_code_succeed_ack);
+    const ack = ok.parse(RedeemCodeRespSchema);
+    expect(ack.Items.length).toBe(1);
+    expect(ack.Items[0]?.Tid).toBe(GOLD_ITEM_ID);
+    expect(ack.Items[0]?.Qty).toBe(100);
+    expect(ack.Change).toBeDefined();
+    expect(client.player.inventory.getResourceCount(GOLD_ITEM_ID)).toBe(goldBefore + 100);
+
+    const relogged = await client.relog();
+    expect(relogged.inventory.getResourceCount(GOLD_ITEM_ID)).toBe(goldBefore + 100);
+
+    const dup = await client.send(NetMsgId.redeem_code_req, StringSchema, { Value: 'WELCOME100' });
+    expect(dup.msgId).toBe(NetMsgId.redeem_code_failed_ack);
+    expect(dup.parse(ErrorSchema).Code).toBe(PlayerErrorCode.ErrRedeemCodeAlreadyUsed);
   });
 });

@@ -342,6 +342,7 @@ export class TraceHuntControlDef extends BaseDef {
   BossList: number[] = [];
   OtherHuntCost1Tid = 0;
   OtherHuntCost1Qty = 0;
+  StarDropCount: number[] = [];
   StartTime = '';
   EndTime = '';
 
@@ -390,5 +391,16 @@ export class TraceHuntSelfHuntExtraCostDef extends BaseDef {
 
   override getId(): number {
     return this.Times;
+  }
+}
+
+export class TraceHuntStarDef extends BaseDef {
+  Id = 0;
+  Star = 0;
+  Difficulty = 0;
+  ScoreNeed = 0;
+
+  override getId(): number {
+    return this.Id;
   }
 }

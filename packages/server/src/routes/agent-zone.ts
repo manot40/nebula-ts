@@ -2,6 +2,7 @@ import type { Server } from 'bun';
 import { decodeMsgId, getMsgIdName } from '@nebula/proto';
 import { KeyedLock, decryptBasic, decryptGCM, encryptBasic, encryptGCM } from '@nebula/shared';
 import type { HttpContext } from '../context';
+import { loadRedeemCodes } from '../handlers/mall';
 import { createHandlerRegistry } from '../handlers/registry';
 import { requiresPlayer, requiresSession } from '../handlers/types';
 import type { GameSession } from '../session';
@@ -44,7 +45,7 @@ function getClientIp(request: Request, server: BunServer): string {
 export function createAgentZoneHandler(ctx: HttpContext): {
   handle(request: Request, server: BunServer): Promise<Response>;
 } {
-  const handlers = createHandlerRegistry(ctx);
+  const handlers = createHandlerRegistry({ ...ctx, redeemCodes: loadRedeemCodes() });
   const log = ctx.log.child('AgentZone');
   const sessionLock = new KeyedLock<string>();
 

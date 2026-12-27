@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import type { StarTowerEventDef } from '@nebula/model';
+import { ItemSubType, type StarTowerEventDef } from '@nebula/model';
 import {
   InteractSelectRespSchema,
   InteractSelectResp_SuccessSchema,
@@ -101,6 +101,7 @@ export class StarTowerNpcEventCase extends StarTowerBaseCase {
         else completed = false;
         break;
       case 10204:
+      case 10302:
       case 10303:
       case 10403:
       case 10503:
@@ -109,9 +110,13 @@ export class StarTowerNpcEventCase extends StarTowerBaseCase {
       case 12802:
         this.addCoin(30, change);
         break;
-      case 10302:
+      case 10301:
+        if (this.spendRandomSubNotes(5, change)) this.addCoin(150, change);
+        else completed = false;
+        break;
       case 10401:
-        completed = false;
+        if (this.spendRandomSubNotes(10, change)) this.addRarePotentialSelector(rsp);
+        else completed = false;
         break;
       case 10501:
         this.addCoin(randomChance(0.5) ? 200 : -100, change);
@@ -218,6 +223,37 @@ export class StarTowerNpcEventCase extends StarTowerBaseCase {
   private spendCoin(amount: number, change: PlayerChangeInfo): boolean {
     if (this.game.getResCount(TOWER_COIN_ITEM_ID) < amount) return false;
     this.addCoin(-amount, change);
+    return true;
+  }
+
+  private spendRandomSubNotes(amount: number, change: PlayerChangeInfo): boolean {
+    const owned: Array<[number, number]> = [];
+    let total = 0;
+    for (const [tid, qty] of this.game.items.entries()) {
+      if (qty <= 0) continue;
+      if (this.game.manager.host.gameData.itemDataTable.get(tid)?.Stype !== ItemSubType.SubNoteSkill) {
+        continue;
+      }
+      owned.push([tid, qty]);
+      total += qty;
+    }
+    if (total < amount) return false;
+
+    const singles = owned.filter(([, qty]) => qty >= amount);
+    if (singles.length > 0) {
+      const pick = singles[Math.floor(Math.random() * singles.length)]!;
+      this.game.addItem(pick[0], -amount, change);
+      return true;
+    }
+
+    shuffle(owned);
+    let remaining = amount;
+    for (const [tid, qty] of owned) {
+      if (remaining <= 0) break;
+      const take = Math.min(qty, remaining);
+      this.game.addItem(tid, -take, change);
+      remaining -= take;
+    }
     return true;
   }
 

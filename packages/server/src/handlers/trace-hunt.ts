@@ -24,7 +24,8 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       const ok = getPlayer(session).traceHuntManager.apply(
         Number(req.OwnerUID),
         req.BossID,
-        req.Build?.BuildId ?? 0n
+        req.Build?.BuildId ?? 0n,
+        req.Difficulty
       );
       return session!.encodeMsg(
         ok ? NetMsgId.trace_hunt_apply_succeed_ack : NetMsgId.trace_hunt_apply_failed_ack
@@ -85,7 +86,9 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
       return session!.encodeMessage(
         NetMsgId.trace_hunt_recommend_succeed_ack,
         TraceHuntRecommendRespSchema,
-        create(TraceHuntRecommendRespSchema)
+        create(TraceHuntRecommendRespSchema, {
+          Recommendations: getPlayer(session).traceHuntManager.getRecommendations(),
+        })
       );
     },
   });
@@ -106,6 +109,7 @@ export function registerTraceHuntHandlers(handlers: HandlerRegistry): void {
         create(TraceHuntSettleRespSchema, {
           Level: manager.level,
           Exp: manager.exp,
+          ChangeInfo: change.toProto(),
           SelfHuntTimes: manager.huntCount,
           BossCreateTime: BigInt(manager.bossCreateTime),
           HuntLog: logs.map((l) => l.toProto()),

@@ -5,7 +5,7 @@ import { ItemParamMap } from '@nebula/shared';
 import { PacketTestHarness } from './harness';
 
 test('a request writes each whole document once, with its final state', async () => {
-  const { runtime, player } = await PacketTestHarness.createClient();
+  const { runtime, player } = await PacketTestHarness.createClient(await PacketTestHarness.createRuntime());
   await player.flushWrites();
   const replaceOne = spyOn(runtime.gameStore, 'replaceOne');
 
@@ -68,7 +68,7 @@ test('friend list loads offline friends concurrently and energy sends skip the l
 });
 
 test('gacha history returns the newest pulls oldest-first and bounds the read', async () => {
-  const { runtime, player } = await PacketTestHarness.createClient();
+  const { runtime, player } = await PacketTestHarness.createClient(await PacketTestHarness.createRuntime());
   const storageId = [...runtime.gameData.gachaStorageDataTable][0]!.Id;
   const now = Math.floor(Date.now() / 1000);
   for (const time of [now - 5, now - 1, now - 9, now - 400 * 86400]) {
@@ -83,7 +83,7 @@ test('gacha history returns the newest pulls oldest-first and bounds the read', 
 });
 
 test('multi-item sweep coalesces per-document updates and flushes distinct collections concurrently', async () => {
-  const { runtime, player } = await PacketTestHarness.createClient();
+  const { runtime, player } = await PacketTestHarness.createClient(await PacketTestHarness.createRuntime());
   await player.flushWrites();
 
   let active = 0;
@@ -142,7 +142,7 @@ test('multi-item sweep coalesces per-document updates and flushes distinct colle
 });
 
 test('a direct save during a flush commit reaches the store before the flush ends', async () => {
-  const { runtime, player } = await PacketTestHarness.createClient();
+  const { runtime, player } = await PacketTestHarness.createClient(await PacketTestHarness.createRuntime());
   await player.flushWrites();
 
   const update = runtime.gameStore.updateFields.bind(runtime.gameStore);
@@ -164,7 +164,7 @@ test('a direct save during a flush commit reaches the store before the flush end
 });
 
 test('overlapping flushes run one at a time and a failed flush does not block the next', async () => {
-  const { player } = await PacketTestHarness.createClient();
+  const { player } = await PacketTestHarness.createClient(await PacketTestHarness.createRuntime());
   await player.flushWrites();
 
   const order: string[] = [];

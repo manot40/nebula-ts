@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { StarTowerBuild } from '@nebula/game';
 import { fromBinary } from '@bufbuild/protobuf';
 import { decodeMsg, NetMsgId } from '@nebula/proto';
@@ -32,7 +32,7 @@ import {
   BuildConvertSubmitRespSchema,
 } from '@nebula/proto/gen/BuildConvertSubmit_pb';
 import { ActivityQuestSchema, ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
-import { PacketTestHarness } from './harness';
+import { PacketTestHarness, type HarnessRuntime } from './harness';
 
 async function activateActivities(
   client: Awaited<ReturnType<typeof PacketTestHarness.createClient>>,
@@ -46,9 +46,14 @@ async function activateActivities(
   client.player.activityManager.init();
 }
 
+let rt: HarnessRuntime;
+beforeAll(async () => {
+  rt = await PacketTestHarness.createRuntime();
+});
+
 describe('ActivityParityTest', () => {
   test('towerDefense quests evaluate from stage stars, replay updates stars, and claims persist', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [102001]);
 
     const getTd = async () =>
@@ -154,7 +159,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('penguinCard endless save, multi-activity settle, quest evaluation and claims persist', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [800001, 800003, 800005]);
 
     const getPc = async (actId: number) =>
@@ -263,7 +268,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('followSocialMedia share reward encodes reverse-byte bitmask and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [211001]);
 
     const beforeGem = client.player.inventory.getResourceCount(2);
@@ -312,7 +317,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('periodicQuest claims single, claim-all, final reward and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [101002]);
 
     const getPeriodic = async () =>
@@ -388,7 +393,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('avg activity claims level reward once and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [1010002]);
 
     const beforeGem = client.player.inventory.getResourceCount(2);
@@ -428,7 +433,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('double activity tracks energy quests, supports single and claim-all, and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [103001]);
 
     const getDouble = async () =>
@@ -501,7 +506,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('mailBind claims once and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [211002]);
 
     const getMailBind = async () =>
@@ -529,7 +534,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('advertise and historyStory entries are emitted in activity detail', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [201001, 1110002]);
 
     const list = (await client.send(NetMsgId.activity_detail_req)).parse(ActivityRespSchema).List;
@@ -540,7 +545,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('cookie settle grants first-clear reward on threshold, tracks maxScore, and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [400001]);
 
     const getCookie = async () =>
@@ -610,7 +615,7 @@ describe('ActivityParityTest', () => {
   });
 
   test('bdConvert lists builds, submits builds up to MaxSub, claims group rewards, and persists', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [500001]);
 
     const b1 = new StarTowerBuild(client.player.starTowerManager);
@@ -684,7 +689,7 @@ describe('ActivityParityTest', () => {
 
 describe('MiningActivity', () => {
   test('detail, apply, dig, treasure auto-advance, moveToNextLayer, story, quests, and relog persistence', async () => {
-    const client = await PacketTestHarness.createClient();
+    const client = await PacketTestHarness.createClient(rt);
     await activateActivities(client, [400014, 400000]);
 
     const getMining = async (actId: number) =>

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
 import { MallLoginActivity, matchesResidentGoodsAppear, matchesShopCondition } from '@nebula/game';
 import { QuestCondition } from '@nebula/model';
@@ -19,20 +20,64 @@ import {
   ChangeInfoSchema,
   CollectRespSchema,
   ErrorSchema,
+  ItemTplSchema,
   NilSchema,
   ResidentShopSchema,
   StringSchema,
   type ResidentShop,
 } from '@nebula/proto/gen/Public_pb';
+import { RedeemCodeRespSchema } from '@nebula/proto/gen/RedeemCode_pb';
 import { ResidentShopGetReqSchema, ResidentShopGetRespSchema } from '@nebula/proto/gen/ResidentShopGet_pb';
 import {
   ResidentShopPurchaseReqSchema,
   ResidentShopPurchaseRespSchema,
 } from '@nebula/proto/gen/ResidentShopPurchase_pb';
-import { PlayerErrorCode, UNLIMITED_STOCK, getCurrentServerTime, javaStringHashCode } from '@nebula/shared';
+import {
+  ItemParamMap,
+  PlayerErrorCode,
+  UNLIMITED_STOCK,
+  getCurrentServerTime,
+  javaStringHashCode,
+} from '@nebula/shared';
 import { getPlayer } from './helpers';
 import type { NetHandler } from './types';
 import type { HandlerRegistryDependencies } from './registry';
+
+export interface RedeemCodeEntry {
+  readonly code: string;
+  readonly items: Record<number, number>;
+  readonly expireAt?: number;
+}
+
+// shortcut: static JSON catalog loaded at startup without global use-count caps or admin reload command
+export function loadRedeemCodes(filePath = './data/redeem-codes.json'): Map<string, RedeemCodeEntry> {
+  const map = new Map<string, RedeemCodeEntry>();
+  if (!existsSync(filePath)) return map;
+  try {
+    const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;
+    const entries = Array.isArray(raw) ? raw : [];
+    for (const row of entries) {
+      if (!row || typeof row !== 'object') continue;
+      const obj = row as Record<string, unknown>;
+      if (typeof obj.code !== 'string' || !obj.items || typeof obj.items !== 'object') continue;
+      const code = obj.code.trim().toUpperCase();
+      if (!code) continue;
+      const items: Record<number, number> = {};
+      for (const [tidStr, qty] of Object.entries(obj.items as Record<string, unknown>)) {
+        const tid = Number(tidStr);
+        if (Number.isFinite(tid) && tid > 0 && typeof qty === 'number' && qty > 0) {
+          items[tid] = qty;
+        }
+      }
+      if (Object.keys(items).length === 0) continue;
+      const expireAt = typeof obj.expireAt === 'number' ? obj.expireAt : undefined;
+      map.set(code, expireAt !== undefined ? { code, items, expireAt } : { code, items });
+    }
+  } catch {
+    return map;
+  }
+  return map;
+}
 
 export function registerMallHandlers(
   handlers: Map<number, NetHandler>,
@@ -427,12 +472,39 @@ export function registerMallHandlers(
   });
 
   handlers.set(NetMsgId.redeem_code_req, {
-    handle(session) {
-      // shortcut: no server-side redeem code catalog exists yet; returns ErrRedeemCodeInvalid until a redeem code table/config is added
+    handle(session, message) {
+      const player = getPlayer(session);
+      const req = decodeMessage(StringSchema, message);
+      const code = req.Value.trim().toUpperCase();
+      const entry = code ? deps.redeemCodes?.get(code) : undefined;
+      if (!entry || (entry.expireAt && entry.expireAt > 0 && getCurrentServerTime() > entry.expireAt)) {
+        return session!.encodeMessage(
+          NetMsgId.redeem_code_failed_ack,
+          ErrorSchema,
+          create(ErrorSchema, { Code: PlayerErrorCode.ErrRedeemCodeInvalid })
+        );
+      }
+      if (player.progress.hasRedeemedCode(code)) {
+        return session!.encodeMessage(
+          NetMsgId.redeem_code_failed_ack,
+          ErrorSchema,
+          create(ErrorSchema, { Code: PlayerErrorCode.ErrRedeemCodeAlreadyUsed })
+        );
+      }
+      const rewardMap = new ItemParamMap();
+      const items = [];
+      for (const [tidStr, qty] of Object.entries(entry.items)) {
+        const tid = Number(tidStr);
+        if (tid <= 0 || qty <= 0) continue;
+        rewardMap.add(tid, qty);
+        items.push(create(ItemTplSchema, { Tid: tid, Qty: qty }));
+      }
+      const change = player.inventory.addItems(rewardMap);
+      player.progress.markCodeRedeemed(code);
       return session!.encodeMessage(
-        NetMsgId.redeem_code_failed_ack,
-        ErrorSchema,
-        create(ErrorSchema, { Code: PlayerErrorCode.ErrRedeemCodeInvalid })
+        NetMsgId.redeem_code_succeed_ack,
+        RedeemCodeRespSchema,
+        create(RedeemCodeRespSchema, { Items: items, Change: change.toProto() })
       );
     },
   });

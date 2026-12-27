@@ -149,6 +149,7 @@ import {
   TraceHuntLevelDef,
   TraceHuntNpcBossDef,
   TraceHuntSelfHuntExtraCostDef,
+  TraceHuntStarDef,
   VampireSurvivorDef,
   VampireSurvivorQuestDef,
   VampireTalentDef,
@@ -615,6 +616,9 @@ export const DEF_REGISTRY: readonly DefTableSpec<GameData, BaseDef>[] = [
   }),
   makeDefSpec('TraceHuntSelfHuntExtraCost.json', TraceHuntSelfHuntExtraCostDef, {
     getTable: (gd) => gd.traceHuntSelfHuntExtraCostDataTable,
+  }),
+  makeDefSpec('TraceHuntStar.json', TraceHuntStarDef, {
+    getTable: (gd) => gd.traceHuntStarDataTable,
   }),
 
   // ===== Dorm (13) =====

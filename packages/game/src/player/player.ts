@@ -121,6 +121,7 @@ export interface PlayerDeps {
   readonly getAccountByUid?: (uid: string) => Promise<PlayerAccount | null>;
   readonly getPlayerByUid?: (uid: number) => Promise<Player | null>;
   readonly getCachedPlayerByUid?: (uid: number) => Player | undefined;
+  readonly getCachedPlayers?: () => ReadonlyMap<number, Player>;
   readonly getScoreBossControlId?: () => number;
   readonly getTraceHuntControlId?: () => number;
   readonly getActivityModule?: () => ActivityModule | undefined;
@@ -257,6 +258,8 @@ export class Player {
       queueWrite: (fn) => this.queueWrite(fn),
       updateFields: (col, id, fields) => this.store.updateFields(col, id, fields),
       replaceOne: (col, id, doc) => this.store.replaceOne(col, id, doc),
+      hasCharacter: (charId) => this.characters.hasCharacter(charId),
+      hasDisc: (discId) => this.characters.hasDisc(discId),
       getValidPresetId: (presetId, charIds) => {
         if (presetId <= 0n) return 0n;
         const preset = this.starTowerManager.getPresetById(presetId);
@@ -507,6 +510,10 @@ export class Player {
       addItem: (id, count, change) => this.inventory.addItem(id, count, change),
       removeItem: (id, count, change) => this.inventory.removeItem(id, count, change),
       addNextPackage: (msgId, schema, message) => this.addNextPackage(msgId, schema, message),
+      getPlayerByUid: (uid) => deps.getCachedPlayerByUid?.(uid),
+      getRecommendCandidates: () => deps.getCachedPlayers?.().values() ?? [],
+      isFriend: (uid) => this.friendList.friends.has(uid),
+      isStarFriend: (uid) => this.friendList.friends.get(uid)?.star === true,
     });
     const getOrFallbackDrillModule = () =>
       deps.getJointDrillModule?.() ??
@@ -988,6 +995,8 @@ export class Player {
 
   editTitle(prefix: number, suffix: number): boolean {
     if (!this.inventory.titles.has(prefix) || !this.inventory.titles.has(suffix)) return false;
+    if (prefix !== 0 && this.deps.gameData.titleDataTable.get(prefix)?.TitleType !== 1) return false;
+    if (suffix !== 0 && this.deps.gameData.titleDataTable.get(suffix)?.TitleType !== 2) return false;
     if (this.titlePrefix === prefix && this.titleSuffix === suffix) return true;
     this.titlePrefix = prefix;
     this.titleSuffix = suffix;
@@ -1039,8 +1048,11 @@ export class Player {
 
   setShowChars(charIds: readonly number[]): boolean {
     if (charIds.length > this.showChars.length) return false;
+    const seen = new Set<number>();
     for (const id of charIds) {
-      if (id !== 0 && !this.characters.hasCharacter(id)) return false;
+      if (id === 0) continue;
+      if (seen.has(id) || !this.characters.hasCharacter(id)) return false;
+      seen.add(id);
     }
     this.showChars = [0, 0, 0];
     for (let i = 0; i < charIds.length; i++) this.showChars[i] = charIds[i]!;
@@ -1050,11 +1062,13 @@ export class Player {
 
   setHonor(honorIds: readonly number[]): boolean {
     if (honorIds.length > this.honor.length) return false;
+    const seen = new Set<number>();
     for (const id of honorIds) {
       if (id === 0) continue;
-      if (!this.inventory.hasHonor(id)) return false;
+      if (seen.has(id) || !this.inventory.hasHonor(id)) return false;
       const def = this.deps.gameData.honorDataTable.get(id);
       if (!def || !def.valid) return false;
+      seen.add(id);
     }
     this.honor = [0, 0, 0];
     for (let i = 0; i < honorIds.length; i++) this.honor[i] = honorIds[i]!;
@@ -1534,9 +1548,12 @@ export class Player {
       TitlePrefix: this.titlePrefix,
       TitleSuffix: this.titleSuffix,
       LastLoginTime: BigInt(this.lastLogin) * 1_000_000n,
-      CharShows: this.showChars.map((charId) =>
-        create(CharShowSchema, { CharId: charId, Level: 1, Skin: charId * 100 + 1 })
-      ),
+      CharShows: this.showChars.map((charId) => {
+        const ch = this.characters.getCharacterById(charId);
+        if (ch) return create(CharShowSchema, { CharId: ch.charId, Level: ch.level, Skin: ch.skin });
+        if (charId === 0) return create(CharShowSchema, {});
+        return create(CharShowSchema, { CharId: charId, Level: 1, Skin: charId * 100 + 1 });
+      }),
       Honors: this.honor.map((id) => this.getHonorInfo(id)),
     });
   }

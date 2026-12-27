@@ -83,8 +83,10 @@ function makeGameData(): GameData {
 
   const t1 = new TitleDef();
   t1.Id = 1;
+  t1.TitleType = 1;
   const t2 = new TitleDef();
   t2.Id = 2;
+  t2.TitleType = 2;
   gd.titleDataTable.add(t1);
   gd.titleDataTable.add(t2);
   return gd;

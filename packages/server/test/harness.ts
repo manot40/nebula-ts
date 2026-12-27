@@ -9,6 +9,7 @@ import {
 import type { AccountRecord, GameData } from '@nebula/model';
 import { CommandManager, type Player } from '@nebula/game';
 import { createLogger, type AppConfig } from '@nebula/shared';
+import type { RedeemCodeEntry } from '../src/handlers/mall';
 import { createHandlerRegistry, type HandlerRegistry } from '../src/handlers/registry';
 import { createGameModules, type GameModules } from '../src/modules';
 import { GameSession } from '../src/session';
@@ -26,10 +27,12 @@ export interface HarnessRuntime extends GameModules {
   readonly accountStore: InMemoryAccountStore;
   readonly gameStore: InMemoryGameStore;
   readonly commandManager: CommandManager;
+  readonly redeemCodes: Map<string, RedeemCodeEntry>;
   readonly handlers: HandlerRegistry;
 }
 
 let accountSeq = 0;
+let defaultRuntime: Promise<HarnessRuntime> | undefined;
 
 export class PacketTestClient {
   constructor(
@@ -107,12 +110,14 @@ export const PacketTestHarness = {
       log,
     });
 
+    const redeemCodes = new Map<string, RedeemCodeEntry>();
     const handlers = createHandlerRegistry({
       ...modules,
       gameData,
       config,
       accountStore,
       commandManager,
+      redeemCodes,
       log,
     });
 
@@ -123,12 +128,14 @@ export const PacketTestHarness = {
       gameStore,
       ...modules,
       commandManager,
+      redeemCodes,
       handlers,
     };
   },
 
   async createClient(runtime?: HarnessRuntime): Promise<PacketTestClient> {
-    const rt = runtime ?? (await PacketTestHarness.createRuntime());
+    // Share one runtime across default createClient() calls; tests mutating runtime state pass createRuntime().
+    const rt = runtime ?? (await (defaultRuntime ??= PacketTestHarness.createRuntime()));
     const email = `test-${++accountSeq}@nebula.test`;
     const account = await rt.accountStore.create(email);
     if (!account) throw new Error(`Failed to create account ${email}`);

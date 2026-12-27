@@ -12,7 +12,10 @@ import {
   CharDatingBranchBSelectRespSchema,
 } from '@nebula/proto/gen/CharDatingBranchBSelect_pb';
 import { CharDatingEventRewardReceiveReqSchema } from '@nebula/proto/gen/CharDatingEventRewardReceive_pb';
-import { CharDatingLandmarkSelectReqSchema } from '@nebula/proto/gen/CharDatingLandmarkSelect_pb';
+import {
+  CharDatingLandmarkSelectReqSchema,
+  CharDatingLandmarkSelectRespSchema,
+} from '@nebula/proto/gen/CharDatingLandmarkSelect_pb';
 import { CharGemRenamePresetReqSchema } from '@nebula/proto/gen/CharGemRenamePreset_pb';
 import { CharSkillUpgradeReqSchema } from '@nebula/proto/gen/CharSkillUpgrade_pb';
 import { CharSkinSetReqSchema } from '@nebula/proto/gen/CharSkinSet_pb';
@@ -110,10 +113,11 @@ describe('CharacterParityTest (Tier 1)', () => {
     );
     expect(landResp.msgId).toBe(NetMsgId.char_dating_landmark_select_succeed_ack);
 
+    const branchAOption = landResp.parse(CharDatingLandmarkSelectRespSchema).BranchAOptionIds[0]!;
     const branchAResp = await client.send(
       NetMsgId.char_dating_branch_a_select_req,
       CharDatingBranchASelectReqSchema,
-      { OptionId: 1 }
+      { OptionId: branchAOption }
     );
     expect(branchAResp.msgId).toBe(NetMsgId.char_dating_branch_a_select_succeed_ack);
 
@@ -301,5 +305,35 @@ describe('CharacterParityTest (Tier 1)', () => {
     });
     expect(renameResp.msgId).toBe(NetMsgId.char_gem_rename_preset_succeed_ack);
     expect(ch.getGemPreset(1).name).toBe('PresetTwo');
+  });
+
+  test('char_skill_upgrade_req requires character advanceLevel >= AdvanceNum', async () => {
+    const client = await PacketTestHarness.createClient();
+    const ch = client.player.characters.getCharacterById(CHAR_ID)!;
+    const gd = client.runtime.gameData;
+
+    const skillDef = gd.characterSkillUpgradeDataTable.get(ch.data.getSkillsUpgradeGroup(0) * 100 + 1)!;
+    expect(skillDef).toBeDefined();
+    expect(skillDef.AdvanceNum).toBeGreaterThan(0);
+
+    for (const [matId, matQty] of skillDef.materials.entries()) {
+      client.player.inventory.addItem(matId, matQty * 2);
+    }
+
+    ch.setAdvance(skillDef.AdvanceNum - 1);
+    const failResp = await client.send(NetMsgId.char_skill_upgrade_req, CharSkillUpgradeReqSchema, {
+      CharId: CHAR_ID,
+      Index: 1,
+    });
+    expect(failResp.msgId).toBe(NetMsgId.char_skill_upgrade_failed_ack);
+    expect(ch.skills[0]).toBe(1);
+
+    ch.setAdvance(skillDef.AdvanceNum);
+    const okResp = await client.send(NetMsgId.char_skill_upgrade_req, CharSkillUpgradeReqSchema, {
+      CharId: CHAR_ID,
+      Index: 1,
+    });
+    expect(okResp.msgId).toBe(NetMsgId.char_skill_upgrade_succeed_ack);
+    expect(ch.skills[0]).toBe(2);
   });
 });

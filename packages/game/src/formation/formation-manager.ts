@@ -9,6 +9,8 @@ export interface FormationHost {
   queueWrite(fn: () => Promise<void>): void;
   updateFields(collection: string, id: number, fields: GameDoc): Promise<void>;
   replaceOne(collection: string, id: number, doc: GameDoc): Promise<void>;
+  hasCharacter?(charId: number): boolean;
+  hasDisc?(discId: number): boolean;
   getValidPresetId?(preselectionId: bigint, charIds: readonly number[]): bigint;
 }
 
@@ -46,6 +48,22 @@ export class FormationManager {
     }
     if (info.DiscIds.length < 3 || info.DiscIds.length > 6) {
       return false;
+    }
+
+    const seenChars = new Set<number>();
+    for (const charId of info.CharIds) {
+      if (charId === 0) continue;
+      if (seenChars.has(charId)) return false;
+      if (this.host.hasCharacter && !this.host.hasCharacter(charId)) return false;
+      seenChars.add(charId);
+    }
+
+    const seenDiscs = new Set<number>();
+    for (const discId of info.DiscIds) {
+      if (discId === 0) continue;
+      if (seenDiscs.has(discId)) return false;
+      if (this.host.hasDisc && !this.host.hasDisc(discId)) return false;
+      seenDiscs.add(discId);
     }
 
     const presetId = this.host.getValidPresetId?.(info.PreselectionId, info.CharIds) ?? 0n;

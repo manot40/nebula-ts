@@ -81,7 +81,9 @@ test('daily and weekly quests claimed by id must be complete', async () => {
 });
 
 test('commands honour permissions stored on the account', async () => {
-  const { runtime, account, player } = await PacketTestHarness.createClient();
+  const { runtime, account, player } = await PacketTestHarness.createClient(
+    await PacketTestHarness.createRuntime()
+  );
   runtime.config.serverOptions.defaultPermissions = [];
   expect((await runtime.commandManager.invoke(player, '!give 1 x5')).message).toContain(
     'do not have permission'
@@ -107,7 +109,7 @@ test('login data carries saved vampire survivor records, with or without unlocke
 });
 
 test('items and resources stored in the old per-item collections move into the inventory once', async () => {
-  const client = await PacketTestHarness.createClient();
+  const client = await PacketTestHarness.createClient(await PacketTestHarness.createRuntime());
   const store = client.runtime.gameStore;
   const playerUid = client.player.uid;
   await client.player.flushWrites();

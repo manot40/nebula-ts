@@ -46,6 +46,7 @@ export class PlayerProgress {
 
   fateCards = new Set<number>();
   claimedFateCardQuests = new Set<number>();
+  redeemedCodes = new Set<string>();
 
   tutorialLog = new Map<number, TutorialLevelLog>();
 
@@ -98,6 +99,11 @@ export class PlayerProgress {
     );
     this.fateCards = toIntSet(doc.fateCards);
     this.claimedFateCardQuests = toIntSet(doc.claimedFateCardQuests);
+    this.redeemedCodes = new Set(
+      Array.isArray(doc.redeemedCodes)
+        ? doc.redeemedCodes.filter((c): c is string => typeof c === 'string')
+        : []
+    );
 
     this.tutorialLog.clear();
     for (const [key, value] of docEntries(doc.tutorialLog)) {
@@ -199,6 +205,16 @@ export class PlayerProgress {
     if (ids.length === 0) return;
     for (const id of ids) this.claimedFateCardQuests.add(id);
     this.host.queueWrite(() => this.host.addToSet('progress', this.uid, 'claimedFateCardQuests', [...ids]));
+  }
+
+  hasRedeemedCode(code: string): boolean {
+    return this.redeemedCodes.has(code);
+  }
+
+  markCodeRedeemed(code: string): void {
+    if (this.redeemedCodes.has(code)) return;
+    this.redeemedCodes.add(code);
+    this.host.queueWrite(() => this.host.addToSet('progress', this.uid, 'redeemedCodes', code));
   }
 
   saveTutorialLog(log: TutorialLevelLog): void {
@@ -304,6 +320,7 @@ export class PlayerProgress {
       vampireLog: mapToDoc(this.vampireLog, (v) => v.toDocument()),
       fateCards: this.fateCards,
       claimedFateCardQuests: this.claimedFateCardQuests,
+      redeemedCodes: [...this.redeemedCodes],
       tutorialLog: mapToDoc(this.tutorialLog, (v) => v.toDocument()),
     };
   }

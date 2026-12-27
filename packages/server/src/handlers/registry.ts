@@ -31,7 +31,7 @@ import { registerInstanceHandlers } from './instance';
 import { registerInventoryHandlers } from './inventory';
 import { registerJointDrillHandlers } from './joint-drill';
 import { registerMailHandlers } from './mail';
-import { registerMallHandlers } from './mall';
+import { registerMallHandlers, type RedeemCodeEntry } from './mall';
 import { registerPlayerAuthHandlers } from './player-auth';
 import { registerPlayerProfileHandlers } from './player-profile';
 import { registerQuestHandlers } from './quest';
@@ -62,6 +62,7 @@ export interface HandlerRegistryDependencies {
   readonly traceHuntModule?: TraceHuntModule | undefined;
   readonly payModule?: PayModule | undefined;
   readonly commandManager?: CommandManager | undefined;
+  readonly redeemCodes?: Map<string, RedeemCodeEntry> | undefined;
 }
 
 function createDummyHandler(failedAckId: number): NetHandler {

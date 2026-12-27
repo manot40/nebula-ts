@@ -9,8 +9,14 @@ import {
   CharAffinityQuestRewardReceiveReqSchema,
   CharAffinityQuestRewardReceiveRespSchema,
 } from '@nebula/proto/gen/CharAffinityQusetRewardReceive_pb';
-import { CharDatingBranchASelectReqSchema } from '@nebula/proto/gen/CharDatingBranchASelect_pb';
-import { CharDatingBranchBSelectReqSchema } from '@nebula/proto/gen/CharDatingBranchBSelect_pb';
+import {
+  CharDatingBranchASelectReqSchema,
+  CharDatingBranchASelectRespSchema,
+} from '@nebula/proto/gen/CharDatingBranchASelect_pb';
+import {
+  CharDatingBranchBSelectReqSchema,
+  CharDatingBranchBSelectRespSchema,
+} from '@nebula/proto/gen/CharDatingBranchBSelect_pb';
 import { CharDatingEventRewardReceiveReqSchema } from '@nebula/proto/gen/CharDatingEventRewardReceive_pb';
 import {
   CharDatingGiftSendReqSchema,
@@ -79,9 +85,73 @@ describe('dating, phone & affinity parity', () => {
     );
     expect(ok.msgId).toBe(NetMsgId.char_dating_landmark_select_succeed_ack);
     const ack = ok.parse(CharDatingLandmarkSelectRespSchema);
-    expect(ack.BranchAOptionIds).toEqual([1, 2]);
+    expect(ack.BranchAOptionIds.length).toBe(2);
+    expect(new Set(ack.BranchAOptionIds).size).toBe(2);
+    for (const id of ack.BranchAOptionIds) {
+      expect(id).toBeGreaterThanOrEqual(1);
+      expect(id).toBeLessThanOrEqual(5);
+    }
     expect(ack.Info?.CharId).toBe(CHAR_ID);
     expect(ch.datingCount).toBe(before + 1);
+
+    // Branch B before Branch A fails
+    expect(
+      (
+        await client.send(NetMsgId.char_dating_branch_b_select_req, CharDatingBranchBSelectReqSchema, {
+          OptionId: 1,
+        })
+      ).msgId
+    ).toBe(NetMsgId.char_dating_branch_b_select_failed_ack);
+
+    // Invalid Branch A option fails
+    expect(
+      (
+        await client.send(NetMsgId.char_dating_branch_a_select_req, CharDatingBranchASelectReqSchema, {
+          OptionId: 99,
+        })
+      ).msgId
+    ).toBe(NetMsgId.char_dating_branch_a_select_failed_ack);
+
+    // Valid Branch A returns BranchBOptionIds containing limited event BranchTag (1 for char 103 @ landmark 8)
+    const branchA = await client.send(
+      NetMsgId.char_dating_branch_a_select_req,
+      CharDatingBranchASelectReqSchema,
+      { OptionId: ack.BranchAOptionIds[0]! }
+    );
+    expect(branchA.msgId).toBe(NetMsgId.char_dating_branch_a_select_succeed_ack);
+    const branchAAck = branchA.parse(CharDatingBranchASelectRespSchema);
+    expect(branchAAck.BranchBOptionIds.length).toBe(2);
+    expect(branchAAck.BranchBOptionIds).toContain(1);
+
+    // Invalid Branch B option fails
+    expect(
+      (
+        await client.send(NetMsgId.char_dating_branch_b_select_req, CharDatingBranchBSelectReqSchema, {
+          OptionId: 99,
+        })
+      ).msgId
+    ).toBe(NetMsgId.char_dating_branch_b_select_failed_ack);
+
+    // Valid Branch B populates Info + Change and ends the game
+    const branchB = await client.send(
+      NetMsgId.char_dating_branch_b_select_req,
+      CharDatingBranchBSelectReqSchema,
+      { OptionId: 1 }
+    );
+    expect(branchB.msgId).toBe(NetMsgId.char_dating_branch_b_select_succeed_ack);
+    const branchBAck = branchB.parse(CharDatingBranchBSelectRespSchema);
+    expect(branchBAck.Info?.CharId).toBe(CHAR_ID);
+    expect(branchBAck.Change).toBeDefined();
+    expect(branchBAck.CharacterEventId).toBe(103301);
+
+    // Second Branch B fails because game ended
+    expect(
+      (
+        await client.send(NetMsgId.char_dating_branch_b_select_req, CharDatingBranchBSelectReqSchema, {
+          OptionId: 1,
+        })
+      ).msgId
+    ).toBe(NetMsgId.char_dating_branch_b_select_failed_ack);
 
     const relogged = await client.relog();
     expect(relogged.characters.getCharacterById(CHAR_ID)!.datingCount).toBe(before + 1);

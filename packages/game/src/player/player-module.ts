@@ -30,6 +30,7 @@ export class PlayerModule {
       removeFromCache: (player) => this.removeFromCache(player),
       getPlayerByUid: (uid) => this.getPlayer(uid),
       getCachedPlayerByUid: (uid) => this.getCachedPlayerByUid(uid),
+      getCachedPlayers: () => this.getCachedPlayers(),
     };
   }
 
