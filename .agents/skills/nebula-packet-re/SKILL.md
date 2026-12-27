@@ -6,7 +6,7 @@ description: >-
 
 # Nebula Packet & Protobuf Reverse Engineering
 
-Nebula handles encrypted client RPCs on `POST /agent-zone-1/` via `packages/server/src/routes/agent-zone.ts`, dispatching 2-byte big-endian `NetMsgId` opcodes (`packages/proto/src/msg-id.ts`) to `handlers.set(NetMsgId.<name>, ...)` entries in `packages/server/src/handlers/` using Protobuf-ES v2 schemas in `packages/proto/src/gen/*_pb.ts`.
+Nebula handles encrypted client RPCs on `POST /agent-zone-1/` via `packages/server/src/routes/agent-zone.ts`, dispatching 2-byte big-endian `NetMsgId` opcodes (`packages/proto/src/msg-id.ts`) to `onPlayer(NetMsgId.<name>, ...)` routes in `packages/server/src/handlers/` using Protobuf-ES v2 schemas in `packages/proto/src/gen/*_pb.ts`.
 
 > **Token Efficiency**: Generated `*_pb.ts` files in `packages/proto/src/gen/` can be large (`Public_pb.ts` is ~6.5k lines). **Never** read generated `*_pb.ts` files raw when you only need message/enum definitions—use `inspect_proto.py` instead.
 

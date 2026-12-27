@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit packages/proto/src/msg-id.ts opcodes against handlers.set(...) registrations and protobuf-es files."""
+"""Audit packages/proto/src/msg-id.ts opcodes against onPlayer/onSession/onPublic(...) routes and protobuf-es files."""
 
 import argparse
 import re
@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 OPCODE_RE = re.compile(r"^\s*(\w+)\s*=\s*(-?\d+)\s*,?", re.MULTILINE)
-HANDLER_ID_RE = re.compile(r"handlers\.set\(\s*NetMsgId\.(\w+)", re.MULTILINE)
+HANDLER_ID_RE = re.compile(r"\bon(?:Player|Session|Public)\(\s*NetMsgId\.(\w+)", re.MULTILINE)
 
 
 def repo_root() -> Path:
@@ -65,7 +65,7 @@ def main() -> int:
     missing_count = len(reqs) - impl_count
     print("=== NetMsgId Opcode Audit ===")
     print(f"Total positive *_req opcodes : {len(reqs)}")
-    print(f"Implemented (handlers.set)   : {impl_count}")
+    print(f"Implemented (packet routes)  : {impl_count}")
     print(f"Unimplemented (dummy ack)    : {missing_count}")
     if args.summary:
         return 0

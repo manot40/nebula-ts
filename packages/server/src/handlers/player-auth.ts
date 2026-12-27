@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
+import type { Player } from '@nebula/game';
 import type { AccountRecord } from '@nebula/model';
-import { NetMsgId, decodeMessage } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { PlayerInfoSchema } from '@nebula/proto/gen/PlayerData_pb';
 import { LoginReqSchema, LoginRespSchema } from '@nebula/proto/gen/PlayerLogin_pb';
 import { PongSchema } from '@nebula/proto/gen/PlayerPing_pb';
@@ -8,19 +9,12 @@ import { PlayerRegSchema } from '@nebula/proto/gen/PlayerRegOuterClass_pb';
 import { ErrorSchema, NewbieInfoSchema } from '@nebula/proto/gen/Public_pb';
 import { PlayerErrorCode, getCurrentServerTime } from '@nebula/shared';
 import type { SessionPlayer } from '../session';
-import { getPlayer } from './helpers';
-import type { NetHandler } from './types';
 import type { AppServices } from '../context';
+import { onPlayer, onSession, type PacketRoute } from '../packet/route';
 
-export function registerPlayerAuthHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
-  handlers.set(NetMsgId.player_login_req, {
-    requirePlayer: false,
-    async handle(session, message) {
-      if (session === null) {
-        return null;
-      }
-
-      const req = decodeMessage(LoginReqSchema, message);
+export function playerAuthRoutes(deps: AppServices): PacketRoute[] {
+  return [
+    onSession(NetMsgId.player_login_req, LoginReqSchema, async ({ session, req }) => {
       let loginToken = req.OfficialOverseas?.Token ?? '';
       if (!loginToken) {
         loginToken = req.Official?.Token ?? '';
@@ -64,17 +58,13 @@ export function registerPlayerAuthHandlers(handlers: Map<number, NetHandler>, de
         LoginRespSchema,
         create(LoginRespSchema, { Token: session.token ?? '' })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.player_reg_req, {
-    requirePlayer: false,
-    async handle(session, message) {
-      if (session === null || session.account === null) {
-        return session ? session.encodeMsg(NetMsgId.player_reg_failed_ack) : null;
+    onSession(NetMsgId.player_reg_req, PlayerRegSchema, async ({ session, req }) => {
+      if (session.account === null) {
+        return session.encodeMsg(NetMsgId.player_reg_failed_ack);
       }
 
-      const req = decodeMessage(PlayerRegSchema, message);
       if (!req.Nickname) {
         return session.encodeMsg(NetMsgId.player_reg_failed_ack);
       }
@@ -87,41 +77,28 @@ export function registerPlayerAuthHandlers(handlers: Map<number, NetHandler>, de
 
       await session.setPlayer(player as unknown as SessionPlayer);
       return session.encodeMessage(NetMsgId.player_data_succeed_ack, PlayerInfoSchema, player.toProto());
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.player_data_req, {
-    requirePlayer: false,
-    handle(session) {
-      if (session === null) {
-        return null;
-      }
+    onSession(NetMsgId.player_data_req, ({ session }) => {
       if (session.player === null) {
         return session.encodeMsg(NetMsgId.player_new_notify);
       }
-      const player = getPlayer(session);
+      const player = session.player as Player;
       player.queueMallPackageStateNotify();
       return session.encodeMessage(NetMsgId.player_data_succeed_ack, PlayerInfoSchema, player.toProto());
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.player_ping_req, {
-    handle(session) {
-      if (session === null) return null;
-      return session.encodeMessage(
+    onPlayer(NetMsgId.player_ping_req, ({ session }) =>
+      session.encodeMessage(
         NetMsgId.player_ping_succeed_ack,
         PongSchema,
         create(PongSchema, { ServerTs: BigInt(getCurrentServerTime()) })
-      );
-    },
-  });
+      )
+    ),
 
-  handlers.set(NetMsgId.player_learn_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(NewbieInfoSchema, message);
+    onPlayer(NetMsgId.player_learn_req, NewbieInfoSchema, ({ session, player, req }) => {
       player.setNewbieInfo(req.GroupId, req.StepId);
-      return session!.encodeMsg(NetMsgId.player_learn_succeed_ack);
-    },
-  });
+      return session.encodeMsg(NetMsgId.player_learn_succeed_ack);
+    }),
+  ];
 }

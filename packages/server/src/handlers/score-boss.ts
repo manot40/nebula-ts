@@ -1,4 +1,4 @@
-import { create, fromBinary } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { NetMsgId } from '@nebula/proto';
 import { ChangeInfoSchema, ErrorSchema, ScoreBossLevelSchema } from '@nebula/proto/gen/Public_pb';
 import { ScoreBossApplyReqSchema } from '@nebula/proto/gen/ScoreBossApply_pb';
@@ -7,30 +7,26 @@ import { ScoreBossRankInfoSchema } from '@nebula/proto/gen/ScoreBossRank_pb';
 import { ScoreBossSettleReqSchema, ScoreBossSettleRespSchema } from '@nebula/proto/gen/ScoreBossSettle_pb';
 import { ScoreBossStarRewardReceiveReqSchema } from '@nebula/proto/gen/ScoreBossStarRewardReceive_pb';
 import { getCurrentServerTime } from '@nebula/shared';
-import { getPlayer } from './helpers';
 import type { AppServices } from '../context';
-import type { HandlerRegistry } from './registry';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
 /** Registers all 5 Score Boss packet handlers. */
-export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: AppServices): void {
-  handlers.set(NetMsgId.score_boss_apply_req, {
-    handle(session, message) {
-      const req = fromBinary(ScoreBossApplyReqSchema, message);
-      const result = getPlayer(session).scoreBossManager.apply(req.LevelId, req.BuildId);
+export function scoreBossRoutes(deps: AppServices): PacketRoute[] {
+  return [
+    onPlayer(NetMsgId.score_boss_apply_req, ScoreBossApplyReqSchema, ({ session, player, req }) => {
+      const result = player.scoreBossManager.apply(req.LevelId, req.BuildId);
       if (!result.ok) {
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.score_boss_apply_failed_ack,
           ErrorSchema,
           create(ErrorSchema, { Code: result.errorCode })
         );
       }
-      return session!.encodeMsg(NetMsgId.score_boss_apply_succeed_ack);
-    },
-  });
+      return session.encodeMsg(NetMsgId.score_boss_apply_succeed_ack);
+    }),
 
-  handlers.set(NetMsgId.score_boss_info_req, {
-    async handle(session) {
-      const mgr = getPlayer(session).scoreBossManager;
+    onPlayer(NetMsgId.score_boss_info_req, async ({ session, player }) => {
+      const mgr = player.scoreBossManager;
       const rankEntry = await mgr.loadRankEntry();
       const levels = [];
       if (rankEntry) {
@@ -48,7 +44,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: AppSe
         }
       }
 
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.score_boss_info_succeed_ack,
         ScoreBossInfoSchema,
         create(ScoreBossInfoSchema, {
@@ -63,12 +59,9 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: AppSe
             : {}),
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.score_boss_rank_req, {
-    async handle(session) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.score_boss_rank_req, async ({ session, player }) => {
       const selfEntry = await player.scoreBossManager.loadRankEntry();
       const selfProto = selfEntry ? selfEntry.toProto() : undefined;
       const ranking = await deps.scoreBossModule.getRanking();
@@ -82,7 +75,7 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: AppSe
         }
       }
 
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.score_boss_rank_succeed_ack,
         ScoreBossRankInfoSchema,
         create(ScoreBossRankInfoSchema, {
@@ -92,34 +85,31 @@ export function registerScoreBossHandlers(handlers: HandlerRegistry, deps: AppSe
           Total: ranking.length,
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.score_boss_settle_req, {
-    async handle(session, message) {
-      const player = getPlayer(session);
-      const req = fromBinary(ScoreBossSettleReqSchema, message);
+    onPlayer(NetMsgId.score_boss_settle_req, ScoreBossSettleReqSchema, async ({ session, player, req }) => {
       const ok = await player.scoreBossManager.settle(req.Star, req.Score, req.SkillScore);
-      if (!ok) return session!.encodeMsg(NetMsgId.score_boss_settle_failed_ack);
+      if (!ok) return session.encodeMsg(NetMsgId.score_boss_settle_failed_ack);
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.score_boss_settle_succeed_ack,
         ScoreBossSettleRespSchema,
         create(ScoreBossSettleRespSchema)
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.score_boss_star_reward_receive_req, {
-    async handle(session, message) {
-      const req = fromBinary(ScoreBossStarRewardReceiveReqSchema, message);
-      const change = await getPlayer(session).scoreBossManager.claimRewards(req.Star);
-      return session!.encodeMessage(
-        NetMsgId.score_boss_star_reward_receive_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
-    },
-  });
+    onPlayer(
+      NetMsgId.score_boss_star_reward_receive_req,
+      ScoreBossStarRewardReceiveReqSchema,
+      async ({ session, player, req }) => {
+        const change = await player.scoreBossManager.claimRewards(req.Star);
+        return session.encodeMessage(
+          NetMsgId.score_boss_star_reward_receive_succeed_ack,
+          ChangeInfoSchema,
+          change.toProto()
+        );
+      }
+    ),
+  ];
 }

@@ -1,42 +1,27 @@
 import { describe, expect, test } from 'bun:test';
-import { NetMsgId, decodeMsg, encodeMsg } from '@nebula/proto';
-import { requiresPlayer, requiresSession } from '../src/handlers/types';
+import { NetMsgId, decodeMsg, getMsgIdName } from '@nebula/proto';
 import { PacketTestHarness } from './harness';
 
 describe('handler registry', () => {
   test('registers the IKE handler and dummy *_failed_ack fallbacks', async () => {
-    const { handlers } = await PacketTestHarness.createRuntime();
+    const runtime = await PacketTestHarness.createRuntime();
+    const { handlers } = runtime;
 
     expect(handlers.has(NetMsgId.ike_req)).toBe(true);
     expect(handlers.has(NetMsgId.none)).toBe(false);
 
     const ike = handlers.get(NetMsgId.ike_req)!;
-    expect(requiresSession(ike)).toBe(false);
-    expect(requiresPlayer(ike)).toBe(false);
+    expect(ike.access).toBe('public');
 
     const dummy = handlers.get(NetMsgId.player_ping_req);
     expect(dummy).toBeDefined();
-    expect(requiresSession(dummy!)).toBe(true);
-    expect(requiresPlayer(dummy!)).toBe(true);
+    expect(dummy!.access).toBe('player');
 
-    const enumRecord = NetMsgId as unknown as Record<string, unknown>;
-    const unimplementedEntry = Object.entries(enumRecord).find(
-      ([name, value]) =>
-        typeof value === 'number' &&
-        name.endsWith('_req') &&
-        name.startsWith('activity_cookie_quest_') &&
-        typeof enumRecord[`${name.slice(0, -3)}failed_ack`] === 'number'
-    );
-    if (unimplementedEntry) {
-      const [reqName, reqId] = unimplementedEntry as [string, number];
-      const failedAckId = enumRecord[`${reqName.slice(0, -3)}failed_ack`] as number;
-      const fallback = handlers.get(reqId)!;
-      expect(fallback.handle(null, new Uint8Array(0))).toEqual(encodeMsg(failedAckId));
-      const result = await fallback.handle(null, new Uint8Array(0));
-      const decoded = decodeMsg(result!);
-      expect(decoded.msgId).toBe(failedAckId);
-      expect(decoded.payload.length).toBe(0);
-    }
+    const fallback = [...handlers.values()].find((route) => route.isDummy)!;
+    const client = await PacketTestHarness.createClient(runtime);
+    const response = await client.sendEmpty(fallback.id);
+    expect(getMsgIdName(response.msgId)).toBe(getMsgIdName(fallback.id).replace(/_req$/, '_failed_ack'));
+    expect(response.payload.length).toBe(0);
   });
 
   test('every *_req opcode without a real handler has a matching failed_ack fallback', async () => {

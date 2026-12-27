@@ -1,25 +1,19 @@
 import { create } from '@bufbuild/protobuf';
 import { NetMsgId, decodeMessage } from '@nebula/proto';
 import { IKEReqSchema, IKERespSchema } from '@nebula/proto/gen/Ike_pb';
-import type { GameContext } from '@nebula/game';
 import { getCurrentServerTime } from '@nebula/shared';
 import { GameSession } from '../session';
-import type { NetHandler } from './types';
+import type { AppServices } from '../context';
+import { onPublic, type PacketRoute } from '../packet/route';
 
-export interface IkeHandlerDependencies {
-  readonly gameContext: GameContext<GameSession>;
-}
-
-export function createIkeHandler(deps: IkeHandlerDependencies): NetHandler {
-  return {
-    requireSession: false,
-    requirePlayer: false,
-    handle(session, message) {
+export function ikeRoutes(deps: Pick<AppServices, 'gameContext'>): PacketRoute[] {
+  return [
+    onPublic(NetMsgId.ike_req, (session, body) => {
       if (session !== null) {
         return session.encodeMsg(NetMsgId.ike_failed_ack);
       }
 
-      const request = decodeMessage(IKEReqSchema, message);
+      const request = decodeMessage(IKEReqSchema, body);
 
       const newSession = new GameSession();
       newSession.setClientKey(request.PubKey);
@@ -36,6 +30,6 @@ export function createIkeHandler(deps: IkeHandlerDependencies): NetHandler {
       });
 
       return newSession.encodeMessage(NetMsgId.ike_succeed_ack, IKERespSchema, response);
-    },
-  };
+    }),
+  ];
 }

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { createLogger } from '@nebula/shared';
-import type { NetHandler } from '../src/handlers/types';
+import { indexRoutes } from '../src/handlers/registry';
 import { createPacketDispatcher } from '../src/packet/dispatcher';
+import { onPlayer, onPublic, onSession, type PacketRoute } from '../src/packet/route';
 import { GameSession, type SessionPlayer } from '../src/session';
 
 const log = createLogger('Test', { sinks: [], level: 'error' });
@@ -18,7 +19,7 @@ function sessionWith(afterResponse?: () => Promise<void>): GameSession {
   return session;
 }
 
-const dispatcherFor = (handler: NetHandler) => createPacketDispatcher(new Map([[1, handler]]), log);
+const dispatcherFor = (route: PacketRoute) => createPacketDispatcher(indexRoutes([route]), log);
 
 describe('packet dispatcher', () => {
   test('enforces session and player requirements before calling the handler', async () => {
@@ -27,24 +28,22 @@ describe('packet dispatcher', () => {
       calls++;
       return reply;
     };
-    expect(await dispatcherFor({ handle }).dispatch(null, 1, body)).toBeNull();
-    expect(await dispatcherFor({ handle }).dispatch(sessionWith(), 1, body)).toBeNull();
+    expect(await dispatcherFor(onPlayer(1, handle)).dispatch(null, 1, body)).toBeNull();
+    expect(await dispatcherFor(onPlayer(1, handle)).dispatch(sessionWith(), 1, body)).toBeNull();
     expect(calls).toBe(0);
 
-    expect(await dispatcherFor({ handle, requirePlayer: false }).dispatch(sessionWith(), 1, body)).toBe(
-      reply
-    );
-    expect(await dispatcherFor({ handle, requireSession: false }).dispatch(null, 1, body)).toBe(reply);
+    expect(await dispatcherFor(onSession(1, handle)).dispatch(sessionWith(), 1, body)).toBe(reply);
+    expect(await dispatcherFor(onPublic(1, handle)).dispatch(null, 1, body)).toBe(reply);
   });
 
   test('returns null for unknown packets and throwing handlers, without running deferred saves', async () => {
     let saves = 0;
     const session = sessionWith(async () => void saves++);
-    const dispatcher = dispatcherFor({
-      handle() {
+    const dispatcher = dispatcherFor(
+      onPlayer(1, () => {
         throw new Error('boom');
-      },
-    });
+      })
+    );
     expect(await dispatcher.dispatch(session, 1, body)).toBeNull();
     expect(await dispatcher.dispatch(session, 2, body)).toBeNull();
     expect(saves).toBe(0);
@@ -56,15 +55,20 @@ describe('packet dispatcher', () => {
       await Bun.sleep(2);
       events.push('save');
     });
-    const dispatcher = dispatcherFor({
-      async handle() {
+    const dispatcher = dispatcherFor(
+      onPlayer(1, async () => {
         events.push('start');
         await Bun.sleep(2);
         events.push('end');
         return reply;
-      },
-    });
+      })
+    );
     await Promise.all([dispatcher.dispatch(session, 1, body), dispatcher.dispatch(session, 1, body)]);
     expect(events).toEqual(['start', 'end', 'save', 'start', 'end', 'save']);
+  });
+
+  test('rejects two handlers for one opcode', () => {
+    const route = onPlayer(1, () => reply);
+    expect(() => indexRoutes([route, route])).toThrow('Duplicate packet handler');
   });
 });

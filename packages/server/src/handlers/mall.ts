@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
 import { MallLoginActivity, matchesResidentGoodsAppear, matchesShopCondition } from '@nebula/game';
 import { QuestCondition } from '@nebula/model';
-import { NetMsgId, decodeMessage } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import {
   MallActivityInfoSchema,
   MallActivityListSchema,
@@ -39,9 +39,8 @@ import {
   getCurrentServerTime,
   javaStringHashCode,
 } from '@nebula/shared';
-import { getPlayer } from './helpers';
-import type { NetHandler } from './types';
 import type { AppServices } from '../context';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
 export interface RedeemCodeEntry {
   readonly code: string;
@@ -79,13 +78,12 @@ export function loadRedeemCodes(filePath = './data/redeem-codes.json'): Map<stri
   return map;
 }
 
-export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
+export function mallRoutes(deps: AppServices): PacketRoute[] {
   const dailyResetHour = () => deps.config.serverOptions.dailyResetHour;
   const showAllSkins = () => deps.config.serverOptions.showAllSkinInMall;
 
-  handlers.set(NetMsgId.mall_order_collect_req, {
-    async handle(session) {
-      const player = getPlayer(session);
+  return [
+    onPlayer(NetMsgId.mall_order_collect_req, async ({ session, player }) => {
       const rsp = create(CollectRespSchema, { Status: 1 });
       const collectResult = await deps.payModule.consumePendingCollect(player.uid, player);
       if (collectResult?.hasDisplayChange()) {
@@ -94,20 +92,15 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
       if (collectResult?.hasStateChange()) {
         deps.payModule.pushInventoryNotifies(player, collectResult.stateChange);
       }
-      return session!.encodeMessage(NetMsgId.mall_order_collect_succeed_ack, CollectRespSchema, rsp);
-    },
-  });
+      return session.encodeMessage(NetMsgId.mall_order_collect_succeed_ack, CollectRespSchema, rsp);
+    }),
 
-  handlers.set(NetMsgId.mall_order_cancel_req, {
-    handle(session) {
-      deps.payModule.clearPendingCollect(getPlayer(session).uid);
-      return session!.encodeMsg(NetMsgId.mall_order_cancel_succeed_ack);
-    },
-  });
+    onPlayer(NetMsgId.mall_order_cancel_req, ({ session, player }) => {
+      deps.payModule.clearPendingCollect(player.uid);
+      return session.encodeMsg(NetMsgId.mall_order_cancel_succeed_ack);
+    }),
 
-  handlers.set(NetMsgId.mall_gem_list_req, {
-    handle(session) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.mall_gem_list_req, ({ session, player }) => {
       const list = [];
       for (const data of deps.gameData.mallGemDataTable) {
         list.push(
@@ -117,29 +110,23 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
           })
         );
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_gem_list_succeed_ack,
         MallGemListSchema,
         create(MallGemListSchema, { List: list })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.mall_gem_order_req, {
-    handle(session, message) {
-      const req = decodeMessage(OrderInfoSchema, message);
+    onPlayer(NetMsgId.mall_gem_order_req, OrderInfoSchema, ({ session, player, req }) => {
       const data = deps.gameData.mallGemDataTable.get(javaStringHashCode(req.Id));
       if (!data) {
-        return session!.encodeMsg(NetMsgId.mall_gem_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_gem_order_failed_ack);
       }
-      const order = deps.payModule.createGemOrder(getPlayer(session), data);
-      return session!.encodeMessage(NetMsgId.mall_gem_order_succeed_ack, OrderInfoSchema, order);
-    },
-  });
+      const order = deps.payModule.createGemOrder(player, data);
+      return session.encodeMessage(NetMsgId.mall_gem_order_succeed_ack, OrderInfoSchema, order);
+    }),
 
-  handlers.set(NetMsgId.mall_monthlyCard_list_req, {
-    handle(session) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.mall_monthlyCard_list_req, ({ session, player }) => {
       const list = [];
       for (const data of deps.gameData.mallMonthlyCardDataTable) {
         list.push(
@@ -150,32 +137,26 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
           })
         );
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_monthlyCard_list_succeed_ack,
         MallMonthlyCardListSchema,
         create(MallMonthlyCardListSchema, { List: list })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.mall_monthlyCard_order_req, {
-    handle(session, message) {
-      const req = decodeMessage(MonthlyCardInfoSchema, message);
+    onPlayer(NetMsgId.mall_monthlyCard_order_req, MonthlyCardInfoSchema, ({ session, player, req }) => {
       const data = deps.gameData.mallMonthlyCardDataTable.get(javaStringHashCode(req.Id));
       if (!data) {
-        return session!.encodeMsg(NetMsgId.mall_monthlyCard_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_monthlyCard_order_failed_ack);
       }
-      const order = deps.payModule.createMonthlyCardOrder(getPlayer(session), data);
+      const order = deps.payModule.createMonthlyCardOrder(player, data);
       if (!order) {
-        return session!.encodeMsg(NetMsgId.mall_monthlyCard_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_monthlyCard_order_failed_ack);
       }
-      return session!.encodeMessage(NetMsgId.mall_monthlyCard_order_succeed_ack, OrderInfoSchema, order);
-    },
-  });
+      return session.encodeMessage(NetMsgId.mall_monthlyCard_order_succeed_ack, OrderInfoSchema, order);
+    }),
 
-  handlers.set(NetMsgId.mall_package_list_req, {
-    handle(session) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.mall_package_list_req, ({ session, player }) => {
       player.queueMallPackageStateNotify();
       const now = getCurrentServerTime();
       const list = [];
@@ -191,21 +172,17 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
           })
         );
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_package_list_succeed_ack,
         MallPackageListSchema,
         create(MallPackageListSchema, { List: list })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.mall_package_order_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(OrderInfoSchema, message);
+    onPlayer(NetMsgId.mall_package_order_req, OrderInfoSchema, ({ session, player, req }) => {
       const data = deps.gameData.mallPackageDataTable.get(javaStringHashCode(req.Id));
       if (!data) {
-        return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_package_order_failed_ack);
       }
 
       const now = getCurrentServerTime();
@@ -221,9 +198,9 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
       if (data.isCashPackage()) {
         const order = deps.payModule.createPackageOrder(player, data, canBuy);
         if (!order) {
-          return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+          return session.encodeMsg(NetMsgId.mall_package_order_failed_ack);
         }
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.mall_package_order_succeed_ack,
           MallPackageOrderSchema,
           create(MallPackageOrderSchema, {
@@ -234,26 +211,23 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
       }
 
       if (!canBuy) {
-        return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_package_order_failed_ack);
       }
       const change = player.inventory.buyMallPackage(data);
       if (!change) {
-        return session!.encodeMsg(NetMsgId.mall_package_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_package_order_failed_ack);
       }
       if (data.isFreePackage()) {
         player.queueMallPackageStateNotify();
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_package_order_succeed_ack,
         MallPackageOrderSchema,
         create(MallPackageOrderSchema, { Change: change.toProto() })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.mall_shop_list_req, {
-    handle(session) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.mall_shop_list_req, ({ session, player }) => {
       const now = getCurrentServerTime();
       const list = [];
       for (const data of deps.gameData.mallShopDataTable) {
@@ -267,38 +241,31 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
           })
         );
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_shop_list_succeed_ack,
         MallShopProductListSchema,
         create(MallShopProductListSchema, { List: list })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.mall_shop_order_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(MallShopOrderReqSchema, message);
+    onPlayer(NetMsgId.mall_shop_order_req, MallShopOrderReqSchema, ({ session, player, req }) => {
       const data = deps.gameData.mallShopDataTable.get(javaStringHashCode(req.Id));
       if (!data) {
-        return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
       }
       const now = getCurrentServerTime();
       const bought = player.inventory.mallBuyCount.get(data.IdString);
       if (!data.canPurchase(bought, req.Qty, now)) {
-        return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
       }
       const change = player.inventory.buyMallItem(data, req.Qty);
       if (!change) {
-        return session!.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_shop_order_failed_ack);
       }
-      return session!.encodeMessage(NetMsgId.mall_shop_order_succeed_ack, ChangeInfoSchema, change.toProto());
-    },
-  });
+      return session.encodeMessage(NetMsgId.mall_shop_order_succeed_ack, ChangeInfoSchema, change.toProto());
+    }),
 
-  handlers.set(NetMsgId.mall_activity_list_req, {
-    handle(session) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.mall_activity_list_req, ({ session, player }) => {
       const list = [];
       for (const data of deps.gameData.mallActivityDataTable) {
         const activity = player.activityManager.getActivity(MallLoginActivity, data.ActivityId);
@@ -310,72 +277,59 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
           })
         );
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_activity_list_succeed_ack,
         MallActivityListSchema,
         create(MallActivityListSchema, { List: list })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.mall_activity_order_req, {
-    handle(session, message) {
-      const req = decodeMessage(StringSchema, message);
+    onPlayer(NetMsgId.mall_activity_order_req, StringSchema, ({ session, player, req }) => {
       const data = deps.gameData.mallActivityDataTable.get(javaStringHashCode(req.Value));
       if (!data) {
-        return session!.encodeMsg(NetMsgId.mall_activity_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_activity_order_failed_ack);
       }
-      const order = deps.payModule.createActivityOrder(getPlayer(session), data);
+      const order = deps.payModule.createActivityOrder(player, data);
       if (!order) {
-        return session!.encodeMsg(NetMsgId.mall_activity_order_failed_ack);
+        return session.encodeMsg(NetMsgId.mall_activity_order_failed_ack);
       }
-      return session!.encodeMessage(NetMsgId.mall_activity_order_succeed_ack, OrderInfoSchema, order);
-    },
-  });
+      return session.encodeMessage(NetMsgId.mall_activity_order_succeed_ack, OrderInfoSchema, order);
+    }),
 
-  handlers.set(NetMsgId.mall_custom_package_list_req, {
-    handle(session) {
+    onPlayer(NetMsgId.mall_custom_package_list_req, ({ session }) => {
       // shortcut: MallCustomPackage.json and MallCustomPackagePool.json are empty in client 2.3.0.158; populate when tables have entries
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.mall_custom_package_list_succeed_ack,
         MallCustomPackageListSchema,
         create(MallCustomPackageListSchema, {})
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.daily_mall_reward_receive_req, {
-    handle(session) {
-      const change = getPlayer(session).questManager.claimDailyMallGift();
+    onPlayer(NetMsgId.daily_mall_reward_receive_req, ({ session, player }) => {
+      const change = player.questManager.claimDailyMallGift();
       if (!change) {
-        return session!.encodeMsg(NetMsgId.daily_mall_reward_receive_failed_ack);
+        return session.encodeMsg(NetMsgId.daily_mall_reward_receive_failed_ack);
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.daily_mall_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.daily_shop_reward_receive_req, {
-    handle(session) {
-      const change = getPlayer(session).questManager.claimDailyShopGift();
+    onPlayer(NetMsgId.daily_shop_reward_receive_req, ({ session, player }) => {
+      const change = player.questManager.claimDailyShopGift();
       if (!change) {
-        return session!.encodeMsg(NetMsgId.daily_shop_reward_receive_failed_ack);
+        return session.encodeMsg(NetMsgId.daily_shop_reward_receive_failed_ack);
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.daily_shop_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.resident_shop_get_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(ResidentShopGetReqSchema, message);
+    onPlayer(NetMsgId.resident_shop_get_req, ResidentShopGetReqSchema, ({ session, player, req }) => {
       const filter = req.ShopIds.length > 0 ? new Set(req.ShopIds) : null;
       const now = getCurrentServerTime();
       const shops = new Map<number, ResidentShop>();
@@ -399,75 +353,71 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
         shop.Infos.push(create(BoughtGoodsSchema, { Id: data.Id, Number: bought }));
       }
 
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.resident_shop_get_succeed_ack,
         ResidentShopGetRespSchema,
         create(ResidentShopGetRespSchema, { Shops: [...shops.values()] })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.resident_shop_purchase_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(ResidentShopPurchaseReqSchema, message);
-      const data = deps.gameData.residentGoodsDataTable.get(req.GoodsId);
-      if (!data) {
-        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+    onPlayer(
+      NetMsgId.resident_shop_purchase_req,
+      ResidentShopPurchaseReqSchema,
+      ({ session, player, req }) => {
+        const data = deps.gameData.residentGoodsDataTable.get(req.GoodsId);
+        if (!data) {
+          return session.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+        }
+        const shopData = deps.gameData.residentShopDataTable.get(data.ShopId);
+        const now = getCurrentServerTime();
+        if (!shopData || !shopData.isVisible(now)) {
+          return session.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+        }
+        if (
+          !matchesResidentGoodsAppear(
+            deps.gameData,
+            player.inventory.shopBuyCount,
+            data.AppearCondType,
+            data.appearCondParams
+          )
+        ) {
+          return session.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+        }
+        const bought = player.inventory.shopBuyCount.get(data.Id);
+        if (data.MaximumLimit > 0 && req.Number > data.getStock(bought)) {
+          return session.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+        }
+        const change = player.inventory.buyShopItem(data, req.Number);
+        if (!change) {
+          return session.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
+        }
+        return session.encodeMessage(
+          NetMsgId.resident_shop_purchase_succeed_ack,
+          ResidentShopPurchaseRespSchema,
+          create(ResidentShopPurchaseRespSchema, {
+            Change: change.toProto(),
+            PurchasedNumber: req.Number,
+            Shop: create(ResidentShopSchema, {
+              Id: data.ShopId,
+              RefreshTime: BigInt(shopData.getNextRefreshTime(now, dailyResetHour())),
+            }),
+          })
+        );
       }
-      const shopData = deps.gameData.residentShopDataTable.get(data.ShopId);
-      const now = getCurrentServerTime();
-      if (!shopData || !shopData.isVisible(now)) {
-        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
-      }
-      if (
-        !matchesResidentGoodsAppear(
-          deps.gameData,
-          player.inventory.shopBuyCount,
-          data.AppearCondType,
-          data.appearCondParams
-        )
-      ) {
-        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
-      }
-      const bought = player.inventory.shopBuyCount.get(data.Id);
-      if (data.MaximumLimit > 0 && req.Number > data.getStock(bought)) {
-        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
-      }
-      const change = player.inventory.buyShopItem(data, req.Number);
-      if (!change) {
-        return session!.encodeMsg(NetMsgId.resident_shop_purchase_failed_ack);
-      }
-      return session!.encodeMessage(
-        NetMsgId.resident_shop_purchase_succeed_ack,
-        ResidentShopPurchaseRespSchema,
-        create(ResidentShopPurchaseRespSchema, {
-          Change: change.toProto(),
-          PurchasedNumber: req.Number,
-          Shop: create(ResidentShopSchema, {
-            Id: data.ShopId,
-            RefreshTime: BigInt(shopData.getNextRefreshTime(now, dailyResetHour())),
-          }),
-        })
-      );
-    },
-  });
+    ),
 
-  handlers.set(NetMsgId.redeem_code_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(StringSchema, message);
+    onPlayer(NetMsgId.redeem_code_req, StringSchema, ({ session, player, req }) => {
       const code = req.Value.trim().toUpperCase();
       const entry = code ? deps.redeemCodes.get(code) : undefined;
       if (!entry || (entry.expireAt && entry.expireAt > 0 && getCurrentServerTime() > entry.expireAt)) {
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.redeem_code_failed_ack,
           ErrorSchema,
           create(ErrorSchema, { Code: PlayerErrorCode.ErrRedeemCodeInvalid })
         );
       }
       if (player.progress.hasRedeemedCode(code)) {
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.redeem_code_failed_ack,
           ErrorSchema,
           create(ErrorSchema, { Code: PlayerErrorCode.ErrRedeemCodeAlreadyUsed })
@@ -483,22 +433,20 @@ export function registerMallHandlers(handlers: Map<number, NetHandler>, deps: Ap
       }
       const change = player.inventory.addItems(rewardMap);
       player.progress.markCodeRedeemed(code);
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.redeem_code_succeed_ack,
         RedeemCodeRespSchema,
         create(RedeemCodeRespSchema, { Items: items, Change: change.toProto() })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.client_event_report_req, {
-    handle(session) {
-      getPlayer(session).trigger(QuestCondition.ClientReport, 1, 1005, 0);
-      return session!.encodeMessage(
+    onPlayer(NetMsgId.client_event_report_req, ({ session, player }) => {
+      player.trigger(QuestCondition.ClientReport, 1, 1005, 0);
+      return session.encodeMessage(
         NetMsgId.client_event_report_succeed_ack,
         NilSchema,
         create(NilSchema, {})
       );
-    },
-  });
+    }),
+  ];
 }

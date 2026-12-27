@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import type { CharacterGem } from '@nebula/game';
-import { NetMsgId, decodeMessage } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { CharAdvanceAutoReqSchema, CharAdvanceAutoRespSchema } from '@nebula/proto/gen/CharAdvanceAuto_pb';
 import {
   CharAffinityGiftSendReqSchema,
@@ -26,23 +26,22 @@ import { CharUpgradeReqSchema, CharUpgradeRespSchema } from '@nebula/proto/gen/C
 import { ChangeInfoSchema, ErrorSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
 import { TalentGroupUnlockRespSchema } from '@nebula/proto/gen/TalentGroupUnlock_pb';
 import { NebulaError } from '@nebula/shared';
-import { getPlayer, itemParamsFromTemplates } from './helpers';
-import type { NetHandler } from './types';
+import { itemParamsFromTemplates } from './helpers';
 import type { AppServices } from '../context';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
 function errorProto(err: NebulaError) {
   return create(ErrorSchema, { Code: err.code, Arguments: [...err.args] });
 }
 
-export function registerCharacterHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
-  handlers.set(NetMsgId.char_upgrade_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharUpgradeReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_upgrade_failed_ack);
+export function characterRoutes(deps: AppServices): PacketRoute[] {
+  return [
+    onPlayer(NetMsgId.char_upgrade_req, CharUpgradeReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.char_upgrade_failed_ack);
       const change = ch.upgrade(itemParamsFromTemplates(req.Items));
-      if (!change) return session!.encodeMsg(NetMsgId.char_upgrade_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.char_upgrade_failed_ack);
+      return session.encodeMessage(
         NetMsgId.char_upgrade_succeed_ack,
         CharUpgradeRespSchema,
         create(CharUpgradeRespSchema, {
@@ -51,28 +50,22 @@ export function registerCharacterHandlers(handlers: Map<number, NetHandler>, dep
           Exp: ch.exp,
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.char_advance_req, {
-    handle(session, message) {
-      const req = decodeMessage(UI32Schema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.Value);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_advance_failed_ack);
+    onPlayer(NetMsgId.char_advance_req, UI32Schema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.Value);
+      if (!ch) return session.encodeMsg(NetMsgId.char_advance_failed_ack);
       const change = ch.advance();
-      if (!change) return session!.encodeMsg(NetMsgId.char_advance_failed_ack);
-      return session!.encodeMessage(NetMsgId.char_advance_succeed_ack, ChangeInfoSchema, change.toProto());
-    },
-  });
+      if (!change) return session.encodeMsg(NetMsgId.char_advance_failed_ack);
+      return session.encodeMessage(NetMsgId.char_advance_succeed_ack, ChangeInfoSchema, change.toProto());
+    }),
 
-  handlers.set(NetMsgId.char_advance_auto_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharAdvanceAutoReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_advance_auto_failed_ack);
+    onPlayer(NetMsgId.char_advance_auto_req, CharAdvanceAutoReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.char_advance_auto_failed_ack);
       const change = ch.advanceAuto(itemParamsFromTemplates(req.Items));
-      if (!change) return session!.encodeMsg(NetMsgId.char_advance_auto_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.char_advance_auto_failed_ack);
+      return session.encodeMessage(
         NetMsgId.char_advance_auto_succeed_ack,
         CharAdvanceAutoRespSchema,
         create(CharAdvanceAutoRespSchema, {
@@ -82,110 +75,101 @@ export function registerCharacterHandlers(handlers: Map<number, NetHandler>, dep
           Advance: ch.advanceLevel,
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.char_skill_upgrade_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharSkillUpgradeReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_skill_upgrade_failed_ack);
+    onPlayer(NetMsgId.char_skill_upgrade_req, CharSkillUpgradeReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.char_skill_upgrade_failed_ack);
       const change = ch.upgradeSkill(req.Index - 1);
-      if (!change) return session!.encodeMsg(NetMsgId.char_skill_upgrade_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.char_skill_upgrade_failed_ack);
+      return session.encodeMessage(
         NetMsgId.char_skill_upgrade_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.char_skin_set_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharSkinSetReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
+    onPlayer(NetMsgId.char_skin_set_req, CharSkinSetReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
       if (!ch || !ch.setSkin(req.SkinId)) {
-        return session!.encodeMsg(NetMsgId.char_skin_set_failed_ack);
+        return session.encodeMsg(NetMsgId.char_skin_set_failed_ack);
       }
-      return session!.encodeMsg(NetMsgId.char_skin_set_succeed_ack);
-    },
-  });
+      return session.encodeMsg(NetMsgId.char_skin_set_succeed_ack);
+    }),
 
-  handlers.set(NetMsgId.char_favorite_set_req, {
-    handle(session, message) {
-      const req = decodeMessage(UI32Schema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.Value);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_favorite_set_failed_ack);
+    onPlayer(NetMsgId.char_favorite_set_req, UI32Schema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.Value);
+      if (!ch) return session.encodeMsg(NetMsgId.char_favorite_set_failed_ack);
       ch.favorite = !ch.favorite;
       ch.save();
-      return session!.encodeMsg(NetMsgId.char_favorite_set_succeed_ack);
-    },
-  });
+      return session.encodeMsg(NetMsgId.char_favorite_set_succeed_ack);
+    }),
 
-  handlers.set(NetMsgId.char_archive_reward_receive_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharArchiveRewardReceiveReqSchema, message);
-      const archive = deps.gameData.characterArchiveDataTable.get(req.ArchiveId);
-      if (!archive) return session!.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
-      const ch = getPlayer(session).characters.getCharacterById(archive.CharacterId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
-      const change = ch.recvArchiveReward(archive);
-      if (!change) return session!.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.char_archive_reward_receive_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
-    },
-  });
+    onPlayer(
+      NetMsgId.char_archive_reward_receive_req,
+      CharArchiveRewardReceiveReqSchema,
+      ({ session, player, req }) => {
+        const archive = deps.gameData.characterArchiveDataTable.get(req.ArchiveId);
+        if (!archive) return session.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
+        const ch = player.characters.getCharacterById(archive.CharacterId);
+        if (!ch) return session.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
+        const change = ch.recvArchiveReward(archive);
+        if (!change) return session.encodeMsg(NetMsgId.char_archive_reward_receive_failed_ack);
+        return session.encodeMessage(
+          NetMsgId.char_archive_reward_receive_succeed_ack,
+          ChangeInfoSchema,
+          change.toProto()
+        );
+      }
+    ),
 
-  handlers.set(NetMsgId.char_affinity_gift_send_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharAffinityGiftSendReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_affinity_gift_send_failed_ack);
-      const change = ch.sendGift(itemParamsFromTemplates(req.Items));
-      if (!change) return session!.encodeMsg(NetMsgId.char_affinity_gift_send_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.char_affinity_gift_send_succeed_ack,
-        CharAffinityGiftSendRespSchema,
-        create(CharAffinityGiftSendRespSchema, {
-          Change: change.toProto(),
-          Info: ch.getAffinityProto(),
-        })
-      );
-    },
-  });
+    onPlayer(
+      NetMsgId.char_affinity_gift_send_req,
+      CharAffinityGiftSendReqSchema,
+      ({ session, player, req }) => {
+        const ch = player.characters.getCharacterById(req.CharId);
+        if (!ch) return session.encodeMsg(NetMsgId.char_affinity_gift_send_failed_ack);
+        const change = ch.sendGift(itemParamsFromTemplates(req.Items));
+        if (!change) return session.encodeMsg(NetMsgId.char_affinity_gift_send_failed_ack);
+        return session.encodeMessage(
+          NetMsgId.char_affinity_gift_send_succeed_ack,
+          CharAffinityGiftSendRespSchema,
+          create(CharAffinityGiftSendRespSchema, {
+            Change: change.toProto(),
+            Info: ch.getAffinityProto(),
+          })
+        );
+      }
+    ),
 
-  handlers.set(NetMsgId.char_affinity_quest_reward_receive_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharAffinityQuestRewardReceiveReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_affinity_quest_reward_receive_failed_ack);
-      const change = ch.receiveAffinityQuestReward(req.QuestId);
-      if (!change) return session!.encodeMsg(NetMsgId.char_affinity_quest_reward_receive_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.char_affinity_quest_reward_receive_succeed_ack,
-        CharAffinityQuestRewardReceiveRespSchema,
-        create(CharAffinityQuestRewardReceiveRespSchema, {
-          Info: ch.getAffinityProto(),
-          Change: change.toProto(),
-        })
-      );
-    },
-  });
+    onPlayer(
+      NetMsgId.char_affinity_quest_reward_receive_req,
+      CharAffinityQuestRewardReceiveReqSchema,
+      ({ session, player, req }) => {
+        const ch = player.characters.getCharacterById(req.CharId);
+        if (!ch) return session.encodeMsg(NetMsgId.char_affinity_quest_reward_receive_failed_ack);
+        const change = ch.receiveAffinityQuestReward(req.QuestId);
+        if (!change) return session.encodeMsg(NetMsgId.char_affinity_quest_reward_receive_failed_ack);
+        return session.encodeMessage(
+          NetMsgId.char_affinity_quest_reward_receive_succeed_ack,
+          CharAffinityQuestRewardReceiveRespSchema,
+          create(CharAffinityQuestRewardReceiveRespSchema, {
+            Info: ch.getAffinityProto(),
+            Change: change.toProto(),
+          })
+        );
+      }
+    ),
 
-  handlers.set(NetMsgId.talent_group_unlock_req, {
-    handle(session, message) {
-      const req = decodeMessage(UI32Schema, message);
+    onPlayer(NetMsgId.talent_group_unlock_req, UI32Schema, ({ session, player, req }) => {
       const talentGroup = deps.gameData.talentGroupDataTable.get(req.Value);
-      if (!talentGroup) return session!.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
-      const ch = getPlayer(session).characters.getCharacterById(talentGroup.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
+      if (!talentGroup) return session.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
+      const ch = player.characters.getCharacterById(talentGroup.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
       const change = ch.unlockTalent(talentGroup);
-      if (!change) return session!.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
+      if (!change) return session.encodeMsg(NetMsgId.talent_group_unlock_failed_ack);
       const nodes = Array.isArray(change.extraData) ? (change.extraData as number[]) : [];
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.talent_group_unlock_succeed_ack,
         TalentGroupUnlockRespSchema,
         create(TalentGroupUnlockRespSchema, {
@@ -193,20 +177,17 @@ export function registerCharacterHandlers(handlers: Map<number, NetHandler>, dep
           Nodes: nodes,
         })
       );
-    },
-  });
+    }),
 
-  // Gems
+    // Gems
 
-  handlers.set(NetMsgId.char_gem_generate_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemGenerateReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_gem_generate_failed_ack);
+    onPlayer(NetMsgId.char_gem_generate_req, CharGemGenerateReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.char_gem_generate_failed_ack);
       try {
         const change = ch.generateGem(req.SlotId);
         const gem = change.extraData as CharacterGem;
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.char_gem_generate_succeed_ack,
           CharGemGenerateRespSchema,
           create(CharGemGenerateRespSchema, {
@@ -216,38 +197,28 @@ export function registerCharacterHandlers(handlers: Map<number, NetHandler>, dep
         );
       } catch (error) {
         if (error instanceof NebulaError) {
-          return session!.encodeMessage(
-            NetMsgId.char_gem_generate_failed_ack,
-            ErrorSchema,
-            errorProto(error)
-          );
+          return session.encodeMessage(NetMsgId.char_gem_generate_failed_ack, ErrorSchema, errorProto(error));
         }
         throw error;
       }
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.char_gem_equip_gem_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemEquipGemReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
+    onPlayer(NetMsgId.char_gem_equip_gem_req, CharGemEquipGemReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
       if (!ch || !ch.equipGem(req.PresetId, req.SlotId, req.GemIndex)) {
-        return session!.encodeMsg(NetMsgId.char_gem_equip_gem_failed_ack);
+        return session.encodeMsg(NetMsgId.char_gem_equip_gem_failed_ack);
       }
-      return session!.encodeMsg(NetMsgId.char_gem_equip_gem_succeed_ack);
-    },
-  });
+      return session.encodeMsg(NetMsgId.char_gem_equip_gem_succeed_ack);
+    }),
 
-  handlers.set(NetMsgId.char_gem_refresh_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemRefreshReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_gem_refresh_failed_ack);
+    onPlayer(NetMsgId.char_gem_refresh_req, CharGemRefreshReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.char_gem_refresh_failed_ack);
       try {
         const change = ch.refreshGem(req.SlotId, req.GemIndex, req.LockAttrs);
-        if (!change) return session!.encodeMsg(NetMsgId.char_gem_refresh_failed_ack);
+        if (!change) return session.encodeMsg(NetMsgId.char_gem_refresh_failed_ack);
         const gem = change.extraData as CharacterGem;
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.char_gem_refresh_succeed_ack,
           CharGemRefreshRespSchema,
           create(CharGemRefreshRespSchema, {
@@ -258,112 +229,107 @@ export function registerCharacterHandlers(handlers: Map<number, NetHandler>, dep
         );
       } catch (error) {
         if (error instanceof NebulaError) {
-          return session!.encodeMessage(NetMsgId.char_gem_refresh_failed_ack, ErrorSchema, errorProto(error));
+          return session.encodeMessage(NetMsgId.char_gem_refresh_failed_ack, ErrorSchema, errorProto(error));
         }
         throw error;
       }
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.char_gem_replace_attribute_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemReplaceAttributeReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch || !ch.replaceGemAttributes(req.SlotId, req.GemIndex)) {
-        return session!.encodeMsg(NetMsgId.char_gem_replace_attribute_failed_ack);
+    onPlayer(
+      NetMsgId.char_gem_replace_attribute_req,
+      CharGemReplaceAttributeReqSchema,
+      ({ session, player, req }) => {
+        const ch = player.characters.getCharacterById(req.CharId);
+        if (!ch || !ch.replaceGemAttributes(req.SlotId, req.GemIndex)) {
+          return session.encodeMsg(NetMsgId.char_gem_replace_attribute_failed_ack);
+        }
+        return session.encodeMsg(NetMsgId.char_gem_replace_attribute_succeed_ack);
       }
-      return session!.encodeMsg(NetMsgId.char_gem_replace_attribute_succeed_ack);
-    },
-  });
+    ),
 
-  handlers.set(NetMsgId.char_gem_update_gem_lock_status_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemUpdateGemLockStatusReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch || !ch.lockGem(req.SlotId, req.GemIndex, req.Lock)) {
-        return session!.encodeMsg(NetMsgId.char_gem_update_gem_lock_status_failed_ack);
+    onPlayer(
+      NetMsgId.char_gem_update_gem_lock_status_req,
+      CharGemUpdateGemLockStatusReqSchema,
+      ({ session, player, req }) => {
+        const ch = player.characters.getCharacterById(req.CharId);
+        if (!ch || !ch.lockGem(req.SlotId, req.GemIndex, req.Lock)) {
+          return session.encodeMsg(NetMsgId.char_gem_update_gem_lock_status_failed_ack);
+        }
+        return session.encodeMsg(NetMsgId.char_gem_update_gem_lock_status_succeed_ack);
       }
-      return session!.encodeMsg(NetMsgId.char_gem_update_gem_lock_status_succeed_ack);
-    },
-  });
+    ),
 
-  handlers.set(NetMsgId.char_gem_use_preset_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemUsePresetReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
+    onPlayer(NetMsgId.char_gem_use_preset_req, CharGemUsePresetReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
       if (!ch || !ch.setCurrentGemPreset(req.PresetId)) {
-        return session!.encodeMsg(NetMsgId.char_gem_use_preset_failed_ack);
+        return session.encodeMsg(NetMsgId.char_gem_use_preset_failed_ack);
       }
-      return session!.encodeMsg(NetMsgId.char_gem_use_preset_succeed_ack);
-    },
-  });
+      return session.encodeMsg(NetMsgId.char_gem_use_preset_succeed_ack);
+    }),
 
-  handlers.set(NetMsgId.char_gem_rename_preset_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemRenamePresetReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch || !ch.renameGemPreset(req.PresetId, req.NewName)) {
-        return session!.encodeMsg(NetMsgId.char_gem_rename_preset_failed_ack);
+    onPlayer(
+      NetMsgId.char_gem_rename_preset_req,
+      CharGemRenamePresetReqSchema,
+      ({ session, player, req }) => {
+        const ch = player.characters.getCharacterById(req.CharId);
+        if (!ch || !ch.renameGemPreset(req.PresetId, req.NewName)) {
+          return session.encodeMsg(NetMsgId.char_gem_rename_preset_failed_ack);
+        }
+        return session.encodeMsg(NetMsgId.char_gem_rename_preset_succeed_ack);
       }
-      return session!.encodeMsg(NetMsgId.char_gem_rename_preset_succeed_ack);
-    },
-  });
+    ),
 
-  handlers.set(NetMsgId.char_gem_overlock_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemOverlockReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_gem_overlock_failed_ack);
+    onPlayer(NetMsgId.char_gem_overlock_req, CharGemOverlockReqSchema, ({ session, player, req }) => {
+      const ch = player.characters.getCharacterById(req.CharId);
+      if (!ch) return session.encodeMsg(NetMsgId.char_gem_overlock_failed_ack);
       const change = ch.overlockGem(req.SlotId, req.GemIndex, req.AttrIndex);
-      if (!change) return session!.encodeMsg(NetMsgId.char_gem_overlock_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.char_gem_overlock_failed_ack);
+      return session.encodeMessage(
         NetMsgId.char_gem_overlock_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.char_gem_overlock_revert_req, {
-    handle(session, message) {
-      const req = decodeMessage(CharGemOverlockRevertReqSchema, message);
-      const ch = getPlayer(session).characters.getCharacterById(req.CharId);
-      if (!ch) return session!.encodeMsg(NetMsgId.char_gem_overlock_revert_failed_ack);
-      const change = ch.revertOverlockGem(req.SlotId, req.GemIndex, req.AttrIndex);
-      if (!change) return session!.encodeMsg(NetMsgId.char_gem_overlock_revert_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.char_gem_overlock_revert_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
-    },
-  });
+    onPlayer(
+      NetMsgId.char_gem_overlock_revert_req,
+      CharGemOverlockRevertReqSchema,
+      ({ session, player, req }) => {
+        const ch = player.characters.getCharacterById(req.CharId);
+        if (!ch) return session.encodeMsg(NetMsgId.char_gem_overlock_revert_failed_ack);
+        const change = ch.revertOverlockGem(req.SlotId, req.GemIndex, req.AttrIndex);
+        if (!change) return session.encodeMsg(NetMsgId.char_gem_overlock_revert_failed_ack);
+        return session.encodeMessage(
+          NetMsgId.char_gem_overlock_revert_succeed_ack,
+          ChangeInfoSchema,
+          change.toProto()
+        );
+      }
+    ),
 
-  handlers.set(NetMsgId.plot_reward_receive_req, {
-    handle(session, message) {
-      const req = decodeMessage(UI32Schema, message);
+    onPlayer(NetMsgId.plot_reward_receive_req, UI32Schema, ({ session, player, req }) => {
       const plot = deps.gameData.plotDataTable.get(req.Value);
       if (!plot) {
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.plot_reward_receive_succeed_ack,
           ChangeInfoSchema,
           create(ChangeInfoSchema)
         );
       }
-      const ch = getPlayer(session).characters.getCharacterById(plot.Char);
+      const ch = player.characters.getCharacterById(plot.Char);
       if (!ch) {
-        return session!.encodeMessage(
+        return session.encodeMessage(
           NetMsgId.plot_reward_receive_succeed_ack,
           ChangeInfoSchema,
           create(ChangeInfoSchema)
         );
       }
       const change = ch.recvPlotReward(plot.Id);
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.plot_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change ? change.toProto() : create(ChangeInfoSchema)
       );
-    },
-  });
+    }),
+  ];
 }

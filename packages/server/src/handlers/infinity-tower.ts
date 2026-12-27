@@ -1,4 +1,4 @@
-import { create, fromBinary } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { toItemTpls } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
 import { InfinityTowerApplyReqSchema } from '@nebula/proto/gen/InfinityTowerApply_pb';
@@ -17,82 +17,74 @@ import {
 } from '@nebula/proto/gen/InfinityTowerSettle_pb';
 import { ChangeInfoSchema, InfinityTowerLevelInfoSchema } from '@nebula/proto/gen/Public_pb';
 import { ItemParamMap } from '@nebula/shared';
-import { getPlayer } from './helpers';
-import type { HandlerRegistry } from './registry';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
 /** Registers all 8 Infinity Tower packet handlers. */
-export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
-  handlers.set(NetMsgId.infinity_tower_apply_req, {
-    handle(session, message) {
-      const req = fromBinary(InfinityTowerApplyReqSchema, message);
-      const ok = getPlayer(session).infinityTowerManager.apply(req.LevelId, req.Build?.BuildId ?? 0n);
-      return session!.encodeMsg(
-        ok ? NetMsgId.infinity_tower_apply_succeed_ack : NetMsgId.infinity_tower_apply_failed_ack
-      );
-    },
-  });
+export const infinityTowerRoutes: readonly PacketRoute[] = [
+  onPlayer(NetMsgId.infinity_tower_apply_req, InfinityTowerApplyReqSchema, ({ session, player, req }) => {
+    const ok = player.infinityTowerManager.apply(req.LevelId, req.Build?.BuildId ?? 0n);
+    return session.encodeMsg(
+      ok ? NetMsgId.infinity_tower_apply_succeed_ack : NetMsgId.infinity_tower_apply_failed_ack
+    );
+  }),
 
-  handlers.set(NetMsgId.infinity_tower_info_req, {
-    handle(session) {
-      const player = getPlayer(session);
-      const infos = [];
-      for (const [id, levelId] of player.progress.infinityTowerLog.entries()) {
-        infos.push(create(InfinityTowerLevelInfoSchema, { Id: id, LevelId: levelId }));
-      }
-      return session!.encodeMessage(
-        NetMsgId.infinity_tower_info_succeed_ack,
-        InfinityTowerInfoRespSchema,
-        create(InfinityTowerInfoRespSchema, {
-          BountyLevel: player.infinityTowerManager.getBountyLevel(),
-          Infos: infos,
-        })
-      );
-    },
-  });
+  onPlayer(NetMsgId.infinity_tower_info_req, ({ session, player }) => {
+    const infos = [];
+    for (const [id, levelId] of player.progress.infinityTowerLog.entries()) {
+      infos.push(create(InfinityTowerLevelInfoSchema, { Id: id, LevelId: levelId }));
+    }
+    return session.encodeMessage(
+      NetMsgId.infinity_tower_info_succeed_ack,
+      InfinityTowerInfoRespSchema,
+      create(InfinityTowerInfoRespSchema, {
+        BountyLevel: player.infinityTowerManager.getBountyLevel(),
+        Infos: infos,
+      })
+    );
+  }),
 
-  handlers.set(NetMsgId.infinity_tower_season_info_req, {
-    handle(session) {
-      const logs = getPlayer(session).infinityTowerManager.getSeasonLogs();
-      return session!.encodeMessage(
-        NetMsgId.infinity_tower_season_info_succeed_ack,
-        InfinityTowerSeasonInfoRespSchema,
-        create(InfinityTowerSeasonInfoRespSchema, {
-          Seasons: [...logs.values()].map((l) => l.toProto()),
-        })
-      );
-    },
-  });
+  onPlayer(NetMsgId.infinity_tower_season_info_req, ({ session, player }) => {
+    const logs = player.infinityTowerManager.getSeasonLogs();
+    return session.encodeMessage(
+      NetMsgId.infinity_tower_season_info_succeed_ack,
+      InfinityTowerSeasonInfoRespSchema,
+      create(InfinityTowerSeasonInfoRespSchema, {
+        Seasons: [...logs.values()].map((l) => l.toProto()),
+      })
+    );
+  }),
 
-  handlers.set(NetMsgId.infinity_tower_season_level_apply_req, {
-    handle(session, message) {
-      const req = fromBinary(InfinityTowerSeasonLevelApplyReqSchema, message);
-      const ok = getPlayer(session).infinityTowerManager.applySeason(
+  onPlayer(
+    NetMsgId.infinity_tower_season_level_apply_req,
+    InfinityTowerSeasonLevelApplyReqSchema,
+    ({ session, player, req }) => {
+      const ok = player.infinityTowerManager.applySeason(
         req.SeasonId,
         req.StageId,
         req.LevelId,
         req.UseBuild?.BuildId ?? 0n,
         req.UseBuild?.Type ?? 0
       );
-      return session!.encodeMsg(
+      return session.encodeMsg(
         ok
           ? NetMsgId.infinity_tower_season_level_apply_succeed_ack
           : NetMsgId.infinity_tower_season_level_apply_failed_ack
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.infinity_tower_season_level_settle_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = fromBinary(InfinityTowerSeasonLevelSettleReqSchema, message);
+  onPlayer(
+    NetMsgId.infinity_tower_season_level_settle_req,
+    InfinityTowerSeasonLevelSettleReqSchema,
+    ({ session, player, req }) => {
       const change = player.infinityTowerManager.settleSeason(req.SeasonId, req.Score, req.CostSeconds);
-      if (!change) return session!.encodeMsg(NetMsgId.infinity_tower_season_level_settle_failed_ack);
+      if (!change) return session.encodeMsg(NetMsgId.infinity_tower_season_level_settle_failed_ack);
 
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
       const items = change.extraData instanceof ItemParamMap ? toItemTpls(change.extraData) : [];
 
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.infinity_tower_season_level_settle_succeed_ack,
         InfinityTowerSeasonLevelSettleRespSchema,
         create(InfinityTowerSeasonLevelSettleRespSchema, {
@@ -100,63 +92,61 @@ export function registerInfinityTowerHandlers(handlers: HandlerRegistry): void {
           ItemTpls: { Items: items },
         })
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.infinity_tower_season_stage_star_reward_receive_req, {
-    handle(session, message) {
-      const req = fromBinary(InfinityTowerSeasonStageStarRewardReceiveReqSchema, message);
-      const change = getPlayer(session).infinityTowerManager.claimStageStarRewards(req.SeasonId, req.StageId);
+  onPlayer(
+    NetMsgId.infinity_tower_season_stage_star_reward_receive_req,
+    InfinityTowerSeasonStageStarRewardReceiveReqSchema,
+    ({ session, player, req }) => {
+      const change = player.infinityTowerManager.claimStageStarRewards(req.SeasonId, req.StageId);
       if (!change)
-        return session!.encodeMsg(NetMsgId.infinity_tower_season_stage_star_reward_receive_failed_ack);
-      return session!.encodeMessage(
+        return session.encodeMsg(NetMsgId.infinity_tower_season_stage_star_reward_receive_failed_ack);
+      return session.encodeMessage(
         NetMsgId.infinity_tower_season_stage_star_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.infinity_tower_season_star_reward_receive_req, {
-    handle(session, message) {
-      const req = fromBinary(InfinityTowerSeasonStarRewardReceiveReqSchema, message);
-      const change = getPlayer(session).infinityTowerManager.claimSeasonStarRewards(req.SeasonId);
-      if (!change) return session!.encodeMsg(NetMsgId.infinity_tower_season_star_reward_receive_failed_ack);
-      return session!.encodeMessage(
+  onPlayer(
+    NetMsgId.infinity_tower_season_star_reward_receive_req,
+    InfinityTowerSeasonStarRewardReceiveReqSchema,
+    ({ session, player, req }) => {
+      const change = player.infinityTowerManager.claimSeasonStarRewards(req.SeasonId);
+      if (!change) return session.encodeMsg(NetMsgId.infinity_tower_season_star_reward_receive_failed_ack);
+      return session.encodeMessage(
         NetMsgId.infinity_tower_season_star_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.infinity_tower_settle_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const manager = player.infinityTowerManager;
-      const req = fromBinary(InfinityTowerSettleReqSchema, message);
-      const level = manager.levelId;
-      const build = manager.buildId;
-      const change = manager.settle(req.Value);
-      if (!change) return session!.encodeMsg(NetMsgId.infinity_tower_settle_failed_ack);
+  onPlayer(NetMsgId.infinity_tower_settle_req, InfinityTowerSettleReqSchema, ({ session, player, req }) => {
+    const manager = player.infinityTowerManager;
+    const level = manager.levelId;
+    const build = manager.buildId;
+    const change = manager.settle(req.Value);
+    if (!change) return session.encodeMsg(NetMsgId.infinity_tower_settle_failed_ack);
 
-      let nextLevel = level + 1;
-      if (!manager.apply(nextLevel, build)) nextLevel = 0;
+    let nextLevel = level + 1;
+    if (!manager.apply(nextLevel, build)) nextLevel = 0;
 
-      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+    if (req.Events) player.achievementManager.handleClientEvents(req.Events);
 
-      const show = change.extraData instanceof ItemParamMap ? toItemTpls(change.extraData) : [];
+    const show = change.extraData instanceof ItemParamMap ? toItemTpls(change.extraData) : [];
 
-      return session!.encodeMessage(
-        NetMsgId.infinity_tower_settle_succeed_ack,
-        InfinityTowerSettleRespSchema,
-        create(InfinityTowerSettleRespSchema, {
-          NextLevelId: nextLevel,
-          BountyLevel: manager.getBountyLevel(),
-          Change: change.toProto(),
-          Show: show,
-        })
-      );
-    },
-  });
-}
+    return session.encodeMessage(
+      NetMsgId.infinity_tower_settle_succeed_ack,
+      InfinityTowerSettleRespSchema,
+      create(InfinityTowerSettleRespSchema, {
+        NextLevelId: nextLevel,
+        BountyLevel: manager.getBountyLevel(),
+        Change: change.toProto(),
+        Show: show,
+      })
+    );
+  }),
+];

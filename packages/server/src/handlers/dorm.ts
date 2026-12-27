@@ -45,8 +45,7 @@ import {
 } from '@nebula/proto/gen/Public_pb';
 import { QuestDormRewardReceiveSucceedAckSchema } from '@nebula/proto/gen/QuestDormRewardRecevie_pb';
 import { DORM_DEFAULT_PRESET_NUM, DORM_LIKE_LIMIT, ItemParamMap, UNLIMITED_STOCK } from '@nebula/shared';
-import { getPlayer } from './helpers';
-import type { HandlerRegistry } from './registry';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
 const INT32_MAX = UNLIMITED_STOCK;
 
@@ -59,34 +58,34 @@ function itemParamMapFromTemplates(items: readonly { Tid: number; Qty: number }[
 }
 
 /** Registers all 26 dorm packet handlers (25 dorm_* + quest_dorm_reward_receive_req). */
-export function registerDormHandlers(handlers: HandlerRegistry): void {
-  handlers.set(NetMsgId.dorm_achievement_reward_receive_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = fromBinary(DormAchievementRewardReceiveReqSchema, message);
+export const dormRoutes: readonly PacketRoute[] = [
+  onPlayer(
+    NetMsgId.dorm_achievement_reward_receive_req,
+    DormAchievementRewardReceiveReqSchema,
+    ({ session, player, req }) => {
       const rsp = player.dormManager.receiveAchievements(req.AchievementIds);
-      if (!rsp) return session!.encodeMsg(NetMsgId.dorm_achievement_reward_receive_failed_ack);
-      return session!.encodeMessage(
+      if (!rsp) return session.encodeMsg(NetMsgId.dorm_achievement_reward_receive_failed_ack);
+      return session.encodeMessage(
         NetMsgId.dorm_achievement_reward_receive_succeed_ack,
         AchievementCompleteSchema,
         rsp
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.dorm_affinity_gift_send_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
+  onPlayer(
+    NetMsgId.dorm_affinity_gift_send_req,
+    DormAffinityGiftSendReqSchema,
+    ({ session, player, req }) => {
       const manager = player.dormManager;
-      const req = fromBinary(DormAffinityGiftSendReqSchema, message);
       const character = player.characters.getCharacterById(req.CharId);
-      if (!character) return session!.encodeMsg(NetMsgId.dorm_affinity_gift_send_failed_ack);
+      if (!character) return session.encodeMsg(NetMsgId.dorm_affinity_gift_send_failed_ack);
 
       const items = itemParamMapFromTemplates(req.Items);
       const change = manager.sendAffinityGift(character, req.DormRoomId, items);
-      if (!change) return session!.encodeMsg(NetMsgId.dorm_affinity_gift_send_failed_ack);
+      if (!change) return session.encodeMsg(NetMsgId.dorm_affinity_gift_send_failed_ack);
 
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.dorm_affinity_gift_send_succeed_ack,
         DormAffinityGiftSendRespSchema,
         create(DormAffinityGiftSendRespSchema, {
@@ -95,393 +94,326 @@ export function registerDormHandlers(handlers: HandlerRegistry): void {
           SendGiftCnt: manager.getDailyGiftCount(character.charId),
         })
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.dorm_blocks_convert_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = fromBinary(UI32Schema, message);
-      const change = player.dormManager.convertBlocks(req.Value);
-      if (!change) return session!.encodeMsg(NetMsgId.dorm_blocks_convert_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.dorm_blocks_convert_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
-    },
-  });
+  onPlayer(NetMsgId.dorm_blocks_convert_req, UI32Schema, ({ session, player, req }) => {
+    const change = player.dormManager.convertBlocks(req.Value);
+    if (!change) return session.encodeMsg(NetMsgId.dorm_blocks_convert_failed_ack);
+    return session.encodeMessage(
+      NetMsgId.dorm_blocks_convert_succeed_ack,
+      ChangeInfoSchema,
+      change.toProto()
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_friend_like_req, {
-    async handle(session, message) {
-      const player = getPlayer(session);
-      const manager = player.dormManager;
-      const req = fromBinary(DormFriendLikeReqSchema, message);
-      const friendId = req.FriendId;
-      if (friendId <= 0n || friendId > BigInt(INT32_MAX)) {
-        return session!.encodeMsg(NetMsgId.dorm_friend_like_failed_ack);
-      }
+  onPlayer(NetMsgId.dorm_friend_like_req, DormFriendLikeReqSchema, async ({ session, player, req }) => {
+    const manager = player.dormManager;
+    const friendId = req.FriendId;
+    if (friendId <= 0n || friendId > BigInt(INT32_MAX)) {
+      return session.encodeMsg(NetMsgId.dorm_friend_like_failed_ack);
+    }
 
-      const uid = Number(friendId);
-      if (!player.friendList.friends.has(uid)) {
-        return session!.encodeMsg(NetMsgId.dorm_friend_like_failed_ack);
-      }
-      if (manager.hasLikedFriend(uid) || manager.likedFriendUids.size >= DORM_LIKE_LIMIT) {
-        return session!.encodeMsg(NetMsgId.dorm_friend_like_failed_ack);
-      }
+    const uid = Number(friendId);
+    if (!player.friendList.friends.has(uid)) {
+      return session.encodeMsg(NetMsgId.dorm_friend_like_failed_ack);
+    }
+    if (manager.hasLikedFriend(uid) || manager.likedFriendUids.size >= DORM_LIKE_LIMIT) {
+      return session.encodeMsg(NetMsgId.dorm_friend_like_failed_ack);
+    }
 
-      manager.addLikedFriend(uid);
-      const friendDorm = await manager.getFriendDorm(uid);
-      if (friendDorm) {
-        friendDorm.addLike();
-        await friendDorm.saveNow();
-      }
-      return session!.encodeMsg(NetMsgId.dorm_friend_like_succeed_ack);
-    },
-  });
+    manager.addLikedFriend(uid);
+    const friendDorm = await manager.getFriendDorm(uid);
+    if (friendDorm) {
+      friendDorm.addLike();
+      await friendDorm.saveNow();
+    }
+    return session.encodeMsg(NetMsgId.dorm_friend_like_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_friend_list_req, {
-    async handle(session) {
-      const player = getPlayer(session);
-      const manager = player.dormManager;
-      const friends = await Promise.all(
-        [...player.friendList.friends.values()].map(async ({ friendUid: uid }) => {
-          const dorm = await manager.getFriendDorm(uid);
-          return create(DormFriendDetailSchema, {
-            uid: BigInt(uid),
-            LikeNum: dorm ? dorm.likeNum : 0,
-            CollectionValue: dorm ? dorm.getCollectionValue() : 0,
-            IsLike: manager.hasLikedFriend(uid),
-            ...(dorm ? { DormName: dorm.dormName } : {}),
-          });
-        })
-      );
+  onPlayer(NetMsgId.dorm_friend_list_req, async ({ session, player }) => {
+    const manager = player.dormManager;
+    const friends = await Promise.all(
+      [...player.friendList.friends.values()].map(async ({ friendUid: uid }) => {
+        const dorm = await manager.getFriendDorm(uid);
+        return create(DormFriendDetailSchema, {
+          uid: BigInt(uid),
+          LikeNum: dorm ? dorm.likeNum : 0,
+          CollectionValue: dorm ? dorm.getCollectionValue() : 0,
+          IsLike: manager.hasLikedFriend(uid),
+          ...(dorm ? { DormName: dorm.dormName } : {}),
+        });
+      })
+    );
 
-      return session!.encodeMessage(
-        NetMsgId.dorm_friend_list_succeed_ack,
-        DormFriendListRespSchema,
-        create(DormFriendListRespSchema, { Friends: friends })
-      );
-    },
-  });
+    return session.encodeMessage(
+      NetMsgId.dorm_friend_list_succeed_ack,
+      DormFriendListRespSchema,
+      create(DormFriendListRespSchema, { Friends: friends })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_friend_visit_req, {
-    async handle(session, message) {
-      const player = getPlayer(session);
-      const req = fromBinary(DormFriendVisitReqSchema, message);
-      const friendId = req.FriendId;
-      if (friendId <= 0n || friendId > BigInt(INT32_MAX)) {
-        return session!.encodeMsg(NetMsgId.dorm_friend_visit_failed_ack);
-      }
+  onPlayer(NetMsgId.dorm_friend_visit_req, DormFriendVisitReqSchema, async ({ session, player, req }) => {
+    const friendId = req.FriendId;
+    if (friendId <= 0n || friendId > BigInt(INT32_MAX)) {
+      return session.encodeMsg(NetMsgId.dorm_friend_visit_failed_ack);
+    }
 
-      const uid = Number(friendId);
-      if (!player.friendList.friends.has(uid)) {
-        return session!.encodeMsg(NetMsgId.dorm_friend_visit_failed_ack);
-      }
+    const uid = Number(friendId);
+    if (!player.friendList.friends.has(uid)) {
+      return session.encodeMsg(NetMsgId.dorm_friend_visit_failed_ack);
+    }
 
-      const dorm = await player.dormManager.getFriendDorm(uid);
-      if (!dorm) return session!.encodeMsg(NetMsgId.dorm_friend_visit_failed_ack);
+    const dorm = await player.dormManager.getFriendDorm(uid);
+    if (!dorm) return session.encodeMsg(NetMsgId.dorm_friend_visit_failed_ack);
 
-      const sortedRoomIds = [...dorm.getUnlockedRoomIds()].sort((a, b) => a - b);
-      const dormList = [];
-      for (const roomId of sortedRoomIds) {
-        const room = dorm.getRoomSnapshot(roomId);
-        if (room) dormList.push(room.toProto());
-      }
+    const sortedRoomIds = [...dorm.getUnlockedRoomIds()].sort((a, b) => a - b);
+    const dormList = [];
+    for (const roomId of sortedRoomIds) {
+      const room = dorm.getRoomSnapshot(roomId);
+      if (room) dormList.push(room.toProto());
+    }
 
-      const roleSkinList = [...dorm.roleSkins.entries()].map(([RoleId, SkinId]) =>
-        create(DormRoleSkinSchema, { RoleId, SkinId })
-      );
+    const roleSkinList = [...dorm.roleSkins.entries()].map(([RoleId, SkinId]) =>
+      create(DormRoleSkinSchema, { RoleId, SkinId })
+    );
 
-      dorm.recordVisit(player.uid);
-      await dorm.saveNow();
+    dorm.recordVisit(player.uid);
+    await dorm.saveNow();
 
-      return session!.encodeMessage(
-        NetMsgId.dorm_friend_visit_succeed_ack,
-        DormFriendVisitRespSchema,
-        create(DormFriendVisitRespSchema, {
-          DormList: dormList,
-          DormInfo: create(DormFriendInfoSchema, { DormName: dorm.dormName }),
-          ...(dorm.defaultRoomId > 0 ? { DefaultRoomId: dorm.defaultRoomId } : {}),
-          RoleSkinList: roleSkinList,
-        })
-      );
-    },
-  });
+    return session.encodeMessage(
+      NetMsgId.dorm_friend_visit_succeed_ack,
+      DormFriendVisitRespSchema,
+      create(DormFriendVisitRespSchema, {
+        DormList: dormList,
+        DormInfo: create(DormFriendInfoSchema, { DormName: dorm.dormName }),
+        ...(dorm.defaultRoomId > 0 ? { DefaultRoomId: dorm.defaultRoomId } : {}),
+        RoleSkinList: roleSkinList,
+      })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_furniture_build_dec_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = fromBinary(DormFurnitureBuildDecInfoSchema, message);
+  onPlayer(
+    NetMsgId.dorm_furniture_build_dec_req,
+    DormFurnitureBuildDecInfoSchema,
+    ({ session, player, req }) => {
       const change = player.dormManager.buildOrDecomposeFurniture(req);
-      if (!change) return session!.encodeMsg(NetMsgId.dorm_furniture_build_dec_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.dorm_furniture_build_dec_failed_ack);
+      return session.encodeMessage(
         NetMsgId.dorm_furniture_build_dec_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.dorm_bag_list_req, {
-    handle(session) {
-      const dorm = getPlayer(session).dormManager;
-      const list = [];
-      for (const [tid, qty] of dorm.furnitureCollection.entries()) {
-        if (qty <= 0) continue;
-        list.push(create(DormBagInfoSchema, { ItemTplInfo: create(ItemTplSchema, { Tid: tid, Qty: qty }) }));
+  onPlayer(NetMsgId.dorm_bag_list_req, ({ session, player }) => {
+    const dorm = player.dormManager;
+    const list = [];
+    for (const [tid, qty] of dorm.furnitureCollection.entries()) {
+      if (qty <= 0) continue;
+      list.push(create(DormBagInfoSchema, { ItemTplInfo: create(ItemTplSchema, { Tid: tid, Qty: qty }) }));
+    }
+    return session.encodeMessage(
+      NetMsgId.dorm_bag_list_succeed_ack,
+      DormBagListRespSchema,
+      create(DormBagListRespSchema, { DormBagList: list })
+    );
+  }),
+
+  onPlayer(NetMsgId.dorm_furniture_preset_delete_req, ({ session, player, body }) => {
+    let buildId = 0;
+    if (body.length > 0) {
+      try {
+        buildId = fromBinary(UI32Schema, body).Value;
+      } catch {
+        buildId = 0;
       }
-      return session!.encodeMessage(
-        NetMsgId.dorm_bag_list_succeed_ack,
-        DormBagListRespSchema,
-        create(DormBagListRespSchema, { DormBagList: list })
-      );
-    },
-  });
+    }
+    if (buildId > 0) {
+      player.dormManager.deletePreset(buildId);
+    }
+    return session.encodeMsg(NetMsgId.dorm_furniture_preset_delete_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_furniture_preset_delete_req, {
-    handle(session, message) {
-      let buildId = 0;
-      if (message.length > 0) {
-        try {
-          buildId = fromBinary(UI32Schema, message).Value;
-        } catch {
-          buildId = 0;
-        }
-      }
-      if (buildId > 0) {
-        getPlayer(session).dormManager.deletePreset(buildId);
-      }
-      return session!.encodeMsg(NetMsgId.dorm_furniture_preset_delete_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.dorm_furniture_preset_list_req, ({ session, player }) => {
+    const dorm = player.dormManager;
+    const presets = [...dorm.presets.values()].sort((a, b) => a.buildId - b.buildId);
+    return session.encodeMessage(
+      NetMsgId.dorm_furniture_preset_list_succeed_ack,
+      DormFurniturePresetListRespSchema,
+      create(DormFurniturePresetListRespSchema, {
+        Num: DORM_DEFAULT_PRESET_NUM,
+        PresetList: presets.map((p) => p.toProto()),
+      })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_furniture_preset_list_req, {
-    handle(session) {
-      const dorm = getPlayer(session).dormManager;
-      const presets = [...dorm.presets.values()].sort((a, b) => a.buildId - b.buildId);
-      return session!.encodeMessage(
-        NetMsgId.dorm_furniture_preset_list_succeed_ack,
-        DormFurniturePresetListRespSchema,
-        create(DormFurniturePresetListRespSchema, {
-          Num: DORM_DEFAULT_PRESET_NUM,
-          PresetList: presets.map((p) => p.toProto()),
-        })
-      );
-    },
-  });
+  onPlayer(NetMsgId.dorm_furniture_save_req, DormFurnitureSaveReqSchema, ({ session, player, req }) => {
+    const list = req.FurniturePosInfoList.map((info) => DormFurniture.fromProto(info));
+    const createTime = player.dormManager.saveFurnitureLayout(req.DormRoomId, list, req.BuildId);
+    if (createTime === null) return session.encodeMsg(NetMsgId.dorm_furniture_save_failed_ack);
+    return session.encodeMessage(
+      NetMsgId.dorm_furniture_save_succeed_ack,
+      I64Schema,
+      create(I64Schema, { Value: BigInt(createTime) })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_furniture_save_req, {
-    handle(session, message) {
-      const req = fromBinary(DormFurnitureSaveReqSchema, message);
-      const list = req.FurniturePosInfoList.map((info) => DormFurniture.fromProto(info));
-      const createTime = getPlayer(session).dormManager.saveFurnitureLayout(
-        req.DormRoomId,
-        list,
-        req.BuildId
-      );
-      if (createTime === null) return session!.encodeMsg(NetMsgId.dorm_furniture_save_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.dorm_furniture_save_succeed_ack,
-        I64Schema,
-        create(I64Schema, { Value: BigInt(createTime) })
-      );
-    },
-  });
+  onPlayer(NetMsgId.dorm_get_change_data_req, ({ session, player }) => {
+    const dorm = player.dormManager;
+    return session.encodeMessage(
+      NetMsgId.dorm_get_change_data_succeed_ack,
+      DormChangeDataRespSchema,
+      create(DormChangeDataRespSchema, {
+        DormChangeData: create(DormChangeDataInfoSchema, {
+          DormName: dorm.dormName,
+          LikeNum: dorm.likeNum,
+          DayVisitNum: dorm.dayVisitNum,
+          VisitTotalNum: dorm.visitTotalNum,
+        }),
+      })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_get_change_data_req, {
-    handle(session) {
-      const dorm = getPlayer(session).dormManager;
-      return session!.encodeMessage(
-        NetMsgId.dorm_get_change_data_succeed_ack,
-        DormChangeDataRespSchema,
-        create(DormChangeDataRespSchema, {
-          DormChangeData: create(DormChangeDataInfoSchema, {
-            DormName: dorm.dormName,
-            LikeNum: dorm.likeNum,
-            DayVisitNum: dorm.dayVisitNum,
-            VisitTotalNum: dorm.visitTotalNum,
-          }),
-        })
-      );
-    },
-  });
+  onPlayer(NetMsgId.dorm_get_furniture_num_req, UI32Schema, ({ session, player, req }) => {
+    const qty = player.dormManager.getFurnitureCount(req.Value);
+    return session.encodeMessage(
+      NetMsgId.dorm_get_furniture_num_succeed_ack,
+      ItemTplSchema,
+      create(ItemTplSchema, { Tid: req.Value, Qty: qty })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_get_furniture_num_req, {
-    handle(session, message) {
-      const req = fromBinary(UI32Schema, message);
-      const qty = getPlayer(session).dormManager.getFurnitureCount(req.Value);
-      return session!.encodeMessage(
-        NetMsgId.dorm_get_furniture_num_succeed_ack,
-        ItemTplSchema,
-        create(ItemTplSchema, { Tid: req.Value, Qty: qty })
-      );
-    },
-  });
+  onPlayer(NetMsgId.dorm_info_list_req, ({ session, player }) => {
+    const rsp = player.dormManager.toProto();
+    return session.encodeMessage(NetMsgId.dorm_info_list_succeed_ack, DormInfoListRespSchema, rsp);
+  }),
 
-  handlers.set(NetMsgId.dorm_info_list_req, {
-    handle(session) {
-      const rsp = getPlayer(session).dormManager.toProto();
-      return session!.encodeMessage(NetMsgId.dorm_info_list_succeed_ack, DormInfoListRespSchema, rsp);
-    },
-  });
+  onPlayer(NetMsgId.dorm_info_update_name_req, StringVSchema, ({ session, player, req }) => {
+    if (!player.dormManager.renameRoom(req.Version, req.Value)) {
+      return session.encodeMsg(NetMsgId.dorm_info_update_name_failed_ack);
+    }
+    return session.encodeMsg(NetMsgId.dorm_info_update_name_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_info_update_name_req, {
-    handle(session, message) {
-      const req = fromBinary(StringVSchema, message);
-      if (!getPlayer(session).dormManager.renameRoom(req.Version, req.Value)) {
-        return session!.encodeMsg(NetMsgId.dorm_info_update_name_failed_ack);
-      }
-      return session!.encodeMsg(NetMsgId.dorm_info_update_name_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.dorm_invitation_role_req, DormInvitationRoleReqSchema, ({ session, player, req }) => {
+    const roleIds = req.InvitationRoleList.map((info) => info.RoleId);
+    if (!player.dormManager.updateInvitationRoles(req.DormRoomId, roleIds)) {
+      return session.encodeMsg(NetMsgId.dorm_invitation_role_failed_ack);
+    }
+    return session.encodeMessage(NetMsgId.dorm_invitation_role_succeed_ack, NilSchema, create(NilSchema));
+  }),
 
-  handlers.set(NetMsgId.dorm_invitation_role_req, {
-    handle(session, message) {
-      const req = fromBinary(DormInvitationRoleReqSchema, message);
-      const roleIds = req.InvitationRoleList.map((info) => info.RoleId);
-      if (!getPlayer(session).dormManager.updateInvitationRoles(req.DormRoomId, roleIds)) {
-        return session!.encodeMsg(NetMsgId.dorm_invitation_role_failed_ack);
-      }
-      return session!.encodeMessage(NetMsgId.dorm_invitation_role_succeed_ack, NilSchema, create(NilSchema));
-    },
-  });
-
-  handlers.set(NetMsgId.dorm_layout_reward_receive_req, {
-    handle(session, message) {
-      const req = fromBinary(DormLayoutRewardReceiveReqSchema, message);
-      const change = getPlayer(session).dormManager.receiveLayoutRewards(req.LayoutIds);
-      if (!change) return session!.encodeMsg(NetMsgId.dorm_layout_reward_receive_failed_ack);
-      return session!.encodeMessage(
+  onPlayer(
+    NetMsgId.dorm_layout_reward_receive_req,
+    DormLayoutRewardReceiveReqSchema,
+    ({ session, player, req }) => {
+      const change = player.dormManager.receiveLayoutRewards(req.LayoutIds);
+      if (!change) return session.encodeMsg(NetMsgId.dorm_layout_reward_receive_failed_ack);
+      return session.encodeMessage(
         NetMsgId.dorm_layout_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }
+  ),
 
-  handlers.set(NetMsgId.dorm_learn_req, {
-    handle(session, message) {
-      const req = fromBinary(NewbieInfoSchema, message);
-      getPlayer(session).dormManager.setNewbieInfo(req.GroupId, req.StepId);
-      return session!.encodeMsg(NetMsgId.dorm_learn_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.dorm_learn_req, NewbieInfoSchema, ({ session, player, req }) => {
+    player.dormManager.setNewbieInfo(req.GroupId, req.StepId);
+    return session.encodeMsg(NetMsgId.dorm_learn_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_reward_receive_req, {
-    handle(session, message) {
-      const req = fromBinary(DormRewardReceiveReqSchema, message);
-      const change = getPlayer(session).dormManager.receiveRewards(req.rewardIds);
-      if (!change) return session!.encodeMsg(NetMsgId.dorm_reward_receive_failed_ack);
-      return session!.encodeMessage(
-        NetMsgId.dorm_reward_receive_succeed_ack,
-        ChangeInfoSchema,
-        change.toProto()
-      );
-    },
-  });
+  onPlayer(NetMsgId.dorm_reward_receive_req, DormRewardReceiveReqSchema, ({ session, player, req }) => {
+    const change = player.dormManager.receiveRewards(req.rewardIds);
+    if (!change) return session.encodeMsg(NetMsgId.dorm_reward_receive_failed_ack);
+    return session.encodeMessage(
+      NetMsgId.dorm_reward_receive_succeed_ack,
+      ChangeInfoSchema,
+      change.toProto()
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_role_interaction_req, {
-    handle(session, message) {
-      const req = fromBinary(DormRoleInteractionReqSchema, message);
-      const result = getPlayer(session).dormManager.interactRoles(req.RoleInteractions);
-      if (!result) return session!.encodeMsg(NetMsgId.dorm_role_interaction_failed_ack);
+  onPlayer(NetMsgId.dorm_role_interaction_req, DormRoleInteractionReqSchema, ({ session, player, req }) => {
+    const result = player.dormManager.interactRoles(req.RoleInteractions);
+    if (!result) return session.encodeMsg(NetMsgId.dorm_role_interaction_failed_ack);
 
-      const infoList = result.interactions.map((interaction) =>
-        create(AffinityDataSchema, {
-          AffinityInfo: interaction.character.getAffinityProto(),
-          ItemInfo: create(ItemTplSchema, {
-            Tid: Math.max(interaction.itemId, 0),
-            Qty: interaction.itemId > 0 ? 1 : 0,
-          }),
-        })
-      );
+    const infoList = result.interactions.map((interaction) =>
+      create(AffinityDataSchema, {
+        AffinityInfo: interaction.character.getAffinityProto(),
+        ItemInfo: create(ItemTplSchema, {
+          Tid: Math.max(interaction.itemId, 0),
+          Qty: interaction.itemId > 0 ? 1 : 0,
+        }),
+      })
+    );
 
-      return session!.encodeMessage(
-        NetMsgId.dorm_role_interaction_succeed_ack,
-        DormRoleInteractionRespSchema,
-        create(DormRoleInteractionRespSchema, {
-          Change: result.change.toProto(),
-          InfoList: infoList,
-        })
-      );
-    },
-  });
+    return session.encodeMessage(
+      NetMsgId.dorm_role_interaction_succeed_ack,
+      DormRoleInteractionRespSchema,
+      create(DormRoleInteractionRespSchema, {
+        Change: result.change.toProto(),
+        InfoList: infoList,
+      })
+    );
+  }),
 
-  handlers.set(NetMsgId.dorm_role_skin_wear_req, {
-    handle(session, message) {
-      const req = fromBinary(DormRoleSkinSchema, message);
-      if (!getPlayer(session).dormManager.setRoleSkin(req.RoleId, req.SkinId)) {
-        return session!.encodeMsg(NetMsgId.dorm_role_skin_wear_failed_ack);
+  onPlayer(NetMsgId.dorm_role_skin_wear_req, DormRoleSkinSchema, ({ session, player, req }) => {
+    if (!player.dormManager.setRoleSkin(req.RoleId, req.SkinId)) {
+      return session.encodeMsg(NetMsgId.dorm_role_skin_wear_failed_ack);
+    }
+    return session.encodeMsg(NetMsgId.dorm_role_skin_wear_succeed_ack);
+  }),
+
+  onPlayer(NetMsgId.dorm_room_bgm_req, DormRoomBGMReqSchema, ({ session, player, req }) => {
+    const manager = player.dormManager;
+    for (const bgm of req.BGMList) {
+      if (!manager.isRoomUnlocked(bgm.DormRoomId) || bgm.DiscId < 0) {
+        return session.encodeMsg(NetMsgId.dorm_room_bgm_failed_ack);
       }
-      return session!.encodeMsg(NetMsgId.dorm_role_skin_wear_succeed_ack);
-    },
-  });
+    }
+    for (const bgm of req.BGMList) {
+      manager.setRoomBgm(bgm.DormRoomId, bgm.DiscId);
+    }
+    return session.encodeMsg(NetMsgId.dorm_room_bgm_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_room_bgm_req, {
-    handle(session, message) {
-      const req = fromBinary(DormRoomBGMReqSchema, message);
-      const manager = getPlayer(session).dormManager;
-      for (const bgm of req.BGMList) {
-        if (!manager.isRoomUnlocked(bgm.DormRoomId) || bgm.DiscId < 0) {
-          return session!.encodeMsg(NetMsgId.dorm_room_bgm_failed_ack);
-        }
-      }
-      for (const bgm of req.BGMList) {
-        manager.setRoomBgm(bgm.DormRoomId, bgm.DiscId);
-      }
-      return session!.encodeMsg(NetMsgId.dorm_room_bgm_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.dorm_set_default_room_req, DormSetDefaultRoomReqSchema, ({ session, player, req }) => {
+    if (!player.dormManager.setDefaultRoomId(req.RoomId)) {
+      return session.encodeMsg(NetMsgId.dorm_set_default_room_failed_ack);
+    }
+    return session.encodeMsg(NetMsgId.dorm_set_default_room_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_set_default_room_req, {
-    handle(session, message) {
-      const req = fromBinary(DormSetDefaultRoomReqSchema, message);
-      if (!getPlayer(session).dormManager.setDefaultRoomId(req.RoomId)) {
-        return session!.encodeMsg(NetMsgId.dorm_set_default_room_failed_ack);
-      }
-      return session!.encodeMsg(NetMsgId.dorm_set_default_room_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.dorm_set_room_scene_req, UI32VSchema, ({ session, player, req }) => {
+    if (!player.dormManager.setRoomScene(req.Version, req.Value)) {
+      return session.encodeMsg(NetMsgId.dorm_set_room_scene_failed_ack);
+    }
+    return session.encodeMsg(NetMsgId.dorm_set_room_scene_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_set_room_scene_req, {
-    handle(session, message) {
-      const req = fromBinary(UI32VSchema, message);
-      if (!getPlayer(session).dormManager.setRoomScene(req.Version, req.Value)) {
-        return session!.encodeMsg(NetMsgId.dorm_set_room_scene_failed_ack);
-      }
-      return session!.encodeMsg(NetMsgId.dorm_set_room_scene_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.dorm_update_preset_name_req, StringVSchema, ({ session, player, req }) => {
+    if (!player.dormManager.renamePreset(req.Version, req.Value)) {
+      return session.encodeMsg(NetMsgId.dorm_update_preset_name_failed_ack);
+    }
+    return session.encodeMsg(NetMsgId.dorm_update_preset_name_succeed_ack);
+  }),
 
-  handlers.set(NetMsgId.dorm_update_preset_name_req, {
-    handle(session, message) {
-      const req = fromBinary(StringVSchema, message);
-      if (!getPlayer(session).dormManager.renamePreset(req.Version, req.Value)) {
-        return session!.encodeMsg(NetMsgId.dorm_update_preset_name_failed_ack);
-      }
-      return session!.encodeMsg(NetMsgId.dorm_update_preset_name_succeed_ack);
-    },
-  });
+  onPlayer(NetMsgId.quest_dorm_reward_receive_req, UI32VSchema, ({ session, player, req }) => {
+    const dorm = player.dormManager;
+    const change = dorm.receiveQuestRewards(req.Version, req.Value);
+    if (!change) return session.encodeMsg(NetMsgId.quest_dorm_reward_receive_failed_ack);
 
-  handlers.set(NetMsgId.quest_dorm_reward_receive_req, {
-    handle(session, message) {
-      const req = fromBinary(UI32VSchema, message);
-      const dorm = getPlayer(session).dormManager;
-      const change = dorm.receiveQuestRewards(req.Version, req.Value);
-      if (!change) return session!.encodeMsg(NetMsgId.quest_dorm_reward_receive_failed_ack);
-
-      return session!.encodeMessage(
-        NetMsgId.quest_dorm_reward_receive_succeed_ack,
-        QuestDormRewardReceiveSucceedAckSchema,
-        create(QuestDormRewardReceiveSucceedAckSchema, {
-          changeInfo: change.toProto(),
-          TaskGroup: create(UI32VSchema, {
-            Value: dorm.questGroupState,
-            Version: dorm.questGroup,
-          }),
-        })
-      );
-    },
-  });
-}
+    return session.encodeMessage(
+      NetMsgId.quest_dorm_reward_receive_succeed_ack,
+      QuestDormRewardReceiveSucceedAckSchema,
+      create(QuestDormRewardReceiveSucceedAckSchema, {
+        changeInfo: change.toProto(),
+        TaskGroup: create(UI32VSchema, {
+          Value: dorm.questGroupState,
+          Version: dorm.questGroup,
+        }),
+      })
+    );
+  }),
+];

@@ -1,14 +1,11 @@
-import { NetMsgId, decodeMessage } from '@nebula/proto';
+import { NetMsgId } from '@nebula/proto';
 import { ChangeInfoSchema, UI32Schema } from '@nebula/proto/gen/Public_pb';
-import { getPlayer } from './helpers';
-import type { NetHandler } from './types';
 import type { AppServices } from '../context';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
-export function registerTutorialHandlers(handlers: Map<number, NetHandler>, deps: AppServices): void {
-  handlers.set(NetMsgId.tutorial_level_settle_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(UI32Schema, message);
+export function tutorialRoutes(deps: AppServices): PacketRoute[] {
+  return [
+    onPlayer(NetMsgId.tutorial_level_settle_req, UI32Schema, ({ session, player, req }) => {
       const ok = deps.tutorialModule.settle(
         {
           uid: player.uid,
@@ -18,16 +15,12 @@ export function registerTutorialHandlers(handlers: Map<number, NetHandler>, deps
         },
         req.Value
       );
-      return session!.encodeMsg(
+      return session.encodeMsg(
         ok ? NetMsgId.tutorial_level_settle_succeed_ack : NetMsgId.tutorial_level_settle_failed_ack
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.tutorial_level_reward_receive_req, {
-    handle(session, message) {
-      const player = getPlayer(session);
-      const req = decodeMessage(UI32Schema, message);
+    onPlayer(NetMsgId.tutorial_level_reward_receive_req, UI32Schema, ({ session, player, req }) => {
       const change = deps.tutorialModule.recvReward(
         {
           uid: player.uid,
@@ -38,13 +31,13 @@ export function registerTutorialHandlers(handlers: Map<number, NetHandler>, deps
         req.Value
       );
       if (!change) {
-        return session!.encodeMsg(NetMsgId.tutorial_level_reward_receive_failed_ack);
+        return session.encodeMsg(NetMsgId.tutorial_level_reward_receive_failed_ack);
       }
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.tutorial_level_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }),
+  ];
 }

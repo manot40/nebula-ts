@@ -13,8 +13,8 @@ This guide covers how decompiled client artifacts (Lua scripts, IL2CPP `dump.cs`
    - Run `inspect_proto.py <PascalName>` to see the exact request fields (`*Req`) and response fields (`*Resp` / `*Ack` or `Public.*`).
    - Check what the client expects when the response is empty (`Public.Nil`, `Public.ChangeInfo`, or a dedicated ack message).
 3. **Register & Implement the Handler**:
-   - Register via `handlers.set(NetMsgId.<name>, { handle(session, message) { ... } })` implementing `NetHandler` (`packages/server/src/handlers/types.ts`).
-   - Decode requests with `decodeMessage(FooReqSchema, message)` and construct protos with `create(FooRespSchema, { ... })`.
+   - Add `onPlayer(NetMsgId.<name>, FooReqSchema, ({ session, player, req }) => ...)` to the domain's route list in `packages/server/src/handlers/` (builders: `packages/server/src/packet/route.ts`; use `onSession` before a player is loaded).
+   - `req` arrives already decoded (omit the schema for empty requests); construct protos with `create(FooRespSchema, { ... })`.
    - Check proto2 scalar presence using `isFieldSet(msg, Schema.field.FieldName)` from `@bufbuild/protobuf` when `0`/`false` is distinct from unset.
 4. **Handle Expected Failures Cleanly**:
    - Never return `null` from `handle()` unless you intend to trigger an HTTP `500`.

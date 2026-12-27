@@ -1,7 +1,6 @@
 import { getMsgIdName } from '@nebula/proto';
 import { KeyedLock, type Logger } from '@nebula/shared';
 import type { HandlerRegistry } from '../handlers/registry';
-import { requiresPlayer, requiresSession } from '../handlers/types';
 import type { GameSession } from '../session';
 
 export interface PacketDispatcher {
@@ -24,9 +23,6 @@ export function createPacketDispatcher(handlers: HandlerRegistry, log: Logger): 
     const handler = handlers.get(msgId);
     if (handler === undefined) {
       log.warn(`Unhandled request: ${msgId}`);
-      return null;
-    }
-    if (session === null ? requiresSession(handler) : session.player === null && requiresPlayer(handler)) {
       return null;
     }
 

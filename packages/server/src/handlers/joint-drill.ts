@@ -1,4 +1,4 @@
-import { create, fromBinary } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { JointDrillActivity } from '@nebula/game';
 import { toItemTpls } from '@nebula/game';
 import { NetMsgId } from '@nebula/proto';
@@ -17,18 +17,16 @@ import { JointDrillSyncReqSchema } from '@nebula/proto/gen/JointDrillSync_pb';
 import { JointDrillSettleSchema } from '@nebula/proto/gen/PublicJointDrill_pb';
 import { ChangeInfoSchema, ItemTplsSchema } from '@nebula/proto/gen/Public_pb';
 import { getCurrentServerTime, type ItemParamMap } from '@nebula/shared';
-import { getPlayer } from './helpers';
 import type { AppServices } from '../context';
-import type { HandlerRegistry } from './registry';
+import { onPlayer, type PacketRoute } from '../packet/route';
 
 /** Registers all 17 Joint Drill packet handlers (10 v1 + 7 v2). */
-export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppServices): void {
+export function jointDrillRoutes(deps: AppServices): PacketRoute[] {
   // v2 handlers
-  handlers.set(NetMsgId.joint_drill_2_apply_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_apply_failed_ack);
-      const req = fromBinary(JointDrill2ApplyReqSchema, message);
+  return [
+    onPlayer(NetMsgId.joint_drill_2_apply_req, JointDrill2ApplyReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_2_apply_failed_ack);
       const change = activity.applyMode2(
         req.LevelId,
         req.BuildId,
@@ -36,8 +34,8 @@ export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppS
         req.BossHps,
         req.BossHpMaxes
       );
-      if (!change) return session!.encodeMsg(NetMsgId.joint_drill_2_apply_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.joint_drill_2_apply_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_2_apply_succeed_ack,
         JointDrill2ApplyRespSchema,
         create(JointDrill2ApplyRespSchema, {
@@ -45,100 +43,88 @@ export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppS
           Change: change.toProto(),
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_2_continue_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_continue_failed_ack);
-      const req = fromBinary(JointDrill2ContinueReqSchema, message);
-      return session!.encodeMsg(
-        activity.continueDrill(req.BuildId)
-          ? NetMsgId.joint_drill_2_continue_succeed_ack
-          : NetMsgId.joint_drill_2_continue_failed_ack
-      );
-    },
-  });
+    onPlayer(
+      NetMsgId.joint_drill_2_continue_req,
+      JointDrill2ContinueReqSchema,
+      ({ session, player, req }) => {
+        const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+        if (!activity) return session.encodeMsg(NetMsgId.joint_drill_2_continue_failed_ack);
+        return session.encodeMsg(
+          activity.continueDrill(req.BuildId)
+            ? NetMsgId.joint_drill_2_continue_succeed_ack
+            : NetMsgId.joint_drill_2_continue_failed_ack
+        );
+      }
+    ),
 
-  handlers.set(NetMsgId.joint_drill_2_game_over_req, {
-    async handle(session) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_game_over_failed_ack);
+    onPlayer(NetMsgId.joint_drill_2_game_over_req, async ({ session, player }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_2_game_over_failed_ack);
       const score = await activity.settleLoss();
-      if (!score) return session!.encodeMsg(NetMsgId.joint_drill_2_game_over_failed_ack);
-      return session!.encodeMessage(
+      if (!score) return session.encodeMsg(NetMsgId.joint_drill_2_game_over_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_2_game_over_succeed_ack,
         JointDrillSettleSchema,
         score.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_2_give_up_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_give_up_failed_ack);
-      const req = fromBinary(JointDrill2GiveUpReqSchema, message);
+    onPlayer(NetMsgId.joint_drill_2_give_up_req, JointDrill2GiveUpReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_2_give_up_failed_ack);
       activity.syncGiveUpState(req.Floor, req.BossHps, req.Time, req.Damage, req.Record);
       const score = activity.giveup(req.Time, req.Damage);
-      if (!score) return session!.encodeMsg(NetMsgId.joint_drill_2_give_up_failed_ack);
-      return session!.encodeMessage(
+      if (!score) return session.encodeMsg(NetMsgId.joint_drill_2_give_up_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_2_give_up_succeed_ack,
         JointDrillSettleSchema,
         score.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_2_retreat_req, {
-    handle(session) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      return session!.encodeMsg(
+    onPlayer(NetMsgId.joint_drill_2_retreat_req, ({ session, player }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      return session.encodeMsg(
         activity?.retreat()
           ? NetMsgId.joint_drill_2_retreat_succeed_ack
           : NetMsgId.joint_drill_2_retreat_failed_ack
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_2_settle_req, {
-    async handle(session, message) {
-      const player = getPlayer(session);
+    onPlayer(
+      NetMsgId.joint_drill_2_settle_req,
+      JointDrill2SettleReqSchema,
+      async ({ session, player, req }) => {
+        const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+        if (!activity) return session.encodeMsg(NetMsgId.joint_drill_2_settle_failed_ack);
+        const score = await activity.settle(req.Time, req.Damage, true);
+        if (!score) return session.encodeMsg(NetMsgId.joint_drill_2_settle_failed_ack);
+        if (req.Events) player.achievementManager.handleClientEvents(req.Events);
+        const rsp = score.toProto();
+        rsp.Items = toItemTpls(score.rewards);
+        return session.encodeMessage(NetMsgId.joint_drill_2_settle_succeed_ack, JointDrillSettleSchema, rsp);
+      }
+    ),
+
+    onPlayer(NetMsgId.joint_drill_2_sync_req, JointDrill2SyncReqSchema, ({ session, player, req }) => {
       const activity = player.activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_settle_failed_ack);
-      const req = fromBinary(JointDrill2SettleReqSchema, message);
-      const score = await activity.settle(req.Time, req.Damage, true);
-      if (!score) return session!.encodeMsg(NetMsgId.joint_drill_2_settle_failed_ack);
-      if (req.Events) player.achievementManager.handleClientEvents(req.Events);
-      const rsp = score.toProto();
-      rsp.Items = toItemTpls(score.rewards);
-      return session!.encodeMessage(NetMsgId.joint_drill_2_settle_succeed_ack, JointDrillSettleSchema, rsp);
-    },
-  });
-
-  handlers.set(NetMsgId.joint_drill_2_sync_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_2_sync_failed_ack);
-      const req = fromBinary(JointDrill2SyncReqSchema, message);
-      return session!.encodeMsg(
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_2_sync_failed_ack);
+      return session.encodeMsg(
         activity.syncStateMode2(req.Floor, req.BossHps, req.BossHpMaxes, req.Time, req.Damage, req.Record)
           ? NetMsgId.joint_drill_2_sync_succeed_ack
           : NetMsgId.joint_drill_2_sync_failed_ack
       );
-    },
-  });
+    }),
 
-  // v1 handlers
-  handlers.set(NetMsgId.joint_drill_apply_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_apply_failed_ack);
-      const req = fromBinary(JointDrillApplyReqSchema, message);
+    // v1 handlers
+    onPlayer(NetMsgId.joint_drill_apply_req, JointDrillApplyReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_apply_failed_ack);
       const change = activity.apply(req.LevelId, req.BuildId, req.Simulate, req.BossHp, req.BossHpMax);
-      if (!change) return session!.encodeMsg(NetMsgId.joint_drill_apply_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.joint_drill_apply_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_apply_succeed_ack,
         JointDrillApplyRespSchema,
         create(JointDrillApplyRespSchema, {
@@ -146,70 +132,58 @@ export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppS
           Change: change.toProto(),
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_continue_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_continue_failed_ack);
-      const req = fromBinary(JointDrillContinueReqSchema, message);
-      return session!.encodeMsg(
+    onPlayer(NetMsgId.joint_drill_continue_req, JointDrillContinueReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_continue_failed_ack);
+      return session.encodeMsg(
         activity.continueDrill(req.BuildId)
           ? NetMsgId.joint_drill_continue_succeed_ack
           : NetMsgId.joint_drill_continue_failed_ack
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_game_over_req, {
-    async handle(session) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_game_over_failed_ack);
+    onPlayer(NetMsgId.joint_drill_game_over_req, async ({ session, player }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_game_over_failed_ack);
       const score = await activity.settleLoss();
-      if (!score) return session!.encodeMsg(NetMsgId.joint_drill_game_over_failed_ack);
-      return session!.encodeMessage(
+      if (!score) return session.encodeMsg(NetMsgId.joint_drill_game_over_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_game_over_succeed_ack,
         JointDrillSettleSchema,
         score.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_give_up_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_give_up_failed_ack);
-      const req = fromBinary(JointDrillGiveUpReqSchema, message);
+    onPlayer(NetMsgId.joint_drill_give_up_req, JointDrillGiveUpReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_give_up_failed_ack);
       activity.syncState(req.Floor, req.BossHp, 0n, req.Time, req.Damage, req.Record);
       const score = activity.giveup(req.Time, req.Damage);
-      if (!score) return session!.encodeMsg(NetMsgId.joint_drill_give_up_failed_ack);
-      return session!.encodeMessage(
+      if (!score) return session.encodeMsg(NetMsgId.joint_drill_give_up_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_give_up_succeed_ack,
         JointDrillSettleSchema,
         score.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_quest_reward_receive_req, {
-    handle(session) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_quest_reward_receive_failed_ack);
+    onPlayer(NetMsgId.joint_drill_quest_reward_receive_req, ({ session, player }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_quest_reward_receive_failed_ack);
       const change = activity.claimQuests();
-      if (!change) return session!.encodeMsg(NetMsgId.joint_drill_quest_reward_receive_failed_ack);
-      return session!.encodeMessage(
+      if (!change) return session.encodeMsg(NetMsgId.joint_drill_quest_reward_receive_failed_ack);
+      return session.encodeMessage(
         NetMsgId.joint_drill_quest_reward_receive_succeed_ack,
         ChangeInfoSchema,
         change.toProto()
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_rank_req, {
-    async handle(session) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_rank_failed_ack);
+    onPlayer(NetMsgId.joint_drill_rank_req, async ({ session, player }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_rank_failed_ack);
 
       const ranking = await deps.jointDrillModule.getRanking(activity.id);
       const self = await activity.loadRankEntry();
@@ -231,7 +205,7 @@ export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppS
         selfProto.Rank = selfRank;
       }
 
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.joint_drill_rank_succeed_ack,
         JointDrillRankInfoSchema,
         create(JointDrillRankInfoSchema, {
@@ -241,45 +215,36 @@ export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppS
           Total: await deps.jointDrillModule.getTotalRanked(activity.id),
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_retreat_req, {
-    handle(session) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      return session!.encodeMsg(
+    onPlayer(NetMsgId.joint_drill_retreat_req, ({ session, player }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      return session.encodeMsg(
         activity?.retreat()
           ? NetMsgId.joint_drill_retreat_succeed_ack
           : NetMsgId.joint_drill_retreat_failed_ack
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_settle_req, {
-    async handle(session, message) {
-      const player = getPlayer(session);
+    onPlayer(NetMsgId.joint_drill_settle_req, JointDrillSettleReqSchema, async ({ session, player, req }) => {
       const activity = player.activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_settle_failed_ack);
-      const req = fromBinary(JointDrillSettleReqSchema, message);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_settle_failed_ack);
       const score = await activity.settle(req.Time, req.Damage, true);
-      if (!score) return session!.encodeMsg(NetMsgId.joint_drill_settle_failed_ack);
+      if (!score) return session.encodeMsg(NetMsgId.joint_drill_settle_failed_ack);
       if (req.Events) player.achievementManager.handleClientEvents(req.Events);
       const rsp = score.toProto();
       rsp.Items = toItemTpls(score.rewards);
-      return session!.encodeMessage(NetMsgId.joint_drill_settle_succeed_ack, JointDrillSettleSchema, rsp);
-    },
-  });
+      return session.encodeMessage(NetMsgId.joint_drill_settle_succeed_ack, JointDrillSettleSchema, rsp);
+    }),
 
-  handlers.set(NetMsgId.joint_drill_sweep_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_sweep_failed_ack);
-      const req = fromBinary(JointDrillSweepReqSchema, message);
+    onPlayer(NetMsgId.joint_drill_sweep_req, JointDrillSweepReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_sweep_failed_ack);
       const change = activity.sweep(req.LevelId, req.Count);
-      if (!change) return session!.encodeMsg(NetMsgId.joint_drill_sweep_failed_ack);
+      if (!change) return session.encodeMsg(NetMsgId.joint_drill_sweep_failed_ack);
 
       const list = Array.isArray(change.extraData) ? (change.extraData as ItemParamMap[]) : [];
-      return session!.encodeMessage(
+      return session.encodeMessage(
         NetMsgId.joint_drill_sweep_succeed_ack,
         JointDrillSweepRespSchema,
         create(JointDrillSweepRespSchema, {
@@ -292,19 +257,16 @@ export function registerJointDrillHandlers(handlers: HandlerRegistry, deps: AppS
           ),
         })
       );
-    },
-  });
+    }),
 
-  handlers.set(NetMsgId.joint_drill_sync_req, {
-    handle(session, message) {
-      const activity = getPlayer(session).activityManager.getFirstActivity(JointDrillActivity);
-      if (!activity) return session!.encodeMsg(NetMsgId.joint_drill_sync_failed_ack);
-      const req = fromBinary(JointDrillSyncReqSchema, message);
-      return session!.encodeMsg(
+    onPlayer(NetMsgId.joint_drill_sync_req, JointDrillSyncReqSchema, ({ session, player, req }) => {
+      const activity = player.activityManager.getFirstActivity(JointDrillActivity);
+      if (!activity) return session.encodeMsg(NetMsgId.joint_drill_sync_failed_ack);
+      return session.encodeMsg(
         activity.syncState(req.Floor, req.BossHp, req.BossHpMax, req.Time, req.Damage, req.Record)
           ? NetMsgId.joint_drill_sync_succeed_ack
           : NetMsgId.joint_drill_sync_failed_ack
       );
-    },
-  });
+    }),
+  ];
 }
